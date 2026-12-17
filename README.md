@@ -63,6 +63,18 @@ $ fiindz -o 1,3      open two of them in the browser
 $ fiindz -k 2        stop one: the whole tree, after a [y/N]
 ```
 
+![On a fresh Ubuntu: fiindz 3000 names the project and its process, fiindz --ls lists both servers](site/docs/img/linux-port.png)
+
+This part does not need a Mac. Installed from this repository on three empty Linux machines, 18 December 2026:
+
+| Machine | Install | Result |
+| --- | --- | --- |
+| Debian 12, Node 24 | `git clone`, then `npm link` | 3 seconds, `npm test` passes |
+| Debian 12 slim, Node 20 | `npm install -g` | 3 seconds, ports, servers and past sessions work |
+| Ubuntu 24.04, Node 26 | `npm install -g --allow-git=all` | 3 seconds, the same |
+
+None of them had `lsof`. The first round found that out the hard way, so fiindz now reads `/proc` by itself.
+
 ## What leaves your Mac
 
 To OpenAI: nothing, until you run `fiindz --ai on`. That prints exactly what it would send and waits for a yes, even if your `OPENAI_API_KEY` has been sitting there all along. With it off, fiindz matches words. With it on, it also understands what you meant. [The details](docs/MANUAL.md#what-leaves-your-computer).
