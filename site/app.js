@@ -1,7 +1,7 @@
 // The demo: a recording of the panel, and under it a working copy with made up tabs. Any key takes over.
 {
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
-  const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+  const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = String(text).replace(/[↩↗✳]/g, '$&\uFE0E'); if (cls) e.className = cls; return e; };
   const still = matchMedia('(prefers-reduced-motion: reduce)'), ORDER = Object.keys(LISTS);
   const q = $('#q'), box = $('#rows'), panel = $('#panel'), page = $('#page'), strip = $('#strip'), body = $('#body'), web = $('#web'), again = $('#again'), stage = $('#stage'), chip = $('#chip'), float = $('#float');
   let mode = 'artifacts', rows = [], at = 0, here = TABS.find((t) => t.win === 2), marked = new Set(), asked = new Set(), gone = new Set();

@@ -91,5 +91,7 @@ ${body}
 </html>
 `);
 });
+// a phone draws ↩ as a blue emoji unless the page asks for the text form
+for (const f of readdirSync(out)) if (f.endsWith('.html')) { const u = new URL(f, out); writeFileSync(u, readFileSync(u, 'utf8').replace(/[↩↗✳](?!\uFE0E)/g, '$&\uFE0E')); }
 writeFileSync(new URL('index.js', out), `const INDEX = ${JSON.stringify(index)};\n`);
 console.log(`${pages.length} pages in site/docs, ${index.length} places to find`);
