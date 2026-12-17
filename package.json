@@ -35,6 +35,7 @@
   ],
   "private": true,
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "deploy": "wrangler deploy --config deploy/wrangler.jsonc"
   }
 }
