@@ -1,10 +1,12 @@
-<p align="center"><img src="brand/banner.svg" width="760" alt="fiindz. The two i's are a pair of eyes, looking around."></p>
+<p align="center"><img src="brand/banner.svg" width="760" alt="fiindz, with the two i's highlighted like a search match"></p>
 
-<h3 align="center">Which tab was that in?</h3>
+<h3 align="center">Manage every Claude Code session and artifact from one panel</h3>
 
-You have forty Terminal tabs, a dev server on port 3000 that nobody remembers starting, and a Claude Code session from Tuesday that already solved today's problem.
+Forty Terminal tabs. Nine of them are Claude. One solved today's problem last Tuesday, and one has been waiting for your answer since lunch.
 
-fiindz finds all of them. Type what you remember, hit return, you are there.
+Press **Option+F**, type what you remember, press return. You are there.
+
+![The panel over a Terminal window: a list of artifacts on the left, the page of the first one on the right](brand/panel.png)
 
 Yes, two i's. One was not finding anything.
 
@@ -12,36 +14,40 @@ Yes, two i's. One was not finding anything.
 
 ```sh
 npm install -g github:embit087/fiindz
-
-fiindz 3000          # whose port is this?
-fiindz --panel on    # then press Option+F in any Terminal tab
+fiindz --panel on
 ```
 
-The first lookup reads the project folders in your home once, which takes a few seconds. After that it is instant.
+Then press Option+F in any Terminal tab, also while Claude is working in it. macOS asks once whether the panel may control Terminal. It has to, that is the whole trick.
 
-## What you type, what you get
+## Getting around
 
-| You type | You get |
+| Key | What it does |
 | --- | --- |
-| `fiindz 3000` or a whole localhost URL | the project behind the port, and whether it is running |
-| `fiindz shop` | a project by its name, typos and all |
-| `fiindz tty 'payments fail twice'` | the Terminal tab where you were fixing that |
-| `fiindz past 'that csv thing'` | an old Claude Code session, continued in its own folder |
-| `fiindz artifacts 'roadmap'` | one of your claude.ai artifacts |
-| `fiindz busy` | which Claude sessions are thinking right now |
+| `⌥F` | Opens the panel. Again, or `esc`, closes it |
+| just type | Searches titles, recaps and what you typed in the session, not only the name |
+| `←` `→` | Changes the list. Your words stay. Artifacts are one step left of open tabs |
+| `↑` `↓` | Chooses. `⌘1` to `⌘9` jump. On an artifact the page shows beside the list, `⌘↓` scrolls it |
+| `↩` | Goes there |
+| `⌘↩` | Marks everything that matches. Once more puts it in a group named after your search. `⇥` adds or removes one |
+| `⌘⌫` | Picks a row to close or delete. Pick more the same way, `↩` does it, `esc` keeps them |
 
-**Option+F does all of it without the typing of commands.** ← and → switch between open tabs, past sessions, codebases, groups and artifacts. ⌘↩ gathers the matching tabs into one window. ⌘⌫ picks things to close or delete, and nothing goes until you press return.
+| List | `↩` | From the command line |
+| --- | --- | --- |
+| Open tabs | goes to the tab, minimized or not | `fiindz tty 'payments fail twice'` |
+| Past sessions | continues it in its own folder | `fiindz past 'csv export'` |
+| Artifacts | opens it in the browser | `fiindz artifacts 'roadmap'` |
+| Groups | shows that window, minimizes the rest | `fiindz group 'checkout'` |
+| Codebases | opens a new tab in the folder | `fiindz shop` |
+
+Which sessions are thinking right now? The panel shows `working 4m` in green. So does `fiindz busy`.
 
 ## Port 3000 is already in use
 
 ```
-$ fiindz --ls
- #1  :3000  Shop         ~/code/shop         next-server
- #2  :3033  Billing API  ~/code/billing-api  next-server
-
-$ fiindz -o 1        open it in the browser
-$ fiindz -k 2        stop it: the whole tree, after a [y/N]
-$ fiindz -r 10d      everything you worked on in the last ten days
+$ fiindz 3000        whose is it?
+$ fiindz --ls        every dev server, numbered
+$ fiindz -o 1,3      open two of them in the browser
+$ fiindz -k 2        stop one: the whole tree, after a [y/N]
 ```
 
 ## What leaves your Mac
@@ -52,11 +58,10 @@ Your artifacts come from claude.ai, through your own Claude Code.
 
 ## The small print, in normal size
 
+- **The panel** needs macOS 14, Apple's Terminal app and the Xcode command line tools (`xcode-select --install`). Not iTerm, not Ghostty, not the one in your editor. Sorry.
 - **The command** needs Node 20 or later. It has only been tested on macOS.
-- **The panel, tabs and groups** need macOS 14, the Xcode command line tools (`xcode-select --install`) and Apple's Terminal app. Not iTerm, not Ghostty, not the one in your editor. Sorry.
-- **Sessions and artifacts** need Claude Code. The artifact list uses a switch Claude Code does not document, so an update may break it.
+- **The artifact list** uses a switch Claude Code does not document, so an update may break it.
 - **Deleting an artifact is for good.** Deleted sessions go to the Trash.
-- macOS asks whether the panel may control Terminal. It has to, that is the whole trick.
 
 ## Work on it
 
@@ -73,9 +78,9 @@ No dependencies, no build step. Changes to `bin/` and `lib/` apply the next time
 | `bin/fiindz.mjs` | every command, and the service behind the panel |
 | `lib/` | Terminal tabs, Claude Code sessions, artifacts |
 | `panel/` | the Option+F window, in one Swift file |
-| `site/`, `brand/` | fiindz.com and the eyes |
+| `site/`, `brand/` | fiindz.com and the logo |
 | [`docs/MANUAL.md`](docs/MANUAL.md) | everything else, at length |
 
 **Remove it:** `fiindz --panel off`, `npm uninstall -g fiindz`, and delete `~/.config/fiindz`, `~/.cache/fiindz` and `~/Library/Application Support/fiindz`.
 
-Made by [Hochien Wu](https://hochienwu.com).
+Made by [Hochien Wu](https://hochienwu.com). Not affiliated with Anthropic.

@@ -1,6 +1,6 @@
 # fiindz, the manual
 
-Find the codebase behind a dev URL, a port, or a loose project name.
+Every Claude Code session, Terminal tab and claude.ai artifact from one panel, and the codebase behind a dev URL, a port or a loose project name.
 
 ```
 $ fiindz localhost:3072

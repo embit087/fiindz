@@ -1,7 +1,7 @@
 {
   "name": "fiindz",
   "version": "0.14.0",
-  "description": "Type a port, get the project. Type what you remember, get the terminal tab, the Claude Code session or the artifact.",
+  "description": "Manage every Claude Code session and artifact from one panel over Terminal on macOS. Also finds the project behind a port.",
   "author": "Hochien Wu (https://hochienwu.com)",
   "homepage": "https://fiindz.com",
   "repository": {
@@ -24,13 +24,14 @@
     "node": ">=20"
   },
   "keywords": [
-    "localhost",
-    "port",
-    "dev-server",
-    "terminal",
     "claude-code",
+    "artifacts",
+    "sessions",
+    "terminal",
     "macos",
-    "cli"
+    "cli",
+    "localhost",
+    "dev-server"
   ],
   "private": true,
   "scripts": {

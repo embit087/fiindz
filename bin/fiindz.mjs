@@ -2572,7 +2572,7 @@ async function doctor(ctx) {
   console.log(lines.join('\n'));
 }
 
-const HELP = `fiindz: find the codebase behind a dev URL, a port, or a name; and the tab, session or artifact you lost
+const HELP = `fiindz: every Claude Code session and artifact from one panel, and the codebase behind a dev URL, a port or a name
 
   fiindz                        open the prompt, then paste localhost:3072
   fiindz localhost:3072         which project serves this URL / port

@@ -4,142 +4,66 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>fiindz</title>
-<meta name="claude:search" content="The home page of fiindz, a free command line tool and Option+F panel for macOS that finds the project behind a port, an open Terminal tab, a past Claude Code session or an artifact. Red and ivory retro computer style with a working demo on an old monitor, two eyes that follow the pointer, example searches, dev server commands, privacy and install steps. Also: landing page, product page, developer tool.">
-<meta name="description" content="Type a port, get the project. Type what you remember, get the Terminal tab, the Claude Code session or the artifact.">
-<meta name="theme-color" content="#DA2C1B">
+<meta name="claude:search" content="The home page of fiindz, a free macOS panel and command line tool to manage Claude Code sessions and artifacts. One screen in a restrained developer tool style: a headline, the install command, the working panel over a Terminal window with sample sessions and artifact previews, and a row of keys that show how to get around when clicked. Also: landing page, product page, session manager, keyboard shortcuts.">
+<meta name="description" content="Find, continue, group and close your Claude Code sessions and artifacts from one panel over Terminal on macOS.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9ebed">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101216">
 <meta property="og:title" content="fiindz">
-<meta property="og:description" content="Type a port, get the project. Type what you remember, get the tab.">
+<meta property="og:description" content="Manage every Claude Code session and artifact from one panel.">
 <meta property="og:image" content="https://fiindz.com/og.png">
 <meta property="og:url" content="https://fiindz.com/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://fiindz.com/">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="preload" href="fonts/dela-gothic-one.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/martian-mono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-
-<svg class="defs" width="0" height="0" aria-hidden="true">
-  <symbol id="word" viewBox="0 0 324 100">
-    <path fill="none" stroke="currentColor" stroke-width="20" d="M18 100V40a22 22 0 0 1 22-22h8M0 52h46M70 100V42M106 100V42M144 100V42M144 74a22 22 0 0 1 44 0v26M252 100V8"/>
-    <circle cx="233" cy="71" r="19" fill="none" stroke="currentColor" stroke-width="20"/>
-    <path fill="currentColor" d="M276 42h48v17l-23 21h23v20h-49V83l23-21h-22z"/>
-  </symbol>
-</svg>
-
-<header class="band red top">
-  <a class="logo" href="#" aria-label="fiindz, back to the top">
-    <svg viewBox="0 0 324 100" aria-hidden="true"><use href="#word"/><g class="eye"><circle cx="70" cy="20" r="17"/><circle class="pupil" cx="70" cy="20" r="7.6"/></g><g class="eye"><circle cx="106" cy="20" r="17"/><circle class="pupil" cx="106" cy="20" r="7.6"/></g></svg>
-  </a>
-  <nav><a href="#finds">What it finds</a><a href="#servers">Servers</a><a href="#privacy">Privacy</a><a class="key small" href="https://github.com/embit087/fiindz">GitHub</a></nav>
+<header>
+  <a class="logo" href="#" aria-label="fiindz"><svg viewBox="105 -1000 3995 1128" aria-hidden="true"><g fill="currentColor"><path transform="translate(0)" d="M394 0H246V-478H113V-611H246V-655Q246-756 304-811Q363-866 469-866Q570-866 629-817Q687-769 693-679H555Q543-709 522-723Q501-738 470-738Q433-738 413-716Q394-694 394-652V-611H621V-478H394Z"/><path transform="translate(2100)" d="M95 0V-611H243V-558H278Q299-592 335-610Q371-629 417-629Q479-629 523-600Q567-572 590-518Q614-465 614-390V0H467V-353Q467-421 438-456Q410-491 355-491Q299-491 271-456Q243-421 243-353V0Z"/><path transform="translate(2800)" d="M290 16Q215 16 161-23Q106-63 76-135Q45-207 45-305Q45-404 76-476Q106-548 161-588Q215-627 290-627Q336-627 374-607Q412-588 430-554H465V-848H613V0H465V-57H430Q412-24 374-4Q336 16 290 16ZM331-117Q399-117 436-166Q474-216 474-306Q474-395 436-444Q399-494 331-494Q264-494 226-444Q189-395 189-305Q189-216 226-166Q264-117 331-117Z"/><path transform="translate(3500)" d="M108-611H592V-373L218-146V-131H592V0H108V-238L482-464V-480H108Z"/></g><path fill="#FFB51F" d="M748-1000h1366v1128H748z"/><g fill="#14171A"><path transform="translate(700)" d="M130-611H458V-133H639V0H130V-133H311V-478H130ZM376-688Q330-688 304-712Q279-736 279-780Q279-824 304-848Q330-872 376-872Q423-872 448-848Q474-824 474-780Q474-736 448-712Q423-688 376-688Z"/><path transform="translate(1400)" d="M130-611H458V-133H639V0H130V-133H311V-478H130ZM376-688Q330-688 304-712Q279-736 279-780Q279-824 304-848Q330-872 376-872Q423-872 448-848Q474-824 474-780Q474-736 448-712Q423-688 376-688Z"/></g></svg></a>
+  <nav><a href="https://github.com/embit087/fiindz/blob/main/docs/MANUAL.md">Manual</a><a href="https://github.com/embit087/fiindz">GitHub</a></nav>
 </header>
 
 <main>
-<section class="band red hero">
-  <div class="pitch">
-    <h1>Which tab was that in?</h1>
-    <p>Press Option+F, type what you remember, hit return. fiindz takes you to the Terminal tab, the old Claude Code session, the artifact, or the project behind a port.</p>
-    <p class="go"><a class="key" href="#install">Install it</a><span>Free, for macOS.<br>No dependencies.</span></p>
+  <div class="lead">
+    <h1>Manage every Claude Code session and artifact from one panel</h1>
+    <div class="cmd"><code>npm install -g github:embit087/fiindz</code><button type="button" id="copy">Copy</button></div>
   </div>
 
-  <div class="set">
-    <div class="peek" aria-hidden="true">
-      <svg viewBox="0 0 200 150"><g class="eye"><circle cx="58" cy="52" r="46"/><circle class="pupil" cx="58" cy="52" r="20"/></g><g class="eye"><circle cx="154" cy="52" r="46"/><circle class="pupil" cx="154" cy="52" r="20"/></g><path d="M31 108h54v60H31zM127 108h54v60h-54z"/></svg>
-    </div>
-    <div class="machine">
-      <div class="bezel"><div class="screen">
-        <form id="panel" autocomplete="off">
-          <label for="q">Find</label>
-          <input id="q" type="text" value="payments fail twice" spellcheck="false" autocapitalize="off" aria-controls="rows" aria-describedby="tip">
-          <div id="lists" role="group" aria-label="Where to look"></div>
-          <ol id="rows" aria-label="Results"></ol>
-          <p id="tip" role="status"></p>
-        </form>
-      </div></div>
-      <div class="chin"><svg viewBox="0 0 324 100" aria-hidden="true"><use href="#word"/><circle cx="70" cy="20" r="17"/><circle cx="106" cy="20" r="17"/></svg><i></i><i></i><i></i><b></b></div>
-    </div>
-    <div class="deck">
-      <button type="button" class="cap" data-press="alt" aria-label="Option and F: focus the search"><kbd>⌥</kbd><kbd>F</kbd></button>
-      <div class="try"><span>Try</span><button type="button" data-try="code:3000">3000</button><button type="button" data-try="past:that csv thing">that csv thing</button><button type="button" data-try="tabs:login flaky">login flaky</button></div>
-    </div>
+  <div class="stage" id="stage">
+    <div class="strip" id="strip" aria-hidden="true"></div>
+    <div class="body" id="body" aria-live="polite"></div>
+    <div class="web" id="web" hidden></div>
+    <button type="button" class="again" id="again" hidden><kbd>⌥F</kbd> open the panel</button>
+    <form class="panel" id="panel" autocomplete="off">
+      <div class="ask">
+        <span aria-hidden="true">›</span>
+        <input id="q" type="text" role="combobox" aria-label="Search the demo" aria-expanded="true" aria-autocomplete="list" aria-controls="rows" spellcheck="false" autocapitalize="off">
+        <div id="modes" role="group" aria-label="Which list"></div>
+      </div>
+      <div class="found">
+        <ul id="rows" role="listbox" aria-label="Results"></ul>
+        <div id="page" aria-hidden="true"></div>
+      </div>
+      <div class="hints"><p id="hints"></p><p id="note" role="status"></p></div>
+    </form>
   </div>
-</section>
 
-<section class="band ivory" id="finds">
-  <h2>Type what you remember</h2>
-  <p class="lead">Not the file name, not the exact title. The thing you would say to a colleague.</p>
-  <dl class="pairs" id="pairs"></dl>
-  <p class="fine">Examples with sample names. Groups get their name from your search. fiindz never makes one up.</p>
-</section>
-
-<section class="band ink" id="servers">
-  <div class="two">
-    <div>
-      <h2>Something is already on port 3000</h2>
-      <p>See what it is and which folder it came from. List every server, open them or stop them by number. fiindz shows what it will stop and asks first, then takes down the whole tree behind the port.</p>
-      <table>
-        <tr><th scope="row"><code>fiindz 3000</code></th><td>The project behind a port</td></tr>
-        <tr><th scope="row"><code>fiindz --ls</code></th><td>Every running server, numbered</td></tr>
-        <tr><th scope="row"><code>fiindz -o 1,3</code></th><td>Open two of them in the browser</td></tr>
-        <tr><th scope="row"><code>fiindz -k 2</code></th><td>Stop one</td></tr>
-        <tr><th scope="row"><code>fiindz -r 10d</code></th><td>What you worked on in ten days</td></tr>
-      </table>
-    </div>
-    <div class="paper"><pre tabindex="0" aria-label="Example output of fiindz --ls and fiindz -k 2"><b>$ fiindz --ls</b>
- #   Port   Project      Process
- 1   3000   Shop         next-server
- 2   3033   Billing API  next-server
- 3   3041   Docs         astro dev
- 4   8787   Webhooks     workerd
-4 running
-
-<b>$ fiindz -k 2</b>
- 2   3033   Billing API  3 processes
-stop it? [y/N] <b>y</b>
-✓ #2 :3033 Billing API stopped</pre></div>
+  <div class="keys" role="group" aria-label="How to get around. Each key plays in the window above.">
+    <button type="button" data-step="open"><kbd>⌥ F</kbd>Open</button>
+    <button type="button" data-step="type"><kbd>abc</kbd>Search</button>
+    <button type="button" data-step="lists"><kbd>← →</kbd>Switch list</button>
+    <button type="button" data-step="choose"><kbd>↑ ↓</kbd>Choose</button>
+    <button type="button" data-step="go"><kbd class="low">↩</kbd>Go there</button>
+    <button type="button" data-step="gather"><kbd>⌘ <span class="low">↩</span></kbd>Group</button>
+    <button type="button" data-step="remove"><kbd>⌘ ⌫</kbd>Close or delete</button>
   </div>
-</section>
-
-<section class="band sun" id="privacy">
-  <h2>AI is off until you turn it on</h2>
-  <p class="lead">Even when your OpenAI key is already on the computer. Turning it on prints what will be sent, and waits for a yes.</p>
-  <div class="switches">
-    <div><span class="switch" aria-hidden="true"></span><h3>Off, as installed</h3><p>Searches match words on your Mac. Nothing goes to OpenAI.</p></div>
-    <div><span class="switch on" aria-hidden="true"></span><h3>On, with your own key</h3><p>Open tabs: their titles, folders, recaps and what you typed in them, with passwords masked by pattern, which can miss some. Sessions and artifacts: only the words you search for. Projects: folder names, package names and README headings.</p></div>
-  </div>
-</section>
-
-<section class="band red" id="install">
-  <div class="two">
-    <div>
-      <h2>Two commands and a keyboard shortcut</h2>
-      <ol class="steps">
-        <li><h3>Install the command</h3><div class="cmd"><code>npm install -g github:embit087/fiindz</code><button type="button" data-copy>Copy</button></div></li>
-        <li><h3>Turn on the panel</h3><div class="cmd"><code>fiindz --panel on</code><button type="button" data-copy>Copy</button></div></li>
-        <li><h3>Press Option+F in a Terminal tab</h3><p>macOS asks once whether the panel may control Terminal, and once more the first time you group tabs.</p></li>
-      </ol>
-    </div>
-    <div class="label">
-      <h3>Before you start</h3>
-      <dl>
-        <div><dt>Command</dt><dd>Node 20 or later. Only tested on macOS.</dd></div>
-        <div><dt>Panel and tabs</dt><dd>macOS 14, Apple's own Terminal app and the Xcode command line tools. Not iTerm, Ghostty or VS Code.</dd></div>
-        <div><dt>Sessions and artifacts</dt><dd>Claude Code. Listing artifacts uses a switch it does not document, so an update can break it.</dd></div>
-        <div><dt>Better search</dt><dd>An OpenAI key. Optional.</dd></div>
-      </dl>
-    </div>
-  </div>
-</section>
 </main>
 
-<footer class="band ink foot">
-  <a class="logo big" href="#" aria-label="fiindz, back to the top">
-    <svg viewBox="0 0 324 100" aria-hidden="true"><use href="#word"/><g class="eye"><circle cx="70" cy="20" r="17"/><circle class="pupil" cx="70" cy="20" r="7.6"/></g><g class="eye"><circle cx="106" cy="20" r="17"/><circle class="pupil" cx="106" cy="20" r="7.6"/></g></svg>
-  </a>
-  <p>Two i's, because one was not finding anything.</p>
-  <p><a href="https://github.com/embit087/fiindz">Source on GitHub</a> <a href="https://github.com/embit087/fiindz/blob/main/docs/MANUAL.md">Manual</a> <a href="https://hochienwu.com">Made by Hochien Wu</a></p>
-</footer>
+<footer><p>Free, for Terminal on macOS. Sample data above.</p><p>By <a href="https://hochienwu.com">Hochien Wu</a>. Not affiliated with Anthropic.</p></footer>
 
+<script src="pages.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

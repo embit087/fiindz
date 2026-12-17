@@ -1,23 +1,22 @@
 // node brand/build.mjs → the logo files, all from the one drawing below.
-// The idea: the two i's are two eyes. Letters are one 20 wide stroke; an eye is 34 across, so the two nearly touch.
+// The idea: you searched, and the two i's are the match. Letters: Martian Mono (OFL), weight 620, on its 700 unit grid.
 import { writeFileSync } from 'node:fs';
-const RED = '#DA2C1B', IVORY = '#FFF6E6', INK = '#1B1210', SUN = '#FFC928';
-const to = (f, s) => writeFileSync(new URL(f, import.meta.url), s.replace(/\n\s+/g, '\n') + '\n');
-const eye = (cx, cy, r, ring, look = [5, 3]) => `${ring ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${INK}"/>` : ''}<circle cx="${cx}" cy="${cy}" r="${ring ? r - 4.5 : r}" fill="#fff"/>
-  <g class="pupil"><circle cx="${cx + look[0]}" cy="${cy + look[1]}" r="${r * 0.45}" fill="${INK}"/></g>`;
-export const letters = `<path fill="none" stroke="currentColor" stroke-width="20" d="M18 100V40a22 22 0 0 1 22-22h8M0 52h46M70 100V42M106 100V42M144 100V42M144 74a22 22 0 0 1 44 0v26M252 100V8"/>
-  <circle cx="233" cy="71" r="19" fill="none" stroke="currentColor" stroke-width="20"/>
-  <path fill="currentColor" d="M276 42h48v17l-23 21h23v20h-49V83l23-21h-22z"/>`;
-export const wordmark = (color, ring) => `<g color="${color}">${letters}</g>${eye(70, 20, 17, ring, ring ? [3, 2] : [5, 3])}${eye(106, 20, 17, ring, ring ? [3, 2] : [5, 3])}`;
-const look = `<style>
-  @keyframes look{0%,18%,100%{transform:none}24%,46%{transform:translateX(-10px)}52%,70%{transform:translate(-5px,-8px)}76%{transform:none}}
-  .pupil{animation:look 7s ease-in-out infinite}@media(prefers-reduced-motion:reduce){.pupil{animation:none}}</style>`;
-const svg = (w, h, box, body) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${box}" role="img" aria-label="fiindz">${body}</svg>`;
-const mark = `<rect width="128" height="128" rx="30" fill="${RED}"/><g fill="${IVORY}"><path d="M32 74h22v54H32zM74 74h22v54H74z"/></g>${eye(43, 45, 20)}${eye(85, 45, 20)}`;
+const MATCH = '#FFB51F', INK = '#14171A', LIGHT = '#E9ECEF';
+const F = 'M394 0H246V-478H113V-611H246V-655Q246-756 304-811Q363-866 469-866Q570-866 629-817Q687-769 693-679H555Q543-709 522-723Q501-738 470-738Q433-738 413-716Q394-694 394-652V-611H621V-478H394Z';
+const I = 'M130-611H458V-133H639V0H130V-133H311V-478H130ZM376-688Q330-688 304-712Q279-736 279-780Q279-824 304-848Q330-872 376-872Q423-872 448-848Q474-824 474-780Q474-736 448-712Q423-688 376-688Z';
+const N = 'M95 0V-611H243V-558H278Q299-592 335-610Q371-629 417-629Q479-629 523-600Q567-572 590-518Q614-465 614-390V0H467V-353Q467-421 438-456Q410-491 355-491Q299-491 271-456Q243-421 243-353V0Z';
+const D = 'M290 16Q215 16 161-23Q106-63 76-135Q45-207 45-305Q45-404 76-476Q106-548 161-588Q215-627 290-627Q336-627 374-607Q412-588 430-554H465V-848H613V0H465V-57H430Q412-24 374-4Q336 16 290 16ZM331-117Q399-117 436-166Q474-216 474-306Q474-395 436-444Q399-494 331-494Q264-494 226-444Q189-395 189-305Q189-216 226-166Q264-117 331-117Z';
+const Z = 'M108-611H592V-373L218-146V-131H592V0H108V-238L482-464V-480H108Z';
+const at = (x, d) => `<path transform="translate(${x})" d="${d}"/>`;
+export const box = '105 -1000 3995 1128';
+export const word = (color) => `<g fill="${color}">${at(0, F)}${at(2100, N)}${at(2800, D)}${at(3500, Z)}</g><path fill="${MATCH}" d="M748-1000h1366v1128H748z"/><g fill="${INK}">${at(700, I)}${at(1400, I)}</g>`;
+const svg = (w, h, view, body) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${view}" role="img" aria-label="fiindz">${body}</svg>\n`;
+const mark = `<rect width="128" height="128" rx="26" fill="${MATCH}"/><g fill="${INK}" transform="translate(-45.5 98) scale(.0763)">${at(700, I)}${at(1400, I)}</g>`;
+const to = (file, text) => writeFileSync(new URL(file, import.meta.url), text);
 
-to('wordmark-on-red.svg', svg(648, 200, '0 0 324 100', wordmark(IVORY, false)));
-to('wordmark-on-light.svg', svg(648, 200, '0 0 324 100', wordmark(INK, true)));
+to('wordmark-on-dark.svg', svg(708, 200, box, word(LIGHT)));
+to('wordmark-on-light.svg', svg(708, 200, box, word(INK)));
 to('icon.svg', svg(128, 128, '0 0 128 128', mark));
 to('../site/icon.svg', svg(128, 128, '0 0 128 128', mark));
-to('banner.svg', svg(1200, 380, '0 0 1200 380', `${look}<rect width="1200" height="380" rx="28" fill="${RED}"/><g transform="translate(276 90) scale(2)">${wordmark(IVORY, false)}</g>`));
+to('banner.svg', svg(1200, 340, '0 0 1200 340', `<rect width="1200" height="340" rx="20" fill="#1A1D23"/><svg x="300" y="85" width="600" height="170" viewBox="${box}">${word(LIGHT)}</svg>`));
 console.log('wrote brand/*.svg and site/icon.svg');
