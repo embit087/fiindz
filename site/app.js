@@ -3,52 +3,15 @@
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
   const still = matchMedia('(prefers-reduced-motion: reduce)');
 
-  // ── sample data. about: the words typed in that session, which a search also reads
-  const tab = (title, folder, when, now, about, did = []) => ({ title, folder, when, now, about, did });
-  const TABS = [
-    tab('Checkout retry bug', '~/code/shop', 'working 4m', 'The second attempt no longer charges. Running the payment tests.', 'why do payments fail twice|card charged double stripe', ['Read   src/checkout/retry.ts', 'Edit   src/checkout/retry.ts   +18 -6', 'Run    npm test -- checkout']),
-    tab('Rename billing tables', '~/code/billing', 'working 1m', 'Three small migrations, so nothing locks. Writing the second.', 'rename the billing tables without downtime|invoice sql migration schema', ['Read   db/schema.sql', 'Write  db/migrations/0042_rename.sql']),
-    tab('Flaky login test', '~/code/api', '12m ago', 'It only fails when the tests run in parallel. Next: one user per run.', 'the login test fails at random|auth sign in ci red', ['Run    npm test -- login   1 of 20 failed', 'Read   test/helpers/user.ts']),
-    tab('French checkout copy', '~/code/shop', '38m ago', 'All 46 strings are in. Two need your eye: the refund line and the button.', 'translate the checkout to French|language i18n text', ['Edit   locales/fr.json   +46 -0']),
-    tab('Dark mode for settings', '~/code/web', '1h ago', 'The toggle works. Waiting for you to look at the chart colors.', 'add a dark theme to settings|night colours palette', ['Edit   app/settings/theme.tsx   +71 -12']),
-    tab('Postgres upgrade plan', '~/code/infra', '2h ago', 'Plan written, 14 to 17. The copy on staging is the next step.', 'plan the upgrade to 17|database db version migrate', ['Write  docs/postgres-17.md']),
-    tab('Receipt emails', '~/code/mail', '5h ago', 'Outlook shows the footer again. Sent you a test.', 'fix the footer in Outlook|checkout order confirmation html newsletter', ['Edit   emails/receipt.mjml   +9 -31']),
-    tab('Release notes 2.4', '~/code/docs', '6h ago', 'Draft ready. Two links are missing.', 'write the notes for 2.4|changelog version announce', ['Write  notes/2.4.md']),
-    tab('npm run dev', '~/code/web', '1d ago', '', 'server localhost'),
-  ];
-  const LISTS = {
-    tabs: { name: 'Open tabs', ask: 'Which tab? Say what it was about', rows: TABS, hints: [['↩', 'go'], ['⌘↩', 'group']], note: () => { const open = TABS.filter((t) => !gone.has(t)); return [`${open.filter(busy).length} working`, `${open.length} tabs open`]; } },
-    past: { name: 'Past sessions', ask: 'Which session was it?', hints: [['↩', 'continue']], rows: [
-      tab('Invoice export', '~/code/billing', '3d ago', 'The button downloads a CSV with the dates your accountant wanted.', 'export invoices as a csv|thing spreadsheet download excel', ['Edit   app/invoices/export.ts   +64 -3']),
-      tab('Why staging went down', '~/code/infra', '4d ago', 'The disk was full of old logs. They are now kept for a week.', 'why is staging down|outage incident deploy broken', ['Run    df -h']),
-      tab('Search box suggestions', '~/code/shop', '8d ago', 'Suggestions show after two letters and survive typos.', 'suggest products while typing|autocomplete typeahead', ['Edit   components/search.tsx   +88 -20']),
-      tab('Move images to a bucket', '~/code/web', '15d ago', '2,310 files moved, the old addresses redirect.', 'move the images out of the repo|upload storage cdn pictures', ['Run    node scripts/move-images.mjs']),
-      tab('First try at saved cards', '~/code/shop', '21d ago', 'Stopped at the bank’s extra check. Notes are in the README.', 'let people save a card|checkout payments wallet stripe', ['Edit   src/cards/index.ts   +120 -0']),
-      tab('Slow product page', '~/code/shop', '26d ago', 'One query ran 40 times. Now it runs once.', 'the product page takes 4 seconds|performance speed n+1', ['Edit   src/products/load.ts   +22 -41']),
-      tab('Read the logs from my phone', '~/code/infra', '30d ago', 'Works through the status page, sign-in included.', 'show me the logs on mobile|monitoring', ['Write  status/logs.tsx'])] },
-    code: { name: 'Codebases', ask: 'Which project?', hints: [['↩', 'open in a new tab'], ['⌘C', 'copy path']], rows: [
-      tab('Shop', '~/code/shop', ':3000', 'Next.js, running', 'checkout store 3000 running'), tab('Billing API', '~/code/billing', ':3033', 'Next.js, running', 'invoice payments 3033'),
-      tab('Docs', '~/code/docs', ':3041', 'Astro, running', 'manual 3041'), tab('Infra', '~/code/infra', '2h ago', 'Terraform', 'postgres deploy'), tab('Mail', '~/code/mail', '5h ago', 'MJML', 'receipt newsletter'), tab('Web', '~/code/web', '1h ago', 'Next.js', 'settings landing')] },
-    groups: { name: 'Groups', ask: 'Which group?', hints: [['↩', 'show only this group']], rows: [
-      { ...tab('release', '', '6h ago', 'Release notes 2.4, Dark mode for settings', 'docs version'), of: [7, 4] }, { ...tab('database', '', '1d ago', 'Postgres upgrade plan, Rename billing tables', 'postgres migration'), of: [5, 1] }] },
-    artifacts: { name: 'Artifacts', ask: 'Which artifact?', hints: [['↩', 'open in the browser'], ['⌘C', 'copy link'], ['⌘↓', 'scroll']], rows: [
-      tab('Spring roadmap', '', '2h ago', 'Three tracks and what ships in March, April and May', 'plan quarter checkout billing platform'),
-      tab('Checkout flow', '', '5h ago', 'What happens between the cart and the receipt', 'diagram payments retry charge twice fail lock'),
-      tab('Error budget', '', '1d ago', 'Uptime against the target over the last 30 days', 'chart sla incidents graph outage'),
-      tab('First week', '', '3d ago', 'A checklist for a new engineer, day by day', 'onboarding welcome hire'),
-      tab('API error codes', '', '6d ago', 'What each code means and what to do about it', 'table reference docs payments')] },
-  };
   const ORDER = Object.keys(LISTS);
 
   const q = $('#q'), box = $('#rows'), panel = $('#panel'), page = $('#page'), strip = $('#strip'), body = $('#body'), web = $('#web'), again = $('#again'), stage = $('#stage');
   let mode = 'artifacts', rows = [], at = 0, marked = new Set(), asked = new Set(), gone = new Set(), tabs = [...TABS], here = TABS[2];
 
   // ── the panel
-  const split = (s) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  const score = (r, words) => words.reduce((sum, w) => sum + (split(r.title).some((x) => x.startsWith(w)) ? 1 : split(`${r.about} ${r.folder} ${r.now}`).some((x) => x.startsWith(w)) ? 0.9 : 0), 0) / words.length;
   function search() {
-    const words = split(q.value);
-    rows = LISTS[mode].rows.filter((r) => !gone.has(r)).map((r, i) => ({ r, i, s: words.length ? score(r, words) : 1 })).sort((a, b) => b.s - a.s || a.i - b.i);
+    const asks = !!q.value.trim();
+    rows = rank(LISTS[mode].rows.filter((r) => !gone.has(r) && (asks || mode !== 'tabs' || r !== here)), q.value); // the tab you are in only shows up in a search
     at = 0; draw();
   }
   // what ↩ would do to the red rows, in the panel's own words
@@ -57,12 +20,12 @@
   const verb = () => { const [does, what] = VERB[mode], one = asked.size === 1; return `${does} ${one ? `“${[...asked][0].title}”` : `${asked.size} ${what}s`}${mode === 'artifacts' ? ' for good' : ''}`; };
   const means = () => { const one = asked.size === 1; return mode === 'past' ? (one ? 'it goes to the Trash' : 'they go to the Trash') : mode === 'artifacts' ? (one ? 'its link stops working' : 'their links stop working') : [...asked].some(busy) ? 'Claude is still working there' : `Past sessions can continue ${one ? 'it' : 'the Claude ones'}`; };
   function draw() {
-    const list = LISTS[mode];
+    const list = LISTS[mode], hits = rows.filter((x) => x.s).length;
     panel.dataset.mode = mode; q.placeholder = list.ask;
     box.replaceChildren(...rows.map(({ r, s }, n) => {
-      const li = el('li', '', `${s < 0.5 ? 'dim' : ''}${marked.has(r) ? ' marked' : ''}${asked.has(r) ? ' asked' : ''}`), top = el('p');
+      const li = el('li', '', `${hits && !s ? 'dim' : hits && n < 5 ? 'top' : ''}${marked.has(r) ? ' marked' : ''}${asked.has(r) ? ' asked' : ''}`), top = el('p');
       li.id = `row-${n}`; li.setAttribute('role', 'option'); li.setAttribute('aria-selected', n === at);
-      top.append(el('b', r.title), el('span', r.folder)); li.append(el('i', marked.has(r) ? '✓' : String(n + 1)), top, el('em', r.when, busy(r) ? 'good' : ''), el('small', r.now));
+      top.append(el('b', r.title), el('span', mode === 'tabs' && r === here ? 'this tab' : r.folder)); li.append(el('i', marked.has(r) ? '✓' : String(n + 1)), top, el('em', r.when, busy(r) ? 'good' : ''), el('small', r.now));
       li.onclick = () => { stop(); at = n; asked.size ? remove() : mode === 'artifacts' ? draw() : go(); };
       li.ondblclick = () => go();
       return li;
@@ -72,12 +35,13 @@
     $$('#modes button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === mode));
     const hints = asked.size ? [['↩', verb()], ['⌘⌫', 'select more'], ['esc', 'keep']] : marked.size ? [['⌘↩', `group ${marked.size} as “${q.value.trim()}”`]] : [...list.hints.filter(([k]) => k !== '⌘↩' || q.value.trim()), ['← →', 'switch list'], ...(VERB[mode] ? [['⌘⌫', VERB[mode][0]]] : []), ['esc', q.value ? 'clear' : 'close']];
     $('#hints').replaceChildren(...hints.map(([k, text]) => { const s = el('span'); s.append(el('kbd', k), ` ${text}`); return s; }));
-    const note = list.note ? list.note() : ['', `${rows.length} ${list.name.toLowerCase()}`];
+    const tabsOpen = TABS.filter((t) => !gone.has(t)), count = q.value.trim() ? `${hits} of ${rows.length} match` : mode === 'tabs' ? `${tabsOpen.length} tabs open` : `${rows.length} ${list.name.toLowerCase()}`;
+    const note = [mode === 'tabs' ? `${tabsOpen.filter(busy).length} working` : '', count];
     $('#note').replaceChildren(...(asked.size ? [el('span', means(), 'bad')] : [el('span', note[0], 'good'), ` ${note[1]}`]));
-    if (mode === 'artifacts') show(page, rows[at].r);
+    if (mode === 'artifacts') { show(page, rows[at].r); $('#title').textContent = rows[at].r.title; }
   }
   function show(into, r) { const p = PAGES[r.title]; if (into.dataset.title === r.title) return; into.dataset.title = r.title; into.style.background = p.bg; into.innerHTML = p.svg; into.scrollTop = 0; }
-  function pick(name) { if (name !== mode) { marked.clear(); asked.clear(); } mode = name; search(); const b = $(`[data-mode=${name}]`), m = $('#modes'); m.scrollLeft = b.offsetLeft - m.offsetLeft - 40; }
+  function pick(name) { if (name !== mode) { marked.clear(); asked.clear(); } mode = name; search(); const b = $(`#modes [data-mode=${name}]`), m = $('#modes'); m.scrollLeft = b.offsetLeft - m.offsetLeft - 40; }
   $('#modes').append(...ORDER.map((n) => { const b = el('button', LISTS[n].name); b.type = 'button'; b.dataset.mode = n; b.onclick = () => { stop(); pick(n); }; return b; }));
 
   // ── the Terminal window behind it
@@ -120,41 +84,85 @@
   }
 
   // ── keys, as in the real panel where a browser allows it
-  q.oninput = () => { stop(); marked.clear(); search(); };
-  panel.onsubmit = (e) => { e.preventDefault(); stop(); go(); };
+  const press = (step) => $$('[data-step]').forEach((b) => b.toggleAttribute('aria-current', b.dataset.step === step));
+  q.oninput = () => { stop(); press('type'); marked.clear(); search(); };
+  panel.onsubmit = (e) => { e.preventDefault(); stop(); press('go'); go(); if (panel.hidden) again.focus({ preventScroll: true }); };
   q.onkeydown = (e) => {
     if (e.isComposing) return;
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); stop(); return gather(); }
-    if (mode === 'artifacts' && e.metaKey && /^Arrow(Up|Down)$/.test(e.key)) { e.preventDefault(); stop(); return page.scrollBy({ top: (e.key === 'ArrowDown' ? 0.8 : -0.8) * page.clientHeight, behavior: still.matches ? 'auto' : 'smooth' }); }
-    if (e.key === 'Backspace' && e.metaKey) { e.preventDefault(); stop(); return remove(); }
-    if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
-    const down = { ArrowDown: 1, ArrowUp: -1 }[e.key], side = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-    if (down || side || e.key === 'Escape') { e.preventDefault(); stop(); }
-    if (down) { at = (at + down + rows.length) % rows.length; draw(); }
-    else if (side) pick(ORDER[(ORDER.indexOf(mode) + side + ORDER.length) % ORDER.length]);
-    else if (e.key === 'Escape') { if (asked.size) { asked.clear(); draw(); } else if (marked.size) { marked.clear(); draw(); } else if (q.value) { q.value = ''; search(); } else { close(); again.focus({ preventScroll: true }); } }
+    const { key } = e, down = { ArrowDown: 1, ArrowUp: -1 }[key], side = { ArrowRight: 1, ArrowLeft: -1 }[key], cmd = e.metaKey || e.ctrlKey;
+    const does = (step, f) => { e.preventDefault(); stop(); press(step); f(); };
+    if (cmd && key === 'Enter') return does('gather', () => { gather(); if (panel.hidden) again.focus({ preventScroll: true }); });
+    if (cmd && key === 'Backspace') return does('remove', remove);
+    if (cmd && down && mode === 'artifacts') return does('choose', () => page.scrollBy({ top: down * 0.8 * page.clientHeight, behavior: still.matches ? 'auto' : 'smooth' }));
+    if (e.altKey || cmd || e.shiftKey) return;
+    if (down) does('choose', () => { at = (at + down + rows.length) % rows.length; draw(); });
+    else if (side) does('lists', () => pick(ORDER[(ORDER.indexOf(mode) + side + ORDER.length) % ORDER.length]));
+    else if (key === 'Escape') does('', () => {
+      if (asked.size) asked.clear(); else if (marked.size) marked.clear(); else if (q.value) { q.value = ''; return search(); } else { close(); return again.focus({ preventScroll: true }); }
+      draw();
+    });
   };
-  again.onclick = () => { stop(); open('tabs', true); };
-  addEventListener('keydown', (e) => { if (e.altKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyF') { e.preventDefault(); stop(); open('tabs', true); } });
+  again.onclick = () => { stop(); press('open'); open('tabs', true); };
 
-  // ── the guide: each step plays in the window
-  let run = 0;
-  const stop = () => { run++; $$('[data-step]').forEach((b) => b.removeAttribute('aria-current')); };
+  // ── watching or driving. The recording plays; any key, or a click in the window, hands the panel over.
+  const tour = $('#tour'), live = $('#live'), pause = $('#pause'), say = $('#say'), phone = matchMedia('(max-width: 760px)'), TAKE = matchMedia('(hover: none)').matches ? 'Tap the window to take over.' : 'Press any key to take over.', LIST_OF = { lists: 'artifacts', choose: 'artifacts', remove: 'past' };
+  let run = 0, recorded = !phone.matches, driving = !recorded;
+  const stop = () => { run++; press(''); if (!recorded) { pause.textContent = 'Play'; say.textContent = 'The keys work here as in the app.'; } };
+  const part = () => CHAPTERS.findLastIndex(([, start]) => tour.currentTime >= start - 0.02);
+  let wanted; // the step asked for before the recording was there
+  function watch(from) {
+    driving = false; live.inert = true; tour.hidden = false;
+    wanted = from; if (!tour.src) return;
+    if (from) tour.currentTime = CHAPTERS.find(([name]) => name === from)[1];
+    tour.play().catch(() => {}); say.textContent = TAKE;
+  }
+  function drive(list = 'tabs') { driving = true; live.inert = false; tour.pause(); tour.hidden = true; press(''); open(list, true); pause.textContent = 'Watch'; say.textContent = 'The keys work here as in the app.'; }
+  tour.onplay = () => { pause.textContent = 'Pause'; tick(); };
+  tour.onpause = () => { if (!driving) pause.textContent = 'Play'; };
+  tour.onclick = () => drive(LIST_OF[CHAPTERS[part()]?.[0]]);
+  tour.onerror = () => { if (recorded) { recorded = false; driving = true; live.inert = false; tour.hidden = true; play(); } };
+  function tick() {
+    if (driving) return;
+    const n = part(), [name, start] = CHAPTERS[n] ?? CHAPTERS[0], end = CHAPTERS[n + 1]?.[1] ?? tour.duration;
+    press(name); $(`[data-step=${name}]`).style.setProperty('--done', Math.min(1, (tour.currentTime - start) / (end - start) || 0));
+    if (!tour.paused) requestAnimationFrame(tick);
+  }
+  pause.onclick = () => { if (!recorded) return pause.textContent === 'Pause' ? stop() : play(); driving ? watch() : tour.paused ? tour.play() : tour.pause(); };
+  addEventListener('keydown', (e) => {
+    const { key, target } = e, cmd = e.metaKey || e.ctrlKey, control = target.closest?.('a, button');
+    if (e.altKey && !cmd && e.code === 'KeyF') { e.preventDefault(); stop(); driving ? open('tabs', true) : drive(); return press('open'); }
+    if (driving || e.isComposing || e.altKey) return;
+    if (key === ' ' && !control) { e.preventDefault(); return tour.paused ? tour.play() : tour.pause(); }
+    const typed = key.length === 1 && key !== ' ' && !cmd, steers = /^Arrow/.test(key) || (key === 'Enter' && (cmd || !control)) || (key === 'Backspace' && cmd);
+    if (!typed && !steers) return;
+    drive(typed ? 'tabs' : LIST_OF[CHAPTERS[part()]?.[0]]); // a typed letter lands in the search box, which has the keyboard from here on
+    if (key === 'Enter' && !cmd) { e.preventDefault(); panel.requestSubmit(); } else if (steers) q.onkeydown(e);
+  });
+
+  // ── without the recording (a phone, or it did not load) the same steps play in the live panel
   const STEPS = {
-    async open(wait) { gone.clear(); close(); await wait(500); open(); },
-    async type(wait, type) { gone.clear(); open(); await type('payments fail twice'); },
-    async lists(wait, type) { gone.clear(); open(); await type('checkout'); await wait(700); pick('past'); await wait(900); pick('tabs'); await wait(500); pick('artifacts'); },
-    async choose(wait) { gone.clear(); open('artifacts'); for (let i = 1; i < 4; i++) { await wait(900); at = i; draw(); } },
-    async go(wait, type) { gone.clear(); open(); await type('payments fail twice'); await wait(700); go(); },
-    async remove(wait) { gone.clear(); open('past'); await wait(600); at = 1; draw(); await wait(500); remove(); await wait(800); at = 3; draw(); await wait(400); remove(); await wait(1300); go(); },
-    async gather(wait, type) { gone.clear(); open(); await type('checkout'); await wait(600); gather(); await wait(1300); gather(); },
+    async open(wait) { close(); await wait(700); open(); },
+    async type(wait, type) { open(); await type('payments fail twice'); },
+    async lists(wait, type) { open(); await type('checkout'); await wait(700); pick('past'); await wait(900); pick('tabs'); await wait(500); pick('artifacts'); },
+    async choose(wait) { open('artifacts'); for (let i = 1; i < 4; i++) { await wait(900); at = i; draw(); } },
+    async go(wait, type) { open(); await type('payments fail twice'); await wait(700); go(); },
+    async gather(wait, type) { open(); await type('checkout'); await wait(600); gather(); await wait(1300); gather(); },
+    async remove(wait) { open('past'); await wait(600); at = 1; draw(); await wait(500); remove(); await wait(800); at = 3; draw(); await wait(400); remove(); await wait(1300); go(); },
   };
-  $$('[data-step]').forEach((b) => (b.onclick = async () => {
-    stop(); const mine = run; b.setAttribute('aria-current', 'step');
-    const wait = (ms) => new Promise((ok, no) => setTimeout(() => (mine === run ? ok() : no(stop)), still.matches ? 0 : ms));
-    const type = async (text) => { for (let i = 1; i <= text.length; i++) { await wait(45); q.value = text.slice(0, i); search(); } };
-    try { await STEPS[b.dataset.step](wait, type); } catch (e) { if (e !== stop) throw e; }
-  }));
+  async function play(from) {
+    stop(); const mine = run, names = Object.keys(STEPS);
+    pause.textContent = 'Pause'; say.textContent = TAKE;
+    const wait = (ms) => new Promise((ok, no) => setTimeout(() => (mine === run ? ok() : no(stop)), ms));
+    const type = async (text) => { for (let i = 1; i <= text.length; i++) { await wait(60); q.value = text.slice(0, i); search(); } };
+    try {
+      for (let i = Math.max(0, names.indexOf(from)); ; i = (i + 1) % names.length) {
+        const b = $(`[data-step=${names[i]}]`), row = b.parentElement; gone.clear(); press(names[i]); b.style.setProperty('--done', 1); row.scrollTo({ left: b.offsetLeft - row.offsetLeft - 16, behavior: 'smooth' });
+        await STEPS[names[i]](wait, type); await wait(1700);
+      }
+    } catch (e) { if (e !== stop) throw e; }
+  }
+  panel.addEventListener('pointerdown', () => { if (!recorded) stop(); });
+  $$('[data-step]').forEach((b) => (b.onclick = () => (recorded ? watch(b.dataset.step) : play(b.dataset.step))));
 
   $('#copy').onclick = async ({ target: b }) => {
     const code = b.previousElementSibling;
@@ -164,4 +172,11 @@
   };
 
   open('artifacts');
+  if (recorded) {
+    live.inert = true; tour.hidden = false; say.textContent = TAKE; pause.textContent = 'Play';
+    // loaded whole: a host that cannot send a part of a file could not jump to a step, and Safari would not play it at all
+    const ready = fetch('tour.mp4').then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => URL.createObjectURL(b)).catch(() => 'tour.mp4').then((src) => { tour.src = src; });
+    if (!still.matches) ready.then(() => { if (!driving && tour.paused) watch(wanted); });
+  }
+  else if (!still.matches) play(); else stop();
 }

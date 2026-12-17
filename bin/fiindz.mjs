@@ -17,7 +17,7 @@ import { promisify } from 'node:util';
 import { closeTabs, DECISIONS_MODEL, focusTab, listPast, listTabs, listWindows, named, nameGroup, openSessions, otherWords, rankByDecisions, rankByWords, rankGroups, runInNewTab, showGroup, splitTabs, trashSessions, workingSessions } from '../lib/tty.mjs';
 import { addToGroup, asTab, BATCHES, canPreview, deleteArtifacts, deleteGroup, fetchAny, listArtifacts, loadArtifacts, loadGroups, pageFile, pageOf, takeFromGroup } from '../lib/artifacts.mjs';
 
-const VERSION = '0.14.0';
+const VERSION = '0.14.1';
 const SELF = fileURLToPath(import.meta.url);
 const HOME = os.homedir();
 const CACHE_DIR = path.join(process.env.XDG_CACHE_HOME || path.join(HOME, '.cache'), 'fiindz');

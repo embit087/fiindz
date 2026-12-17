@@ -1,6 +1,6 @@
 {
   "name": "fiindz",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "description": "Manage every Claude Code session and artifact from one panel over Terminal on macOS. Also finds the project behind a port.",
   "author": "Hochien Wu (https://hochienwu.com)",
   "homepage": "https://fiindz.com",
@@ -36,6 +36,7 @@
   "private": true,
   "scripts": {
     "test": "node --test",
-    "deploy": "wrangler deploy --config deploy/wrangler.jsonc"
+    "deploy": "wrangler deploy --config deploy/wrangler.jsonc",
+    "tour": "node brand/tour/make.mjs"
   }
 }

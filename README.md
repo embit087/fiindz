@@ -6,14 +6,16 @@ Forty Terminal tabs. Nine of them are Claude. One solved today's problem last Tu
 
 Press **Option+F**, type what you remember, press return. You are there.
 
-![The panel over a Terminal window: a list of artifacts on the left, the page of the first one on the right](brand/panel.png)
+![Option+F opens the panel; a search finds the tab, the arrows change the list and choose, return goes there, then tabs are grouped and two old sessions are deleted](brand/tour.gif)
+
+The data is made up, the panel is real. Try the keys yourself at [fiindz.com](https://fiindz.com).
 
 Yes, two i's. One was not finding anything.
 
 ## Run it
 
 ```sh
-npm install -g github:embit087/fiindz
+npm install -g --allow-git=all github:embit087/fiindz
 fiindz --panel on
 ```
 

@@ -28,10 +28,11 @@
 <main>
   <div class="lead">
     <h1>Manage every Claude Code session and artifact from one panel</h1>
-    <div class="cmd"><code>npm install -g github:embit087/fiindz</code><button type="button" id="copy">Copy</button></div>
+    <div class="cmd"><code>npm install -g --allow-git=all github:embit087/fiindz</code><button type="button" id="copy">Copy</button></div>
   </div>
 
   <div class="stage" id="stage">
+    <div id="live">
     <div class="strip" id="strip" aria-hidden="true"></div>
     <div class="body" id="body" aria-live="polite"></div>
     <div class="web" id="web" hidden></div>
@@ -44,13 +45,15 @@
       </div>
       <div class="found">
         <ul id="rows" role="listbox" aria-label="Results"></ul>
-        <div id="page" aria-hidden="true"></div>
+        <div class="paper" aria-hidden="true"><p id="title"></p><div id="page"></div></div>
       </div>
       <div class="hints"><p id="hints"></p><p id="note" role="status"></p></div>
     </form>
+    </div>
+    <video id="tour" poster="tour.jpg" muted loop playsinline preload="none" aria-label="A recording of the panel: opening it, searching, switching lists, choosing, going there, grouping tabs and deleting old sessions" hidden></video>
   </div>
 
-  <div class="keys" role="group" aria-label="How to get around. Each key plays in the window above.">
+  <div class="keys" role="group" aria-label="How to get around. Each one plays its part of the recording.">
     <button type="button" data-step="open"><kbd>⌥ F</kbd>Open</button>
     <button type="button" data-step="type"><kbd>abc</kbd>Search</button>
     <button type="button" data-step="lists"><kbd>← →</kbd>Switch list</button>
@@ -61,9 +64,11 @@
   </div>
 </main>
 
-<footer><p>Free, for Terminal on macOS. Sample data above.</p><p>By <a href="https://hochienwu.com">Hochien Wu</a>. Not affiliated with Anthropic.</p></footer>
+<footer><p><button type="button" id="pause">Pause</button> <span id="say">Press any key to take over.</span></p><p>Free, for macOS. By <a href="https://hochienwu.com">Hochien Wu</a>. Not affiliated with Anthropic.</p></footer>
 
+<script src="data.js"></script>
 <script src="pages.js"></script>
+<script src="chapters.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

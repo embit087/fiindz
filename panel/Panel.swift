@@ -472,7 +472,10 @@ struct SearchField: NSViewRepresentable {
     let composing = (f.currentEditor() as? NSTextView)?.hasMarkedText() ?? false
     if !composing && f.stringValue != search.text { f.stringValue = search.text }
     let hint = [Mode.tabs: "Which tab? Say what it was about", .past: "Which session? Say what it was about", .code: "Which codebase? Name or port", .groups: "Which group?", .artifacts: search.group == nil ? "Which artifact?" : "Which one in this group?"][search.mode]!
-    guard f.placeholderAttributedString?.string != hint else { return }
+    // while there is text the field's editor keeps the placeholder it started with, so it is set when the text is gone
+    guard search.text.isEmpty, context.coordinator.hint != hint else { return }
+    context.coordinator.hint = hint
+    f.placeholderAttributedString = nil
     f.placeholderAttributedString = NSAttributedString(string: hint, attributes: [
       .font: NSFont.monospacedSystemFont(ofSize: 17, weight: .regular), .foregroundColor: NSColor(white: 1, alpha: 0.32)])
     f.setAccessibilityLabel(hint)
@@ -481,6 +484,7 @@ struct SearchField: NSViewRepresentable {
 
   final class Coordinator: NSObject, NSTextFieldDelegate {
     let search: Search
+    var hint = "" // the placeholder on screen
     init(_ s: Search) { search = s }
     func controlTextDidChange(_ n: Notification) {
       guard let f = n.object as? NSTextField else { return }
