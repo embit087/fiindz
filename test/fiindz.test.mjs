@@ -32,9 +32,10 @@ test('without Claude Code it says so', async () => {
   assert.match((await run('artifacts')).err, /claude is not installed|sign in to Claude Code first/); // it also looks in /usr/local/bin
 });
 test('a server that runs is found by its port, listed and stopped', { timeout: 60000 }, async (t) => {
-  const child = spawn(process.execPath, ['-e', "require('http').createServer((q, r) => r.end('ok')).listen(45673, '127.0.0.1', function () { console.log(this.address().port) })"], { cwd: shop });
+  const child = spawn(process.execPath, ['-e', "require('http').createServer((q, r) => r.end('ok')).listen(45673, '127.0.0.1', () => console.log('up'))"], { cwd: shop });
   t.after(() => child.kill());
-  const port = await new Promise((done) => child.stdout.once('data', (d) => done(String(d).trim()))), ended = new Promise((done) => child.once('exit', done));
+  const port = '45673', ended = new Promise((done) => child.once('exit', done));
+  await new Promise((up) => child.stdout.once('data', up));
   const [row] = JSON.parse((await run('--json', port)).out);
   assert.deepEqual([row?.path, row?.running, row?.pid], [realpathSync(shop), true, child.pid]);
   assert.match((await run('--ls')).out, new RegExp(port));
