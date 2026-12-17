@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Files and settings · fiindz</title>
+<meta name="description" content="~/.config/fiindz/config.json : roots , exclude , skipDirs , aliases , ai (off by default), model , reasoningEffort , languages , resumeArgs , browser">
+<meta name="color-scheme" content="light dark">
+<link rel="canonical" href="https://fiindz.com/docs/files">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<a class="skip" href="#text">Skip to the text</a>
+<header><a class="logo" href="../index.html" aria-label="fiindz"><svg viewBox="105 -1000 3995 1128" aria-hidden="true"><g fill="currentColor"><path transform="translate(0)" d="M394 0H246V-478H113V-611H246V-655Q246-756 304-811Q363-866 469-866Q570-866 629-817Q687-769 693-679H555Q543-709 522-723Q501-738 470-738Q433-738 413-716Q394-694 394-652V-611H621V-478H394Z"/><path transform="translate(2100)" d="M95 0V-611H243V-558H278Q299-592 335-610Q371-629 417-629Q479-629 523-600Q567-572 590-518Q614-465 614-390V0H467V-353Q467-421 438-456Q410-491 355-491Q299-491 271-456Q243-421 243-353V0Z"/><path transform="translate(2800)" d="M290 16Q215 16 161-23Q106-63 76-135Q45-207 45-305Q45-404 76-476Q106-548 161-588Q215-627 290-627Q336-627 374-607Q412-588 430-554H465V-848H613V0H465V-57H430Q412-24 374-4Q336 16 290 16ZM331-117Q399-117 436-166Q474-216 474-306Q474-395 436-444Q399-494 331-494Q264-494 226-444Q189-395 189-305Q189-216 226-166Q264-117 331-117Z"/><path transform="translate(3500)" d="M108-611H592V-373L218-146V-131H592V0H108V-238L482-464V-480H108Z"/></g><path fill="#FFB51F" d="M748-1000h1366v1128H748z"/><g fill="#14171A"><path transform="translate(700)" d="M130-611H458V-133H639V0H130V-133H311V-478H130ZM376-688Q330-688 304-712Q279-736 279-780Q279-824 304-848Q330-872 376-872Q423-872 448-848Q474-824 474-780Q474-736 448-712Q423-688 376-688Z"/><path transform="translate(1400)" d="M130-611H458V-133H639V0H130V-133H311V-478H130ZM376-688Q330-688 304-712Q279-736 279-780Q279-824 304-848Q330-872 376-872Q423-872 448-848Q474-824 474-780Q474-736 448-712Q423-688 376-688Z"/></g></svg></a><nav aria-label="Site"><a href="what-is-fiindz.html" aria-current="true">Manual</a><a href="https://github.com/embit087/fiindz">GitHub</a></nav></header>
+<div class="frame">
+<aside>
+<label class="find"><input id="find" type="search" placeholder="Search" aria-label="Search the manual" autocomplete="off" spellcheck="false"><kbd>⌘K</kbd></label>
+<div id="hits" hidden></div>
+<details class="toc" open><summary>All pages</summary>
+<nav aria-label="Manual"><h2>Start</h2><ul><li><a href="what-is-fiindz.html">What is fiindz</a></li><li><a href="install.html">Install</a></li><li><a href="around-the-panel.html">Around the panel</a></li></ul>
+<h2>Use</h2><ul><li><a href="find-a-session.html">Find a session</a></li><li><a href="look-at-artifacts.html">Look at artifacts</a></li><li><a href="start-something-new.html">Start something new</a></li><li><a href="group-and-tidy-up.html">Group and tidy up</a></li><li><a href="ports-and-servers.html">Ports and servers</a></li></ul>
+<h2>Terminal</h2><ul><li><a href="finding-a-terminal-tab.html">Finding a terminal tab</a></li><li><a href="continuing-a-past-session.html">Continuing a past session</a></li><li><a href="usage.html">All commands</a></li><li><a href="stopping-servers.html">Stopping servers</a></li><li><a href="opening-tabs.html">Opening tabs</a></li><li><a href="active-codebases.html">Active codebases</a></li></ul>
+<h2>In depth</h2><ul><li><a href="optionf-panel.html">The panel</a></li><li><a href="tabs-in-their-own-window.html">Tabs in their own window</a></li><li><a href="groups-one-window-at-a-time.html">Groups of tabs</a></li><li><a href="artifacts.html">Artifacts</a></li><li><a href="how-it-decides.html">How it decides</a></li></ul>
+<h2>Reference</h2><ul><li><a href="what-leaves-your-computer.html">What leaves your computer</a></li><li><a href="what-works-with-what.html">What works with what</a></li><li><a href="files.html" aria-current="page">Files and settings</a></li></ul></nav>
+</details>
+</aside>
+<main id="text">
+<h1>Files and settings</h1>
+<ul><li><code class="one">~/.config/fiindz/config.json</code>: <code class="one">roots</code>, <code class="one">exclude</code>, <code class="one">skipDirs</code>, <code class="one">aliases</code>, <code class="one">ai</code> (off by default), <code class="one">model</code>, <code class="one">reasoningEffort</code>, <code class="one">languages</code>, <code class="one">resumeArgs</code>, <code class="one">browser</code> (the app <code class="one">--open</code> uses; default: the system browser), <code class="one">openaiKeyFile</code> (a file that holds only your key, read at run time and never copied) and <code class="one">decisionsKeyFile</code> (another key for <code class="one">fiindz tty</code> and <code class="one">fiindz past</code>, if you want one).</li><li><code class="one">~/.cache/fiindz/</code>: <code class="one">artifacts/</code> (the list of artifacts and a copy of each page), <code class="one">index.json</code>, <code class="one">names.json</code> (names the model learned), <code class="one">last-list.json</code> (the numbered rows <code class="one">--open</code> and <code class="one">--kill</code> refer to), <code class="one">tty-digests.json</code> and <code class="one">past-digests.json</code> (titles, recaps and typed prompts of the open tabs and of all sessions, readable by you only) and the prompt history. <code class="one">scopes/</code> has the files that sessions started with ⌘S read first.</li><li>The key comes from <code class="one">FIINDZ_OPENAI_API_KEY</code> first, then <code class="one">openaiKeyFile</code>, then <code class="one">OPENAI_API_KEY</code>. <code class="one">--no-ai</code> or <code class="one">FIINDZ_AI=0</code> turns the model off.</li><li>fiindz needs no <code class="one">.env</code> file and reads none for itself. It does look for <code class="one">PORT</code> in those of your projects, to know which port is theirs.</li></ul>
+<div class="table"><table><thead><tr><th>Variable</th><th>What it does</th></tr></thead><tbody><tr><td><code class="one">OPENAI_API_KEY</code>, <code class="one">FIINDZ_OPENAI_API_KEY</code></td><td>The key for better search. Used only after <code class="one">fiindz --ai on</code></td></tr><tr><td><code class="one">FIINDZ_AI=0</code></td><td>No model for this run</td></tr><tr><td><code class="one">FIINDZ_MODEL</code></td><td>Another model for looking up projects</td></tr><tr><td><code class="one">CLAUDE_CONFIG_DIR</code></td><td>Where Claude Code keeps its files, when not in <code class="one">~/.claude</code></td></tr><tr><td><code class="one">XDG_CONFIG_HOME</code>, <code class="one">XDG_CACHE_HOME</code></td><td>Where fiindz keeps its own</td></tr><tr><td><code class="one">NO_COLOR</code></td><td>Plain tables</td></tr></tbody></table></div>
+<nav class="next" aria-label="More"><a href="what-works-with-what.html"><small>Previous</small>What works with what</a></nav>
+</main>
+</div>
+<script src="index.js"></script>
+<script src="docs.js"></script>
+</body>
+</html>

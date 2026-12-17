@@ -1,16 +1,17 @@
 // The sample data of the demo and of the recording. about: what was typed in that session (the first part is the last prompt);
 // a search reads it too.
 const tab = (title, folder, when, now, about, did = []) => ({ title, folder, when, now, about, did });
+const in1 = (t) => ({ ...t, win: 1 }), in2 = (t) => ({ ...t, win: 2 }), in3 = (t) => ({ ...t, win: 3 }); // three Terminal windows
 const TABS = [
-  tab('Checkout retry bug', '~/code/shop', 'working 4m', 'The second attempt no longer charges. Running the payment tests.', 'why do payments fail twice|card charged double stripe', ['Read   src/checkout/retry.ts', 'Edit   src/checkout/retry.ts   +18 -6', 'Run    npm test -- checkout']),
-  tab('Rename billing tables', '~/code/billing', 'working 1m', 'Three small migrations, so nothing locks. Writing the second.', 'rename the billing tables without downtime|invoice sql migration schema', ['Read   db/schema.sql', 'Write  db/migrations/0042_rename.sql']),
-  tab('Flaky login test', '~/code/api', '12m ago', 'It only fails when the tests run in parallel. Next: one user per run.', 'the login test fails at random|auth sign in ci red', ['Run    npm test -- login   1 of 20 failed', 'Read   test/helpers/user.ts']),
-  tab('French checkout copy', '~/code/shop', '38m ago', 'All 46 strings are in. Two need your eye: the refund line and the button.', 'translate the checkout to French|language i18n text', ['Edit   locales/fr.json   +46 -0']),
-  tab('Dark mode for settings', '~/code/web', '1h ago', 'The toggle works. Waiting for you to look at the chart colors.', 'add a dark theme to settings|night colours palette', ['Edit   app/settings/theme.tsx   +71 -12']),
-  tab('Postgres upgrade plan', '~/code/infra', '2h ago', 'Plan written, 14 to 17. The copy on staging is the next step.', 'plan the upgrade to 17|database db version migrate', ['Write  docs/postgres-17.md']),
-  tab('Receipt emails', '~/code/mail', '5h ago', 'Outlook shows the footer again. Sent you a test.', 'fix the footer in Outlook|checkout order confirmation html newsletter', ['Edit   emails/receipt.mjml   +9 -31']),
-  tab('Release notes 2.4', '~/code/docs', '6h ago', 'Draft ready. Two links are missing.', 'write the notes for 2.4|changelog version announce', ['Write  notes/2.4.md']),
-  tab('npm run dev', '~/code/web', '1d ago', '', 'server localhost'),
+  in1(tab('Checkout retry bug', '~/code/shop', 'working 4m', 'The second attempt no longer charges. Running the payment tests.', 'why do payments fail twice|card charged double stripe', ['Read   src/checkout/retry.ts', 'Edit   src/checkout/retry.ts   +18 -6', 'Run    npm test -- checkout'])),
+  in1(tab('Rename billing tables', '~/code/billing', 'working 1m', 'Three small migrations, so nothing locks. Writing the second.', 'rename the billing tables without downtime|invoice sql migration schema', ['Read   db/schema.sql', 'Write  db/migrations/0042_rename.sql'])),
+  in2(tab('Flaky login test', '~/code/api', '12m ago', 'It only fails when the tests run in parallel. Next: one user per run.', 'the login test fails at random|auth sign in ci red', ['Run    npm test -- login   1 of 20 failed', 'Read   test/helpers/user.ts'])),
+  in2(tab('French checkout copy', '~/code/shop', '38m ago', 'All 46 strings are in. Two need your eye: the refund line and the button.', 'translate the checkout to French|language i18n text', ['Edit   locales/fr.json   +46 -0'])),
+  in2(tab('Dark mode for settings', '~/code/web', '1h ago', 'The toggle works. Waiting for you to look at the chart colors.', 'add a dark theme to settings|night colours palette', ['Edit   app/settings/theme.tsx   +71 -12'])),
+  in3(tab('Postgres upgrade plan', '~/code/infra', '2h ago', 'Plan written, 14 to 17. The copy on staging is the next step.', 'plan the upgrade to 17|database db version migrate', ['Write  docs/postgres-17.md'])),
+  in3(tab('Receipt emails', '~/code/mail', '5h ago', 'Outlook shows the footer again. Sent you a test.', 'fix the footer in Outlook|checkout order confirmation html newsletter', ['Edit   emails/receipt.mjml   +9 -31'])),
+  in3(tab('Release notes 2.4', '~/code/docs', '6h ago', 'Draft ready. Two links are missing.', 'write the notes for 2.4|changelog version announce', ['Write  notes/2.4.md'])),
+  in1(tab('npm run dev', '~/code/web', '1d ago', '', 'server localhost')),
 ];
 const LISTS = {
   tabs: { name: 'Open tabs', ask: 'Which tab? Say what it was about', rows: TABS, hints: [['↩', 'go'], ['⌘↩', 'group']] },
@@ -26,13 +27,15 @@ const LISTS = {
     tab('Shop', '~/code/shop', ':3000', 'Next.js, running', 'checkout store 3000 running'), tab('Billing API', '~/code/billing', ':3033', 'Next.js, running', 'invoice payments 3033'),
     tab('Docs', '~/code/docs', ':3041', 'Astro, running', 'manual 3041'), tab('Infra', '~/code/infra', '2h ago', 'Terraform', 'postgres deploy'), tab('Mail', '~/code/mail', '5h ago', 'MJML', 'receipt newsletter'), tab('Web', '~/code/web', '1h ago', 'Next.js', 'settings landing')] },
   groups: { name: 'Groups', ask: 'Which group?', hints: [['↩', 'show only this group']], rows: [
-    { ...tab('release', '', '6h ago', 'Release notes 2.4, Dark mode for settings', 'docs version'), of: [7, 4] }, { ...tab('database', '', '1d ago', 'Postgres upgrade plan, Rename billing tables', 'postgres migration'), of: [5, 1] }] },
+    { ...tab('release', '', '6h ago', 'Release notes 2.4, Dark mode for settings', 'docs version'), of: ['Release notes 2.4', 'Dark mode for settings'] }, { ...tab('database', '', '1d ago', 'Postgres upgrade plan, Rename billing tables', 'postgres migration'), of: ['Postgres upgrade plan', 'Rename billing tables'] }] },
   artifacts: { name: 'Artifacts', ask: 'Which artifact?', hints: [['↩', 'open in the browser'], ['⌘C', 'copy link'], ['⌘↓', 'scroll']], rows: [
-    tab('Spring roadmap', '', '2h ago', 'Three tracks and what ships in March, April and May', 'plan quarter checkout billing platform'),
-    tab('Checkout flow', '', '5h ago', 'What happens between the cart and the receipt', 'diagram payments retry charge twice fail lock'),
-    tab('Error budget', '', '1d ago', 'Uptime against the target over the last 30 days', 'chart sla incidents graph outage'),
-    tab('First week', '', '3d ago', 'A checklist for a new engineer, day by day', 'onboarding welcome hire'),
-    tab('API error codes', '', '6d ago', 'What each code means and what to do about it', 'table reference docs payments')] },
+    tab('System architecture', '', '2h ago', 'Every service, store and queue of the shop', 'diagram services gateway billing invoices postgres redis checkout'),
+    tab('Business model', '', '5h ago', 'Where $482k a month comes from and goes', 'revenue margin plans cost profit sankey'),
+    tab('Codebase map', '', '9h ago', 'Folders by size, darker where code changes most', 'treemap imports modules lines'),
+    tab('Checkout sequence', '', '1d ago', 'From Pay to the receipt, with a failed card', 'payments retry charge twice lock error codes'),
+    tab('Billing data model', '', '2d ago', 'Eight tables and the order of the renames', 'invoices payments schema postgres migration'),
+    tab('Reliability', '', '3d ago', '30 days of uptime, incidents and budget', 'error budget sla outage chart'),
+    tab('Spring roadmap', '', '6d ago', 'Five tracks and three promised dates', 'plan quarter gantt')] },
 };
 
 // How the panel ranks with AI off: whole words from the start, in the title, what was typed, the folder or the recap
@@ -42,3 +45,30 @@ const rank = (rows, q) => {
   const score = (r) => words.reduce((sum, w) => sum + (has(r.title, w) ? 1 : has(`${r.about} ${r.folder} ${r.now}`, w) ? 0.9 : 0), 0) / words.length;
   return rows.map((r, i) => ({ r, i, s: words.length ? score(r) : 0 })).sort((a, b) => b.s - a.s || a.i - b.i);
 };
+
+// The session that starts from what was picked (⌘S, ↩), as it looks after so many milliseconds. What Claude does is made up.
+const MADE = { title: 'Invoice exports', about: 'The export page for accountants, running', words: 'invoices paid csv billing download' };
+const CLAUDE = (() => {
+  const steps = [ // when, class, text, and how long it takes to appear
+    [500, 'tool', '● Read what you picked'], [2000, 'say', '● I have them. What should we make?', 350],
+    [2900, 'you', '> A page where accountants export invoices themselves', 900],
+    [4100, 'tool', '● Write(app/exports/page.tsx)'], [4450, 'did', '  ⎿  148 lines'],
+    [4900, 'tool', '● Update(src/billing/export.ts)'], [5050, 'del', '     12 -  const when = invoice.due_on'], [5200, 'add', '     12 +  const when = invoice.paid_at'],
+    [5800, 'tool', '● Bash(npm test -- export)'], [6700, 'bad', '  ⎿  1 failed, 11 passed: the total is off by one cent'],
+    [7300, 'say', '● It rounds every line. I will round once, at the end.', 500],
+    [8100, 'tool', '● Update(src/billing/total.ts)'], [8250, 'del', '     31 -  lines.map(round).reduce(add)'], [8400, 'add', '     31 +  round(lines.reduce(add))'],
+    [9000, 'tool', '● Bash(npm test -- export)'], [9800, 'good', '  ⎿  12 passed'],
+    [10300, 'say', '● Done. It runs at localhost:3000/exports, and it is an artifact now: Invoice exports', 600],
+  ];
+  const busy = [[250, 2000, 'Reading'], [3900, 5800, 'Drizzling'], [5800, 8100, 'Simmering'], [8100, 10300, 'Stitching']], spin = '·✢✳✶✻✽✻✶✳✢';
+  const at = (ms, picks) => {
+    const names = picks.map((p) => p.title), all = [[0, 'you', `> Start from ${names.slice(0, -1).join(', ')}${names.length > 1 ? ' and ' : ''}${names.at(-1)}`], ...steps];
+    all.splice(2, 0, ...picks.slice(0, 4).map((p, i) => [800 + i * 300, 'did', `  ${i ? ' ' : '⎿'}  ${p.title.padEnd(22)} ${p.now}`]));
+    const lines = all.filter(([from]) => ms >= from).map(([from, cls, text, long]) => [cls, long ? text.slice(0, Math.max(3, Math.ceil((text.length * (ms - from)) / long))) : text]);
+    const now = busy.find(([a, b]) => ms >= a && ms < b);
+    if (now) lines.push(['spin', `${spin[Math.floor(ms / 120) % spin.length]} ${now[2]}… (${Math.round(ms / 260)}s · ↓ ${(ms / 2100 + 0.1).toFixed(1)}k tokens)`]);
+    if (ms > 11000) lines.push(['you caret', '> ']);
+    return lines;
+  };
+  return { at, long: 11600 };
+})();

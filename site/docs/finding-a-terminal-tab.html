@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finding a terminal tab · fiindz</title>
+<meta name="description" content="The list. Every tab stays in it, best match first. The five best matches stand out and the rest is dimmed. Choosing. ↑/↓ (also Ctrl-P/N, Page">
+<meta name="color-scheme" content="light dark">
+<link rel="canonical" href="https://fiindz.com/docs/finding-a-terminal-tab">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<a class="skip" href="#text">Skip to the text</a>
+<header><a class="logo" href="../index.html" aria-label="fiindz"><svg viewBox="105 -1000 3995 1128" aria-hidden="true"><g fill="currentColor"><path transform="translate(0)" d="M394 0H246V-478H113V-611H246V-655Q246-756 304-811Q363-866 469-866Q570-866 629-817Q687-769 693-679H555Q543-709 522-723Q501-738 470-738Q433-738 413-716Q394-694 394-652V-611H621V-478H394Z"/><path transform="translate(2100)" d="M95 0V-611H243V-558H278Q299-592 335-610Q371-629 417-629Q479-629 523-600Q567-572 590-518Q614-465 614-390V0H467V-353Q467-421 438-456Q410-491 355-491Q299-491 271-456Q243-421 243-353V0Z"/><path transform="translate(2800)" d="M290 16Q215 16 161-23Q106-63 76-135Q45-207 45-305Q45-404 76-476Q106-548 161-588Q215-627 290-627Q336-627 374-607Q412-588 430-554H465V-848H613V0H465V-57H430Q412-24 374-4Q336 16 290 16ZM331-117Q399-117 436-166Q474-216 474-306Q474-395 436-444Q399-494 331-494Q264-494 226-444Q189-395 189-305Q189-216 226-166Q264-117 331-117Z"/><path transform="translate(3500)" d="M108-611H592V-373L218-146V-131H592V0H108V-238L482-464V-480H108Z"/></g><path fill="#FFB51F" d="M748-1000h1366v1128H748z"/><g fill="#14171A"><path transform="translate(700)" d="M130-611H458V-133H639V0H130V-133H311V-478H130ZM376-688Q330-688 304-712Q279-736 279-780Q279-824 304-848Q330-872 376-872Q423-872 448-848Q474-824 474-780Q474-736 448-712Q423-688 376-688Z"/><path transform="translate(1400)" d="M130-611H458V-133H639V0H130V-133H311V-478H130ZM376-688Q330-688 304-712Q279-736 279-780Q279-824 304-848Q330-872 376-872Q423-872 448-848Q474-824 474-780Q474-736 448-712Q423-688 376-688Z"/></g></svg></a><nav aria-label="Site"><a href="what-is-fiindz.html" aria-current="true">Manual</a><a href="https://github.com/embit087/fiindz">GitHub</a></nav></header>
+<div class="frame">
+<aside>
+<label class="find"><input id="find" type="search" placeholder="Search" aria-label="Search the manual" autocomplete="off" spellcheck="false"><kbd>⌘K</kbd></label>
+<div id="hits" hidden></div>
+<details class="toc" open><summary>All pages</summary>
+<nav aria-label="Manual"><h2>Start</h2><ul><li><a href="what-is-fiindz.html">What is fiindz</a></li><li><a href="install.html">Install</a></li><li><a href="around-the-panel.html">Around the panel</a></li></ul>
+<h2>Use</h2><ul><li><a href="find-a-session.html">Find a session</a></li><li><a href="look-at-artifacts.html">Look at artifacts</a></li><li><a href="start-something-new.html">Start something new</a></li><li><a href="group-and-tidy-up.html">Group and tidy up</a></li><li><a href="ports-and-servers.html">Ports and servers</a></li></ul>
+<h2>Terminal</h2><ul><li><a href="finding-a-terminal-tab.html" aria-current="page">Finding a terminal tab</a></li><li><a href="continuing-a-past-session.html">Continuing a past session</a></li><li><a href="usage.html">All commands</a></li><li><a href="stopping-servers.html">Stopping servers</a></li><li><a href="opening-tabs.html">Opening tabs</a></li><li><a href="active-codebases.html">Active codebases</a></li></ul>
+<h2>In depth</h2><ul><li><a href="optionf-panel.html">The panel</a></li><li><a href="tabs-in-their-own-window.html">Tabs in their own window</a></li><li><a href="groups-one-window-at-a-time.html">Groups of tabs</a></li><li><a href="artifacts.html">Artifacts</a></li><li><a href="how-it-decides.html">How it decides</a></li></ul>
+<h2>Reference</h2><ul><li><a href="what-leaves-your-computer.html">What leaves your computer</a></li><li><a href="what-works-with-what.html">What works with what</a></li><li><a href="files.html">Files and settings</a></li></ul></nav>
+</details>
+</aside>
+<main id="text">
+<h1>Finding a terminal tab</h1>
+<pre tabindex="0"><code>$ fiindz tty 'why do payments fail twice'
+┌─────┬───────┬────────────────────┬────────────────┬───────────┬────────────────────────────────────┐
+│ #   │ Match │ Tab                │ Folder         │ Last used │ Now                                │
+├─────┼───────┼────────────────────┼────────────────┼───────────┼────────────────────────────────────┤
+│ ❯ 1 │ 98%   │ Checkout retry bug │ ~/code/shop    │ 6h ago    │ The second attempt reuses the old… │
+│   2 │ 1%    │ Invoice export     │ ~/code/billing │ 4h ago    │ Adding a CSV download to the page… │
+└─────┴───────┴────────────────────┴────────────────┴───────────┴────────────────────────────────────┘
+…
+&quot;why do payments fail twice&quot; · 28 tabs searched · gpt-6-luna
+› ↑↓ choose · Enter go · type 1-28 or new words to search · Esc quit</code></pre>
+<ul><li><strong>The list.</strong> Every tab stays in it, best match first. The five best matches stand out and the rest is dimmed.</li><li><strong>Choosing.</strong> ↑/↓ (also Ctrl-P/N, Page Up/Down, Home, End) move the highlight, Enter goes to that tab; a minimised window is restored. Typing a number moves the highlight there. Typing anything else and Enter searches again and replaces the list. Esc clears what you typed, or quits; Ctrl-C quits. A list taller than the window scrolls.</li><li><strong>What you can type.</strong> Any description, in any language, misspelled or not. It is compared with what was worked on in the tab, not only with its title. Inside the <code class="one">fiindz</code> prompt: <code class="one">tty checkout bug</code>.</li><li><strong>Where it looks.</strong> Terminal.app tabs on macOS. For a tab running Claude Code it reads the session file (<code class="one">~/.claude/sessions/&lt;pid&gt;.json</code> → <code>~/.claude/projects/*/&lt;sessionId&gt;.jsonl</code>) and keeps the title, the latest recap, and the first 4 and latest 14 prompts typed. Other tabs only have a title, folder and process. Closed sessions are in <code class="one">fiindz past</code>. The tab fiindz runs in is left out.</li><li><strong>How it ranks.</strong> One call to the OpenAI Decisions API (<code class="one">gpt-6-luna</code>): a yes/no question per tab, plus &quot;which one?&quot; asked in both option orders. <code class="one">Match</code> is the average of the two. In a test on one Mac (December 2026), 25 descriptions over 28 tabs all had the right tab in the top 2 (24 at #1), against 20 at #1 for word matching. About 17k input tokens, $0.002 and 0.4s per search. When no tab reaches 15% it says nothing matches well.</li><li><strong>What is sent,</strong> with AI on. Those titles, folders, recaps and prompts, shortened, with credentials and long ids masked. The masking is by pattern, so it can miss a password typed as plain words. With AI off nothing is sent and words are matched locally; the same happens when the API fails.</li><li><strong>Key.</strong> <code class="one">decisionsKeyFile</code> in <code class="one">config.json</code>, else the key fiindz already uses.</li><li><strong>Grouping.</strong> Tab marks a tab (✓), Ctrl-G moves the marked ones into a window of their own. With nothing marked, the first Ctrl-G marks what matches so you can check it, the second moves them. See <a href="tabs-in-their-own-window.html">Tabs in their own window</a>.</li><li><code class="one">--json</code> prints <code class="one">fits</code>, <code class="one">match</code>, <code class="one">title</code>, <code class="one">folder</code>, <code class="one">tty</code>, <code class="one">sessionId</code>, <code class="one">now</code> and never asks.</li></ul>
+<nav class="next" aria-label="More"><a href="ports-and-servers.html"><small>Previous</small>Ports and servers</a><a href="continuing-a-past-session.html"><small>Next</small>Continuing a past session</a></nav>
+</main>
+</div>
+<script src="index.js"></script>
+<script src="docs.js"></script>
+</body>
+</html>

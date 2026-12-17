@@ -14,10 +14,12 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { closeTabs, DECISIONS_MODEL, focusTab, listPast, listTabs, listWindows, named, nameGroup, openSessions, otherWords, rankByDecisions, rankByWords, rankGroups, runInNewTab, showGroup, splitTabs, trashSessions, workingSessions } from '../lib/tty.mjs';
+import { commandOf, cwdOf, LINUX, listening, processes } from '../lib/linux.mjs';
+import { closeTabs, DECISIONS_MODEL, focusTab, listPast, listTabs, listWindows, named, nameGroup, openSessions, otherWords, rankByDecisions, rankByWords, rankGroups, runInNewTab, showGroup, splitTabs, transcriptOf, trashSessions, workingSessions } from '../lib/tty.mjs';
+import { startFrom } from '../lib/scope.mjs';
 import { addToGroup, asTab, BATCHES, canPreview, deleteArtifacts, deleteGroup, fetchAny, listArtifacts, loadArtifacts, loadGroups, pageFile, pageOf, takeFromGroup } from '../lib/artifacts.mjs';
 
-const VERSION = '0.14.1';
+const VERSION = '0.15.0';
 const SELF = fileURLToPath(import.meta.url);
 const HOME = os.homedir();
 const CACHE_DIR = path.join(process.env.XDG_CACHE_HOME || path.join(HOME, '.cache'), 'fiindz');
@@ -29,6 +31,7 @@ const REFRESH_MARK = path.join(CACHE_DIR, 'refreshing');
 const LAST_LIST_FILE = path.join(CACHE_DIR, 'last-list.json'); // the numbered rows --kill refers to
 const TTY_FILE = path.join(CACHE_DIR, 'tty-digests.json'); // what each open terminal tab is about
 const GROUPS_FILE = path.join(CACHE_DIR, 'groups.json'); // groups made from a tab search: its words and the tabs
+const SCOPES_DIR = path.join(CACHE_DIR, 'scopes'); // what each session started with ⌘S was given
 const PAST_FILE = path.join(CACHE_DIR, 'past-digests.json'); // what each Claude Code session on disk was about
 const ARTIFACT_DIR = path.join(CACHE_DIR, 'artifacts'); // the list of claude.ai artifacts and a copy of each page
 const CONFIG_FILE = path.join(CONFIG_DIR, 'config.json');
@@ -292,6 +295,7 @@ function findRoot(dir) {
 const DOCKERISH = /docker|vpnkit|orbstack|lima|colima/i;
 
 async function listeners(port) {
+  if (LINUX) return listening(port);
   const out = await sh('lsof', ['-nP', port ? `-iTCP:${port}` : '-iTCP', '-sTCP:LISTEN', '-Fpcn']);
   const procs = new Map();
   let cur = null;
@@ -316,6 +320,7 @@ async function listeners(port) {
 async function procInfos(pids, commands = true) {
   const m = new Map(pids.map((p) => [p, { cwd: null, cmdline: '' }]));
   if (!pids.length) return m;
+  if (LINUX) return new Map(pids.map((p) => [p, { cwd: cwdOf(p), cmdline: commandOf(p) }]));
   const list = pids.join(',');
   const [cwdOut, psOut] = await Promise.all([
     sh('lsof', ['-a', '-d', 'cwd', '-p', list, '-Fpn']),
@@ -1231,6 +1236,7 @@ function parseSelection(spec) {
 }
 
 async function procTable() {
+  if (LINUX) return processes();
   const out = await sh('ps', ['-A', '-o', 'pid=,ppid=,uid=,command=']);
   const m = new Map();
   for (const l of out.split('\n')) {
@@ -1281,6 +1287,7 @@ function serverTree(pid, procs, mine) {
 
 async function stillAlive(pids) {
   if (!pids.length) return new Set();
+  if (LINUX) return new Set([...processes(pids).values()].filter((p) => p.state !== 'Z').map((p) => p.pid));
   const out = await sh('ps', ['-o', 'pid=,stat=', '-p', pids.join(',')]);
   const s = new Set();
   for (const l of out.split('\n')) { const m = l.match(/^\s*(\d+)\s+(\S+)/); if (m && !m[2].startsWith('Z')) s.add(Number(m[1])); }
@@ -2295,7 +2302,8 @@ async function runArtifacts(ctx, topic, opts = flags) {
 // out  {"type":"page","page":"<artifact id>","state":"ready|loading|none","dir":"…","rev":1,"note":"…"} more than once while it is read
 //      {"type":"working","total":5,"outside":1,"tabs":{"ttys012":"3m"}} when that changes: where Claude is working, how long
 //      {"type":"rows","id":3,"final":false,"rows":[…]} word match at once, then the model's answer with "final":true
-//      {"type":"went"} / {"type":"gone"}   {"type":"error","note":"…"}
+//      {"type":"went"} / {"type":"gone"}   also the answer to {"start":[{"id":"…","mode":"artifacts"},…]}
+//        {"type":"error","note":"…"}
 const SERVE_PAUSE = 350; // ms without typing before the model is asked
 async function serveTty(ctx) {
   const emit = (m) => process.stdout.write(`${JSON.stringify(m)}\n`);
@@ -2399,10 +2407,25 @@ async function serveTty(ctx) {
     if (open) return open.tty ? focusTab(open.tty) : false;
     return !!tab?.cwd && existsSync(tab.cwd) && !!(await runInNewTab(tab.cwd, resumeCommand(tab)));
   };
+  // ⌘S: a new session that starts from what was picked, in any of the lists. A group counts as everything in it.
+  const picked = ({ id, mode }) => {
+    const session = (t) => (t.sessionId ? { kind: 'session', title: t.title || 'a session', dir: t.cwd, file: transcriptOf(t.sessionId), prompts: t.prompts, recap: t.recap || t.reply } : t.cwd ? { kind: 'codebase', title: path.basename(t.cwd), dir: t.cwd } : null);
+    const artifact = (t) => { const page = pageFile(ARTIFACT_DIR, t.key); return { kind: 'artifact', title: t.title, url: t.url, about: t.recap, page: existsSync(page) ? page : undefined }; };
+    if (mode === 'code') { const e = code?.find((x) => x.path === id); return e ? [{ kind: 'codebase', title: ctx.cfg.aliases[id] || e.title || path.basename(id), dir: id }] : []; }
+    if (mode === 'artifacts') return (id.startsWith('group:') ? artGroups().find((g) => `group:${g.name}` === id)?.tabs || [] : art.tabs().filter((t) => t.key === id)).map(artifact);
+    return (mode === 'groups' ? groups?.find((g) => g.key === id)?.tabs || [] : (mode === 'past' ? past : tabs)?.filter((t) => itemId(t) === id) || []).map(session).filter(Boolean);
+  };
+  const start = async (list) => {
+    const items = list.flatMap(picked);
+    if (!items.length) return false;
+    const { folder, args } = startFrom(items, { home: HOME, dir: SCOPES_DIR, more: resumeArgs });
+    return existsSync(folder) && !!(await runInNewTab(folder, `cd ${shq(folder)} && ${args.map(shq).join(' ')}`));
+  };
   for await (const line of readline.createInterface({ input: process.stdin })) {
     let m;
     try { m = JSON.parse(line); } catch { continue; }
     await ready;
+    if (Array.isArray(m.start)) { emit((await start(m.start).catch(() => false)) ? { type: 'went' } : { type: 'gone', note: 'could not start a session from these' }); continue; }
     const mode = ['past', 'groups', 'code', 'artifacts'].includes(m.mode) ? m.mode : null;
     if (m.split) {
       const chosen = m.split.map((tty) => tabs.find((t) => t.tty === tty)).filter(Boolean), note = chosen.length ? await splitTabs(chosen) : 'those tabs have been closed';

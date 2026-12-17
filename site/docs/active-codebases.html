@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Active codebases · fiindz</title>
+<meta name="description" content="Period. Takes 36h , 10d , 2w or a start date 2026-12-04 . The default is 7d . The folder defaults to the current one: fiindz -r 10d ~/code/shops .">
+<meta name="color-scheme" content="light dark">
+<link rel="canonical" href="https://fiindz.com/docs/active-codebases">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<a class="skip" href="#text">Skip to the text</a>
+<header><a class="logo" href="../index.html" aria-label="fiindz"><svg viewBox="105 -1000 3995 1128" aria-hidden="true"><g fill="currentColor"><path transform="translate(0)" d="M394 0H246V-478H113V-611H246V-655Q246-756 304-811Q363-866 469-866Q570-866 629-817Q687-769 693-679H555Q543-709 522-723Q501-738 470-738Q433-738 413-716Q394-694 394-652V-611H621V-478H394Z"/><path transform="translate(2100)" d="M95 0V-611H243V-558H278Q299-592 335-610Q371-629 417-629Q479-629 523-600Q567-572 590-518Q614-465 614-390V0H467V-353Q467-421 438-456Q410-491 355-491Q299-491 271-456Q243-421 243-353V0Z"/><path transform="translate(2800)" d="M290 16Q215 16 161-23Q106-63 76-135Q45-207 45-305Q45-404 76-476Q106-548 161-588Q215-627 290-627Q336-627 374-607Q412-588 430-554H465V-848H613V0H465V-57H430Q412-24 374-4Q336 16 290 16ZM331-117Q399-117 436-166Q474-216 474-306Q474-395 436-444Q399-494 331-494Q264-494 226-444Q189-395 189-305Q189-216 226-166Q264-117 331-117Z"/><path transform="translate(3500)" d="M108-611H592V-373L218-146V-131H592V0H108V-238L482-464V-480H108Z"/></g><path fill="#FFB51F" d="M748-1000h1366v1128H748z"/><g fill="#14171A"><path transform="translate(700)" d="M130-611H458V-133H639V0H130V-133H311V-478H130ZM376-688Q330-688 304-712Q279-736 279-780Q279-824 304-848Q330-872 376-872Q423-872 448-848Q474-824 474-780Q474-736 448-712Q423-688 376-688Z"/><path transform="translate(1400)" d="M130-611H458V-133H639V0H130V-133H311V-478H130ZM376-688Q330-688 304-712Q279-736 279-780Q279-824 304-848Q330-872 376-872Q423-872 448-848Q474-824 474-780Q474-736 448-712Q423-688 376-688Z"/></g></svg></a><nav aria-label="Site"><a href="what-is-fiindz.html" aria-current="true">Manual</a><a href="https://github.com/embit087/fiindz">GitHub</a></nav></header>
+<div class="frame">
+<aside>
+<label class="find"><input id="find" type="search" placeholder="Search" aria-label="Search the manual" autocomplete="off" spellcheck="false"><kbd>⌘K</kbd></label>
+<div id="hits" hidden></div>
+<details class="toc" open><summary>All pages</summary>
+<nav aria-label="Manual"><h2>Start</h2><ul><li><a href="what-is-fiindz.html">What is fiindz</a></li><li><a href="install.html">Install</a></li><li><a href="around-the-panel.html">Around the panel</a></li></ul>
+<h2>Use</h2><ul><li><a href="find-a-session.html">Find a session</a></li><li><a href="look-at-artifacts.html">Look at artifacts</a></li><li><a href="start-something-new.html">Start something new</a></li><li><a href="group-and-tidy-up.html">Group and tidy up</a></li><li><a href="ports-and-servers.html">Ports and servers</a></li></ul>
+<h2>Terminal</h2><ul><li><a href="finding-a-terminal-tab.html">Finding a terminal tab</a></li><li><a href="continuing-a-past-session.html">Continuing a past session</a></li><li><a href="usage.html">All commands</a></li><li><a href="stopping-servers.html">Stopping servers</a></li><li><a href="opening-tabs.html">Opening tabs</a></li><li><a href="active-codebases.html" aria-current="page">Active codebases</a></li></ul>
+<h2>In depth</h2><ul><li><a href="optionf-panel.html">The panel</a></li><li><a href="tabs-in-their-own-window.html">Tabs in their own window</a></li><li><a href="groups-one-window-at-a-time.html">Groups of tabs</a></li><li><a href="artifacts.html">Artifacts</a></li><li><a href="how-it-decides.html">How it decides</a></li></ul>
+<h2>Reference</h2><ul><li><a href="what-leaves-your-computer.html">What leaves your computer</a></li><li><a href="what-works-with-what.html">What works with what</a></li><li><a href="files.html">Files and settings</a></li></ul></nav>
+</details>
+</aside>
+<main id="text">
+<h1>Active codebases</h1>
+<pre tabindex="0"><code>$ cd ~/code &amp;&amp; fiindz --active 10d
+active in ~/code · the last 10d (since 12-04 06:51) · 32 codebases, 12 running
+┌────┬───────┬───────────────┬──────────────────────┬─────────────┬───────────────┬───────┐
+│ #  │ Port  │ Project       │ Path                 │ Last change │ Days          │ Files │
+├────┼───────┼───────────────┼──────────────────────┼─────────────┼───────────────┼───────┤
+│ #1 │       │ Design System │ shared/design-system │ 12-14 06:37 │ 12-10, 13, 14 │ 19    │
+│ #4 │ :3033 │ Billing API   │ billing-api          │ 12-11 16:30 │ 12-09, 10, 11 │ 38    │
+│ #5 │ :3000 │ Shop          │ shop                 │ 12-11 11:27 │ 12-07, 08, 11 │ 48    │
+└────┴───────┴───────────────┴──────────────────────┴─────────────┴───────────────┴───────┘
+…
+outside any codebase: notes/drafts 89 · notes/meetings 73 · …
+set aside 704 files that git rewrote at 12-07 20:36 (reset: moving to HEAD)
+107 more codebases were touched only by that, so they are not listed
+data folders (data/, public/, logs/ …) not scanned; --all includes them
+open: fiindz -o 4,5 · kill: fiindz -k 4,5  (with #, quote it: '#4,#5')</code></pre>
+<ul><li><strong>Period.</strong> Takes <code class="one">36h</code>, <code class="one">10d</code>, <code class="one">2w</code> or a start date <code class="one">2026-12-04</code>. The default is <code class="one">7d</code>. The folder defaults to the current one: <code class="one">fiindz -r 10d ~/code/shops</code>. <code class="one">--recent</code> and <code class="one">-r</code> are the same flag.</li><li><strong>What counts as a codebase.</strong> Each changed file belongs to its nearest folder with a <code class="one">package.json</code>, <code class="one">wrangler.*</code>, <code class="one">pyproject.toml</code>, <code class="one">.git</code> or similar. Changed files outside any codebase (for example <code class="one">notes/meetings</code> in a monorepo whose top has only <code class="one">.git</code>) are summed by folder on the <code class="one">outside any codebase</code> line. A folder that is itself a project shows as a single row.</li><li><strong>Columns.</strong> <code class="one">Port</code> lists the dev ports running from that codebase now. <code class="one">Days</code> lists the days with changes, <code class="one">Files</code> counts the changed files, and <code class="one">--why</code> adds the last file changed. Rows are numbered like <code class="one">--ls</code>, so <code class="one">fiindz -k 4</code> stops #4's server.</li><li><strong>Skipped.</strong> These folders are never scanned: <code class="one">node_modules</code>, <code class="one">.git</code> and other dot folders, <code class="one">vendor</code>, <code class="one">worktrees</code>, <code class="one">dist</code>/<code class="one">build</code>/<code class="one">out</code>, <code class="one">.DS_Store</code>. Data folders (<code class="one">data</code>, <code class="one">public</code>, <code class="one">logs</code>, <code class="one">images</code>, <code class="one">snapshots</code>…) are skipped too, unless you pass <code class="one">--all</code>. With them a scan of a large monorepo took about 17s instead of 1s.</li><li><strong>git rewrites.</strong> <code class="one">git reset</code>, <code class="one">stash</code>, <code class="one">checkout</code> and <code class="one">pull</code> rewrite files, so those files get that moment's mtime. fiindz reads the reflog. If at least 10 files changed within 2 minutes of such an entry, it treats them as a rewrite, not real work, and lists them separately.</li><li><code class="one">--json</code> returns <code class="one">codebases</code>, <code class="one">outsideCodebases</code>, <code class="one">gitRewrites</code> and <code class="one">changedOnlyByGitRewrite</code>. <code class="one">--path</code> prints one codebase path per line, newest first.</li></ul>
+<nav class="next" aria-label="More"><a href="opening-tabs.html"><small>Previous</small>Opening tabs</a><a href="optionf-panel.html"><small>Next</small>The panel</a></nav>
+</main>
+</div>
+<script src="index.js"></script>
+<script src="docs.js"></script>
+</body>
+</html>

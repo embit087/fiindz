@@ -32,7 +32,7 @@ func shot(_ name: String) {
 
 for (i, step) in steps.enumerated() {
   let arg = step["arg"], before = S.mode == .artifacts ? S.selected : nil, had = loads
-  if let front = step["front"] as? String { try! front.write(toFile: "\(out)/front", atomically: true, encoding: .utf8) }
+  for (file, text) in step["set"] as? [String: String] ?? [:] { try! text.write(toFile: "\(out)/\(file)", atomically: true, encoding: .utf8) } // read by the service when it starts
   switch step["do"] as! String {
   case "open": S.open(); shown = true; size(); d.focusField()
   case "type": S.typed(arg as! String)
@@ -41,6 +41,7 @@ for (i, step) in steps.enumerated() {
   case "enter": S.enter()
   case "group": S.split()
   case "remove": _ = S.remove()
+  case "scope": S.pick()
   case "esc": S.escape()
   default: break
   }

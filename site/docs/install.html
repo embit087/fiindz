@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install · fiindz</title>
+<meta name="description" content="The first line installs the command. The second builds the panel and starts it at login. Press Option+F in a Terminal tab. macOS asks once whether">
+<meta name="color-scheme" content="light dark">
+<link rel="canonical" href="https://fiindz.com/docs/install">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<a class="skip" href="#text">Skip to the text</a>
+<header><a class="logo" href="../index.html" aria-label="fiindz"><svg viewBox="105 -1000 3995 1128" aria-hidden="true"><g fill="currentColor"><path transform="translate(0)" d="M394 0H246V-478H113V-611H246V-655Q246-756 304-811Q363-866 469-866Q570-866 629-817Q687-769 693-679H555Q543-709 522-723Q501-738 470-738Q433-738 413-716Q394-694 394-652V-611H621V-478H394Z"/><path transform="translate(2100)" d="M95 0V-611H243V-558H278Q299-592 335-610Q371-629 417-629Q479-629 523-600Q567-572 590-518Q614-465 614-390V0H467V-353Q467-421 438-456Q410-491 355-491Q299-491 271-456Q243-421 243-353V0Z"/><path transform="translate(2800)" d="M290 16Q215 16 161-23Q106-63 76-135Q45-207 45-305Q45-404 76-476Q106-548 161-588Q215-627 290-627Q336-627 374-607Q412-588 430-554H465V-848H613V0H465V-57H430Q412-24 374-4Q336 16 290 16ZM331-117Q399-117 436-166Q474-216 474-306Q474-395 436-444Q399-494 331-494Q264-494 226-444Q189-395 189-305Q189-216 226-166Q264-117 331-117Z"/><path transform="translate(3500)" d="M108-611H592V-373L218-146V-131H592V0H108V-238L482-464V-480H108Z"/></g><path fill="#FFB51F" d="M748-1000h1366v1128H748z"/><g fill="#14171A"><path transform="translate(700)" d="M130-611H458V-133H639V0H130V-133H311V-478H130ZM376-688Q330-688 304-712Q279-736 279-780Q279-824 304-848Q330-872 376-872Q423-872 448-848Q474-824 474-780Q474-736 448-712Q423-688 376-688Z"/><path transform="translate(1400)" d="M130-611H458V-133H639V0H130V-133H311V-478H130ZM376-688Q330-688 304-712Q279-736 279-780Q279-824 304-848Q330-872 376-872Q423-872 448-848Q474-824 474-780Q474-736 448-712Q423-688 376-688Z"/></g></svg></a><nav aria-label="Site"><a href="what-is-fiindz.html" aria-current="true">Manual</a><a href="https://github.com/embit087/fiindz">GitHub</a></nav></header>
+<div class="frame">
+<aside>
+<label class="find"><input id="find" type="search" placeholder="Search" aria-label="Search the manual" autocomplete="off" spellcheck="false"><kbd>⌘K</kbd></label>
+<div id="hits" hidden></div>
+<details class="toc" open><summary>All pages</summary>
+<nav aria-label="Manual"><h2>Start</h2><ul><li><a href="what-is-fiindz.html">What is fiindz</a></li><li><a href="install.html" aria-current="page">Install</a><ul><li><a href="#on-linux">On Linux</a></li><li><a href="#from-source">From source</a></li><li><a href="#better-search-with-your-own-key">Better search, with your own key</a></li><li><a href="#update-and-remove">Update and remove</a></li></ul></li><li><a href="around-the-panel.html">Around the panel</a></li></ul>
+<h2>Use</h2><ul><li><a href="find-a-session.html">Find a session</a></li><li><a href="look-at-artifacts.html">Look at artifacts</a></li><li><a href="start-something-new.html">Start something new</a></li><li><a href="group-and-tidy-up.html">Group and tidy up</a></li><li><a href="ports-and-servers.html">Ports and servers</a></li></ul>
+<h2>Terminal</h2><ul><li><a href="finding-a-terminal-tab.html">Finding a terminal tab</a></li><li><a href="continuing-a-past-session.html">Continuing a past session</a></li><li><a href="usage.html">All commands</a></li><li><a href="stopping-servers.html">Stopping servers</a></li><li><a href="opening-tabs.html">Opening tabs</a></li><li><a href="active-codebases.html">Active codebases</a></li></ul>
+<h2>In depth</h2><ul><li><a href="optionf-panel.html">The panel</a></li><li><a href="tabs-in-their-own-window.html">Tabs in their own window</a></li><li><a href="groups-one-window-at-a-time.html">Groups of tabs</a></li><li><a href="artifacts.html">Artifacts</a></li><li><a href="how-it-decides.html">How it decides</a></li></ul>
+<h2>Reference</h2><ul><li><a href="what-leaves-your-computer.html">What leaves your computer</a></li><li><a href="what-works-with-what.html">What works with what</a></li><li><a href="files.html">Files and settings</a></li></ul></nav>
+</details>
+</aside>
+<main id="text">
+<h1>Install</h1>
+<pre tabindex="0"><code>npm install -g --allow-git=all github:embit087/fiindz
+fiindz --panel on</code></pre>
+<p>The first line installs the command. The second builds the panel and starts it at login. Press Option+F in a Terminal tab.</p>
+<p>macOS asks once whether the panel may control Terminal, and a second time when you first group tabs. Both answers survive an update.</p>
+<p><strong>Nothing to configure.</strong> There is no <code class="one">.env</code> file to prepare and no key to set. <code class="one">fiindz --doctor</code> shows what it found.</p>
+<p><strong>The panel does not build?</strong> It needs Apple's command line tools: <code class="one">xcode-select --install</code>.</p>
+<p><strong>Why the flag?</strong> npm 12 refuses packages from GitHub unless you allow them. Older versions ignore it.</p>
+<h2 id="on-linux"><a href="#on-linux">On Linux</a></h2>
+<p>The panel is for macOS. The command works on Linux without it: which project is behind a port, what is running, stopping servers, finding and continuing past sessions.</p>
+<img src="img/linux-install.png" alt="fiindz on a fresh Ubuntu 24.04" loading="lazy">
+<p>Tested on clean machines with Debian 12 and Ubuntu 24.04 and with Node 20, 24 and 26. <code class="one">lsof</code> and <code class="one">ps</code> do not have to be there.</p>
+<img src="img/linux-port.png" alt="Which project is behind port 3000, and what else runs" loading="lazy">
+<h2 id="from-source"><a href="#from-source">From source</a></h2>
+<pre tabindex="0"><code>git clone https://github.com/embit087/fiindz &amp;&amp; cd fiindz
+npm link
+npm test</code></pre>
+<p><code class="one">fiindz</code> now runs this folder.</p>
+<h2 id="better-search-with-your-own-key"><a href="#better-search-with-your-own-key">Better search, with your own key</a></h2>
+<p>Word search works as it is. With an OpenAI key fiindz also understands descriptions:</p>
+<pre tabindex="0"><code>export OPENAI_API_KEY=…
+fiindz --ai on</code></pre>
+<p>It prints exactly what it would send and waits for a yes.</p>
+<h2 id="update-and-remove"><a href="#update-and-remove">Update and remove</a></h2>
+<p>Run the install line again to update. To remove it: <code class="one">fiindz --panel off</code>, then <code class="one">npm uninstall -g fiindz</code>.</p>
+<nav class="next" aria-label="More"><a href="what-is-fiindz.html"><small>Previous</small>What is fiindz</a><a href="around-the-panel.html"><small>Next</small>Around the panel</a></nav>
+</main>
+</div>
+<script src="index.js"></script>
+<script src="docs.js"></script>
+</body>
+</html>

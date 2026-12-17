@@ -1,6 +1,6 @@
 // npm test: the command as a new user meets it, in an empty home folder
-import { execFile } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFile, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
@@ -29,8 +29,33 @@ test('AI is off, also when a key is there, until it is turned on', async () => {
 test('without Claude Code it says so', async () => {
   const past = await run('past', 'anything');
   assert.equal(past.code, 1); assert.match(past.out, /no Claude Code sessions/);
-  assert.match((await run('artifacts')).err, /claude is not installed/);
+  assert.match((await run('artifacts')).err, /claude is not installed|sign in to Claude Code first/); // it also looks in /usr/local/bin
+});
+test('a server that runs is found by its port, listed and stopped', { timeout: 60000 }, async (t) => {
+  const child = spawn(process.execPath, ['-e', "require('http').createServer((q, r) => r.end('ok')).listen(45673, '127.0.0.1', function () { console.log(this.address().port) })"], { cwd: shop });
+  t.after(() => child.kill());
+  const port = await new Promise((done) => child.stdout.once('data', (d) => done(String(d).trim()))), ended = new Promise((done) => child.once('exit', done));
+  const [row] = JSON.parse((await run('--json', port)).out);
+  assert.deepEqual([row?.path, row?.running, row?.pid], [realpathSync(shop), true, child.pid]);
+  assert.match((await run('--ls')).out, new RegExp(port));
+  await run('--kill', `:${port}`, '--yes'); await ended;
+  assert.deepEqual(JSON.parse((await run('--json', port)).out), []);
 });
 test('the version is the one in package.json', async () => {
   assert.equal((await run('--version')).out.trim(), JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
+});
+test('a new session gets what was picked, and the folders it may read', async () => {
+  const { startFrom } = await import('../lib/scope.mjs'), page = path.join(home, 'pages/a1/index.html');
+  const { folder, file, args } = startFrom([
+    { kind: 'artifact', title: "It's the plan", url: 'https://claude.ai/artifact/x', about: 'A plan', page }, { kind: 'artifact', title: 'No copy', url: 'https://claude.ai/artifact/y' },
+    { kind: 'codebase', title: 'shop', dir: shop }, { kind: 'codebase', title: 'shop', dir: shop }, { kind: 'codebase', title: 'api', dir: path.join(home, 'code/muller-api') },
+    { kind: 'session', title: 'Invoice export', dir: path.join(shop, 'src'), file: '/x/1.jsonl', prompts: ['export a csv'], recap: 'It works.' },
+  ], { home, dir: path.join(home, 'scopes'), more: ['--model', 'opus'] });
+  const text = readFileSync(file, 'utf8');
+  assert.equal(folder, shop);
+  assert.deepEqual(args.slice(args.indexOf('--add-dir') + 1), [path.dirname(file), path.join(home, 'code/muller-api'), path.dirname(page)], 'not the folder itself, nor one inside it');
+  assert.deepEqual(args.slice(2, 6), ['--name', "It's the plan + No copy + shop + 2 more", '--model', 'opus']);
+  assert.match(args[1], /scope\.md/);
+  for (const part of ['https://claude.ai/artifact/x', 'No copy here', 'export a csv', 'It works.', '(this session runs here)']) assert.ok(text.includes(part), part);
+  assert.equal(text.split('**shop**').length, 2, 'the same thing only once');
 });

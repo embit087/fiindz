@@ -1,30 +1,37 @@
 // npm run tour → site/tour.mp4, site/tour.jpg and brand/tour.gif: the real panel with the sample data of the site, played
 // off the screen. Needs swiftc, Google Chrome and ffmpeg. Nothing of this computer's tabs or sessions is read.
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const at = (p) => fileURLToPath(new URL(p, import.meta.url)), tmp = process.env.TOUR_DIR || mkdtempSync(path.join(tmpdir(), 'tour-'));
-const { TABS, LISTS, PAGES } = new Function(`${readFileSync(at('../../site/data.js'), 'utf8')}\n${readFileSync(at('../../site/pages.js'), 'utf8')}\nreturn { TABS, LISTS, PAGES };`)();
+const { TABS, LISTS, MADE, CLAUDE, PAGES } = new Function(`${readFileSync(at('../../site/data.js'), 'utf8')}\n${readFileSync(at('../../site/pages.js'), 'utf8')}\nreturn { TABS, LISTS, MADE, CLAUDE, PAGES };`)();
 
-// ── the script. ch: the key in the row under the window; key: what is pressed; hold: how long to look at it, in ms
-const steps = [], say = (text, ms, last) => [...text].forEach((c, i) => steps.push({ do: 'type', arg: text.slice(0, i + 1), key: text.slice(0, i + 1), typed: true, hold: i + 1 < text.length ? ms : last }));
-const add = (action, hold, more = {}) => steps.push({ do: action, hold, ...more });
-add('rest', 900, { ch: 'open', front: 'Flaky login test' });
-add('open', 1900, { key: '⌥ F' });
-steps.push({ ch: 'type', do: 'rest', hold: 1 }); say('payments fail twice', 70, 1700);
-add('list', 1500, { ch: 'lists', arg: 1, key: '→' }); add('list', 700, { arg: -1, key: '←' }); add('list', 2000, { arg: -1, key: '←' });
-add('esc', 900, { ch: 'choose', key: 'esc' }); add('move', 1200, { arg: 1, key: '↓' }); add('move', 1500, { arg: 1, key: '↓' });
-add('enter', 1900, { ch: 'go', key: '↩', web: 'Error budget' }); add('open', 500, { key: '⌥ F' }); say('payments', 70, 700); add('enter', 1700, { key: '↩', front: 'Checkout retry bug' });
-add('open', 500, { ch: 'gather', key: '⌥ F' }); say('checkout', 70, 800); add('group', 1700, { key: '⌘ ↩' }); add('group', 2000, { key: '⌘ ↩', only: ['Checkout retry bug', 'French checkout copy', 'Receipt emails'] });
-add('open', 500, { ch: 'remove', key: '⌥ F' }); add('list', 900, { arg: 1, key: '→' }); add('move', 450, { arg: 1, key: '↓' }); add('remove', 900, { key: '⌘ ⌫' });
-add('move', 300, { arg: 1, key: '↓' }); add('move', 450, { arg: 1, key: '↓' }); add('remove', 1600, { key: '⌘ ⌫' }); add('enter', 2000, { key: '↩' });
+// ── the script. ch: the key in the row under the window; key and what: shown large; hold: how long to look at it, in ms
+const steps = [], add = (action, hold, more = {}) => steps.push({ do: action, hold, ...more });
+const type = (text, last) => [...text].forEach((c, i) => add('type', i + 1 < text.length ? 65 : last, { arg: text.slice(0, i + 1), key: text.slice(0, i + 1), what: 'search', words: true }));
+const open = (hold, more) => add('open', hold, { key: '⌥ F', what: 'open the panel', ...more });
+const mark = (what) => add('group', 1500, { key: '⌘ ↩', what }), pick = (what, hold) => add('scope', hold, { key: '⌘ S', what });
+add('rest', 900, { ch: 'open', set: { front: 'Flaky login test' } }); open(1800);
+add('rest', 1, { ch: 'type' }); type('payments fail twice', 1700);
+add('list', 1300, { ch: 'lists', arg: 1, key: '→', what: 'past sessions' }); add('list', 600, { arg: -1, key: '←', what: 'open tabs' }); add('list', 2000, { arg: -1, key: '←', what: 'artifacts' });
+add('esc', 1300, { ch: 'choose', key: 'esc', what: 'clear the search' }); for (const x of ['Business model', 'Codebase map', 'Checkout sequence']) add('move', 1400, { arg: 1, key: '↓', what: x });
+add('enter', 1700, { ch: 'go', key: '↩', what: 'open it in the browser', web: 'Checkout sequence' }); open(450); type('payments', 700); add('enter', 1800, { key: '↩', what: 'go to that tab, in its window', set: { front: 'Checkout retry bug' }, front: 'Checkout retry bug' });
+open(500, { ch: 'combine' }); add('list', 800, { arg: -1, key: '←', what: 'artifacts' }); pick('start from this artifact', 1400);
+add('list', 300, { arg: -1, key: '←', what: 'groups' }); add('list', 700, { arg: -1, key: '←', what: 'codebases' }); pick('and this codebase', 1300); add('list', 700, { arg: -1, key: '←', what: 'past sessions' }); pick('and this session', 1600);
+add('enter', 900, { key: '↩', what: 'a new session with all three', claude: 0, set: { made: '1' } }); for (let ms = 900; ms < CLAUDE.long; ms += 90) add('rest', 90, { claude: ms });
+add('rest', 2800, { web: MADE.title, at: 'localhost:3000/exports' });
+open(450, { ch: 'gather', set: { front: 'Invoice exports' } }); add('list', 900, { arg: -1, key: '←', what: 'it is here now' }); type('invoice', 700); mark('mark what matches'); mark('one group');
+add('esc', 1300, { key: 'esc', what: 'all artifacts, the group on top' }); add('list', 500, { arg: 1, key: '→', what: 'open tabs' }); type('checkout', 700); mark('three tabs, three windows'); add('group', 2000, { key: '⌘ ↩', what: 'one window', only: ['Checkout retry bug', 'French checkout copy', 'Receipt emails'] });
+open(450, { ch: 'remove', set: { front: 'Checkout retry bug' } }); add('list', 700, { arg: 1, key: '→', what: 'past sessions' }); add('move', 450, { arg: 1, key: '↓', what: 'next' }); add('remove', 900, { key: '⌘ ⌫', what: 'pick to delete' });
+add('move', 250, { arg: 1, key: '↓', what: 'next' }); add('move', 400, { arg: 1, key: '↓', what: 'next' }); add('remove', 1400, { key: '⌘ ⌫', what: 'and this one' }); add('enter', 2000, { key: '↩', what: 'both to the Trash' });
 
 // ── the real panel: panel/Panel.swift with another service and another ending
-LISTS.artifacts.rows.forEach((r, i) => { const dir = path.join(tmp, 'pages', String(i)), p = PAGES[r.title]; mkdirSync(dir, { recursive: true }); writeFileSync(path.join(dir, 'index.html'), `<!doctype html><meta charset="utf-8"><style>body{margin:0;background:${p.bg}}svg{display:block;width:100%;max-width:1000px;margin:auto}</style>${p.svg}`); });
+rmSync(path.join(tmp, 'made'), { force: true });
+for (const [title, p] of Object.entries(PAGES)) { const dir = path.join(tmp, 'pages', title); mkdirSync(dir, { recursive: true }); writeFileSync(path.join(dir, 'index.html'), `<!doctype html><meta charset="utf-8"><style>body{margin:0;background:${p.bg}}svg{display:block;width:100%}</style>${p.svg}`); }
 let source = readFileSync(at('../../panel/Panel.swift'), 'utf8');
 const swap = (a, b) => { if (source.split(a).length !== 2) throw Error(`Panel.swift has changed: ${a}`); source = source.replace(a, () => b); };
 source = source.slice(0, source.indexOf('if CommandLine.arguments.contains("--windows")'));
@@ -37,23 +44,30 @@ writeFileSync(path.join(tmp, 'steps.json'), JSON.stringify(steps));
 execFileSync(path.join(tmp, 'panel'), [path.join(tmp, 'steps.json'), tmp], { env: { ...process.env, TOUR_DIR: tmp }, stdio: ['ignore', 'ignore', 'ignore'], timeout: 180000 });
 
 // ── the Terminal window around it, drawn with the styles of the site
-const W = 1360, H = 520, BAR = 64, esc = (s) => s.replace(/[&<>]/g, (c) => `&#${c.charCodeAt()};`);
-let here = TABS[0], open = false, tabs = TABS;
+const W = 1360, H = 560, esc = (s) => s.replace(/[&<>]/g, (c) => `&#${c.charCodeAt()};`), byTitle = (x) => TABS.find((t) => t.title === x);
+const picks = [LISTS.artifacts.rows[0], LISTS.code.rows[0], LISTS.past.rows[0]], made = { title: MADE.title, win: 1 };
+let here = byTitle('Flaky login test'), open_ = false, only = null, claude = null, isMade = false;
 const frames = steps.map((s, i) => {
-  if (s.front) here = TABS.find((t) => t.title === s.front);
-  if (s.do === 'open') { open = true; tabs = TABS; }
-  const was = open; if (s.web || (s.front && s.do === 'enter') || s.only) open = false;
-  if (s.only) { tabs = s.only.map((x) => TABS.find((t) => t.title === x)); here = tabs[0]; }
-  const strip = s.web ? `<span class="on">${esc(s.web)}, in your browser</span>` : tabs.map((t) => `<span class="${t === here ? 'on' : ''}">${esc(t.title)}</span>`).join('');
-  const lines = [`<p class="you">&gt; ${esc(here.about.split('|')[0])}</p>`, ...here.did.map((d) => `<p class="did">${esc(d)}</p>`), `<p>${esc(here.now)}</p>`, '<p class="you caret">&gt; </p>'].join('');
-  return { ms: s.hold, png: open ? i : null, key: s.key || '', typed: !!s.typed, html: `<div class="stage${open ? '' : ' bare'}"><div class="strip">${strip}</div><div class="body">${lines}</div>${s.web ? `<div class="web" style="background:${PAGES[s.web].bg}">${PAGES[s.web].svg}</div>` : ''}${open ? `<img src="data:image/png;base64,${readFileSync(path.join(tmp, `${i}.png`)).toString('base64')}">` : ''}</div>`, was };
+  if (s.front) here = byTitle(s.front);
+  if (s.claude === 0) { here = made; isMade = true; }
+  if (s.claude !== undefined) claude = s.claude; else if (s.do !== 'rest' && s.front) claude = null;
+  if (s.do === 'open') { open_ = true; only = null; }
+  if (s.web || s.claude === 0 || (s.front && s.do === 'enter') || s.only) open_ = false;
+  if (s.only) { only = s.only.map(byTitle); here = only[0]; claude = null; }
+  const tabs = only || [...(isMade && here.win === 1 ? [made] : []), ...TABS.filter((t) => t.win === here.win)];
+  const strip = s.web ? `<span class="on">${esc(s.at || `${s.web}, in your browser`)}</span>` : `<span class="win">${only ? '“checkout”' : `Window ${here.win} of 3`}</span>` + tabs.map((t) => `<span class="${t === here ? 'on' : ''}">${esc(t.title)}</span>`).join('');
+  const p = (cls, text) => `<p class="${cls}">${esc(text)}</p>`, stream = here === made;
+  const lines = stream ? CLAUDE.at(claude ?? CLAUDE.long, picks).map(([cls, text]) => p(cls, text)) : [p('you', `> ${here.about.split('|')[0]}`), ...here.did.map((d) => p('did', d)), p('', here.now), p('you caret', '> ')];
+  const keys = s.key ? `<div class="float">${s.words ? `<kbd class="words">${esc(s.key)}</kbd>` : s.key.split(' ').map((k) => `<kbd>${k}</kbd>`).join('')}<span>${esc(s.what)}</span></div>` : '';
+  return { ms: s.hold, html: `<div class="stage${open_ ? '' : ' bare'}"><div class="strip">${strip}</div><div class="body${stream ? ' stream' : ''}">${lines.join('')}</div>${s.web ? `<div class="web" style="background:${PAGES[s.web].bg}">${PAGES[s.web].svg}</div>` : ''}${open_ ? `<img src="data:image/png;base64,${readFileSync(path.join(tmp, `${i}.png`)).toString('base64')}">` : ''}${keys}</div>` };
 });
+// what a key did stays on screen while the next thing happens by itself
+for (let i = 1; i < frames.length; i++) if (steps[i].claude && steps[i].claude < 1800) frames[i].html = frames[i].html.replace(/<\/div>$/, `${frames[i - 1].html.match(/<div class="float">.*?<\/div>/)?.[0] || ''}</div>`);
 const css = readFileSync(at('../../site/style.css'), 'utf8').replace(/@font-face[^}]*\}/g, '');
 writeFileSync(path.join(tmp, 'scene.html'), `<!doctype html><meta charset="utf-8"><style>${css}
   body { display: block; padding: 0; min-height: 0; height: auto; background: #0f1115; }
-  .stage { width: ${W}px; height: ${H}px; border-radius: 0; } .stage img { position: absolute; left: 50%; top: calc(50% + 17px); translate: -50% -50%; zoom: .5; filter: drop-shadow(0 30px 60px #000a); } .stage .body { transition: none; }
-  #bar { height: ${BAR}px; display: flex; align-items: center; justify-content: center; } #bar kbd { padding: 6px 16px; border-radius: 8px; background: #ffb51f; color: #14171a; font-size: 22px; font-weight: 600; } #bar kbd.typed { background: #2b3038; color: #eef0f3; font: 500 18px var(--mono); }
-</style><div id="scene"></div><div id="bar"></div>`);
+.stage { width: ${W}px; height: ${H}px; border-radius: 0; } .stage img { position: absolute; left: 50%; top: 84px; translate: -50% 0; zoom: .5; filter: drop-shadow(0 30px 60px #000a); } .stage .body { transition: none; } .caret::after { animation: none !important; }
+</style><div id="scene"></div>`);
 
 const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--disable-gpu', '--no-first-run', '--hide-scrollbars', `--user-data-dir=${tmp}/chrome`, '--remote-debugging-port=9391', 'about:blank'], { stdio: 'ignore' });
 try {
@@ -62,10 +76,10 @@ try {
   await new Promise((ok) => (ws.onopen = ok)); ws.onmessage = (m) => { const d = JSON.parse(m.data); waiting.get(d.id)?.(d.result); };
   const call = (method, params = {}) => new Promise((ok) => { waiting.set(++n, ok); ws.send(JSON.stringify({ id: n, method, params })); });
   await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
-  await call('Emulation.setDeviceMetricsOverride', { width: W, height: H + BAR, deviceScaleFactor: 2, mobile: false });
+  await call('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 2, mobile: false });
   await call('Page.navigate', { url: `file://${tmp}/scene.html` }); await wait(800);
   for (const [i, f] of frames.entries()) {
-    await call('Runtime.evaluate', { awaitPromise: true, expression: `(async () => { scene.innerHTML = ${JSON.stringify(f.html)}; bar.innerHTML = ${JSON.stringify(f.key ? `<kbd class="${f.typed ? 'typed' : ''}">${esc(f.key)}</kbd>` : '')}; const i = document.querySelector('#scene img'); if (i) await i.decode(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); })()` });
+await call('Runtime.evaluate', { awaitPromise: true, expression: `(async () => { scene.innerHTML = ${JSON.stringify(f.html)}; const i = document.querySelector('#scene img'), b = document.querySelector('.stream'); if (b) b.scrollTop = b.scrollHeight; if (i) await i.decode(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); })()` });
     writeFileSync(path.join(tmp, `f${i}.png`), Buffer.from((await call('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
   }
   ws.close();
@@ -75,10 +89,15 @@ try {
 const list = frames.map((f, i) => `file 'f${i}.png'\nduration ${(f.ms / 1000).toFixed(3)}`).join('\n') + `\nfile 'f${frames.length - 1}.png'\n`;
 writeFileSync(path.join(tmp, 'list.txt'), list);
 const total = steps.reduce((ms, s) => ms + s.hold, 0), ff = (...a) => execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(tmp, 'list.txt'), ...a], { stdio: 'inherit' });
-ff('-vf', `crop=${W * 2}:${H * 2}:0:0,fps=30,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`, '-t', (total / 1000).toFixed(2), '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:v', 'libx264', '-preset', 'veryslow', '-crf', '21', '-tune', 'animation', '-movflags', '+faststart', '-map_metadata', '-1', '-an', at('../../site/tour.mp4'));
-ff('-vf', `fps=12,scale=1200:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle`, '-loop', '0', at('../tour.gif'));
+ff('-vf', `fps=30,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`, '-t', (total / 1000).toFixed(2), '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:v', 'libx264', '-preset', 'veryslow', '-crf', '21', '-tune', 'animation', '-movflags', '+faststart', '-map_metadata', '-1', '-an', at('../../site/tour.mp4'));
+ff('-vf', `fps=10,scale=1100:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=160:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle`, '-loop', '0', at('../tour.gif'));
 let t = 0; const chapters = []; steps.forEach((s) => { if (s.ch) chapters.push([s.ch, +(t / 1000).toFixed(2)]); t += s.hold; });
-const still = steps.findIndex((s) => s.ch === 'choose') - 1;
-execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', path.join(tmp, `f${still}.png`), '-vf', `crop=${W * 2}:${H * 2}:0:0,scale=1360:-1`, '-q:v', '3', at('../../site/tour.jpg')]);
+const still = steps.findIndex((s) => s.ch === 'choose');
+// pictures for the guide (docs/GUIDE.md)
+mkdirSync(at('../../site/docs/img'), { recursive: true });
+const picture = (name, n) => execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', path.join(tmp, `f${n}.png`), '-vf', 'scale=1360:-1', '-q:v', '4', at(`../../site/docs/img/${name}.jpg`)]);
+const last = (text) => steps.findLastIndex((s) => s.what === text), typed = (text) => steps.findIndex((s) => s.key === text && s.words);
+for (const [name, n] of [['open', steps.findIndex((s) => s.do === 'open')], ['search', typed('payments fail twice')], ['artifacts', last('Business model')], ['scope', last('and this session')], ['stream', steps.findIndex((s) => s.claude > 8800)], ['groups', last('one group')], ['delete', last('and this one')]]) picture(name, n);
+execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', path.join(tmp, `f${still}.png`), '-vf', `scale=1360:-1`, '-q:v', '3', at('../../site/tour.jpg')]);
 writeFileSync(at('../../site/chapters.js'), `// written by brand/tour/make.mjs: where each key starts in tour.mp4, in seconds\nconst CHAPTERS = ${JSON.stringify(chapters)};\n`);
 console.log(`${(t / 1000).toFixed(1)} s, ${frames.length} pictures in ${tmp}`, JSON.stringify(chapters));

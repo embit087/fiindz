@@ -1,14 +1,14 @@
 <p align="center"><img src="brand/banner.svg" width="760" alt="fiindz, with the two i's highlighted like a search match"></p>
 
-<h3 align="center">Manage every Claude Code session and artifact from one panel</h3>
+<h3 align="center">Manage Claude Code sessions and artifacts across every window</h3>
 
 Forty Terminal tabs. Nine of them are Claude. One solved today's problem last Tuesday, and one has been waiting for your answer since lunch.
 
 Press **Option+F**, type what you remember, press return. You are there.
 
-![Option+F opens the panel; a search finds the tab, the arrows change the list and choose, return goes there, then tabs are grouped and two old sessions are deleted](brand/tour.gif)
+![Option+F opens the panel; a search finds the tab, the arrows change the list and choose, return goes there, a new session starts from an artifact, a codebase and an older session, then the results are grouped and two old sessions are deleted](brand/tour.gif)
 
-The data is made up, the panel is real. Try the keys yourself at [fiindz.com](https://fiindz.com).
+The data is made up, the panel is real. Try the keys yourself at [fiindz.com](https://fiindz.com), or read the [manual](https://fiindz.com/docs/what-is-fiindz).
 
 Yes, two i's. One was not finding anything.
 
@@ -21,6 +21,8 @@ fiindz --panel on
 
 Then press Option+F in any Terminal tab, also while Claude is working in it. macOS asks once whether the panel may control Terminal. It has to, that is the whole trick.
 
+No account, no `.env` to fill in, no key to paste. `fiindz --doctor` tells you how it feels.
+
 ## Getting around
 
 | Key | What it does |
@@ -30,6 +32,7 @@ Then press Option+F in any Terminal tab, also while Claude is working in it. mac
 | `←` `→` | Changes the list. Your words stay. Artifacts are one step left of open tabs |
 | `↑` `↓` | Chooses. `⌘1` to `⌘9` jump. On an artifact the page shows beside the list, `⌘↓` scrolls it |
 | `↩` | Goes there |
+| `⌘S` | Picks a row to start from. Pick more, in any list, then `↩` |
 | `⌘↩` | Marks everything that matches. Once more puts it in a group named after your search. `⇥` adds or removes one |
 | `⌘⌫` | Picks a row to close or delete. Pick more the same way, `↩` does it, `esc` keeps them |
 
@@ -40,6 +43,14 @@ Then press Option+F in any Terminal tab, also while Claude is working in it. mac
 | Artifacts | opens it in the browser | `fiindz artifacts 'roadmap'` |
 | Groups | shows that window, minimizes the rest | `fiindz group 'checkout'` |
 | Codebases | opens a new tab in the folder | `fiindz shop` |
+
+## Old work in, new work out
+
+The diagram from Monday, the codebase, and the session that almost solved it. `⌘S` on each, then `↩`.
+
+Claude Code opens in the right folder, reads all three and asks what to make. The old session is not touched. What comes out is in the panel next time, ready to be the start of something else.
+
+## Who is busy
 
 Which sessions are thinking right now? The panel shows `working 4m` in green. So does `fiindz busy`.
 
@@ -61,7 +72,7 @@ Your artifacts come from claude.ai, through your own Claude Code.
 ## The small print, in normal size
 
 - **The panel** needs macOS 14, Apple's Terminal app and the Xcode command line tools (`xcode-select --install`). Not iTerm, not Ghostty, not the one in your editor. Sorry.
-- **The command** needs Node 20 or later. It has only been tested on macOS.
+- **The command** needs Node 20 or later. It also runs on Linux: ports, servers and past sessions, without the panel.
 - **The artifact list** uses a switch Claude Code does not document, so an update may break it.
 - **Deleting an artifact is for good.** Deleted sessions go to the Trash.
 

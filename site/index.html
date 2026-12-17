@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>fiindz</title>
-<meta name="claude:search" content="The home page of fiindz, a free macOS panel and command line tool to manage Claude Code sessions and artifacts. One screen in a restrained developer tool style: a headline, the install command, the working panel over a Terminal window with sample sessions and artifact previews, and a row of keys that show how to get around when clicked. Also: landing page, product page, session manager, keyboard shortcuts.">
-<meta name="description" content="Find, continue, group and close your Claude Code sessions and artifacts from one panel over Terminal on macOS.">
+<meta name="claude:search" content="The home page and manual of fiindz, a free panel over Terminal on macOS to manage Claude Code sessions and artifacts across every window. One screen in a restrained developer tool style: a headline, the install command, a recording of the panel that any key takes over, and a row of keys. The manual has a search and 22 pages. Also: landing page, product page, documentation, session manager, keyboard shortcuts.">
+<meta name="description" content="One panel over Terminal on macOS. Find, group and close your Claude Code sessions and artifacts, or start a new session from any of them.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9ebed">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101216">
 <meta property="og:title" content="fiindz">
-<meta property="og:description" content="Manage every Claude Code session and artifact from one panel.">
+<meta property="og:description" content="Manage Claude Code sessions and artifacts across every window.">
 <meta property="og:image" content="https://fiindz.com/og.png">
 <meta property="og:url" content="https://fiindz.com/">
 <meta name="twitter:card" content="summary_large_image">
@@ -22,12 +22,12 @@
 <body>
 <header>
   <a class="logo" href="#" aria-label="fiindz"><svg viewBox="105 -1000 3995 1128" aria-hidden="true"><g fill="currentColor"><path transform="translate(0)" d="M394 0H246V-478H113V-611H246V-655Q246-756 304-811Q363-866 469-866Q570-866 629-817Q687-769 693-679H555Q543-709 522-723Q501-738 470-738Q433-738 413-716Q394-694 394-652V-611H621V-478H394Z"/><path transform="translate(2100)" d="M95 0V-611H243V-558H278Q299-592 335-610Q371-629 417-629Q479-629 523-600Q567-572 590-518Q614-465 614-390V0H467V-353Q467-421 438-456Q410-491 355-491Q299-491 271-456Q243-421 243-353V0Z"/><path transform="translate(2800)" d="M290 16Q215 16 161-23Q106-63 76-135Q45-207 45-305Q45-404 76-476Q106-548 161-588Q215-627 290-627Q336-627 374-607Q412-588 430-554H465V-848H613V0H465V-57H430Q412-24 374-4Q336 16 290 16ZM331-117Q399-117 436-166Q474-216 474-306Q474-395 436-444Q399-494 331-494Q264-494 226-444Q189-395 189-305Q189-216 226-166Q264-117 331-117Z"/><path transform="translate(3500)" d="M108-611H592V-373L218-146V-131H592V0H108V-238L482-464V-480H108Z"/></g><path fill="#FFB51F" d="M748-1000h1366v1128H748z"/><g fill="#14171A"><path transform="translate(700)" d="M130-611H458V-133H639V0H130V-133H311V-478H130ZM376-688Q330-688 304-712Q279-736 279-780Q279-824 304-848Q330-872 376-872Q423-872 448-848Q474-824 474-780Q474-736 448-712Q423-688 376-688Z"/><path transform="translate(1400)" d="M130-611H458V-133H639V0H130V-133H311V-478H130ZM376-688Q330-688 304-712Q279-736 279-780Q279-824 304-848Q330-872 376-872Q423-872 448-848Q474-824 474-780Q474-736 448-712Q423-688 376-688Z"/></g></svg></a>
-  <nav><a href="https://github.com/embit087/fiindz/blob/main/docs/MANUAL.md">Manual</a><a href="https://github.com/embit087/fiindz">GitHub</a></nav>
+  <nav><a href="docs/what-is-fiindz.html">Manual</a><a href="https://github.com/embit087/fiindz">GitHub</a></nav>
 </header>
 
 <main>
   <div class="lead">
-    <h1>Manage every Claude Code session and artifact from one panel</h1>
+    <h1>Manage Claude Code sessions and artifacts across every window</h1>
     <div class="cmd"><code>npm install -g --allow-git=all github:embit087/fiindz</code><button type="button" id="copy">Copy</button></div>
   </div>
 
@@ -40,6 +40,7 @@
     <form class="panel" id="panel" autocomplete="off">
       <div class="ask">
         <span aria-hidden="true">›</span>
+        <b class="chip" id="chip" hidden></b>
         <input id="q" type="text" role="combobox" aria-label="Search the demo" aria-expanded="true" aria-autocomplete="list" aria-controls="rows" spellcheck="false" autocapitalize="off">
         <div id="modes" role="group" aria-label="Which list"></div>
       </div>
@@ -50,7 +51,8 @@
       <div class="hints"><p id="hints"></p><p id="note" role="status"></p></div>
     </form>
     </div>
-    <video id="tour" poster="tour.jpg" muted loop playsinline preload="none" aria-label="A recording of the panel: opening it, searching, switching lists, choosing, going there, grouping tabs and deleting old sessions" hidden></video>
+    <div class="float" id="float" aria-hidden="true" hidden></div>
+    <video id="tour" poster="tour.jpg" muted loop playsinline preload="none" aria-label="A recording of the panel: opening it, searching, switching lists, choosing, going there, starting a new session from an artifact, a codebase and an older session, grouping, and deleting old sessions" hidden></video>
   </div>
 
   <div class="keys" role="group" aria-label="How to get around. Each one plays its part of the recording.">
@@ -59,8 +61,9 @@
     <button type="button" data-step="lists"><kbd>← →</kbd>Switch list</button>
     <button type="button" data-step="choose"><kbd>↑ ↓</kbd>Choose</button>
     <button type="button" data-step="go"><kbd class="low">↩</kbd>Go there</button>
+    <button type="button" data-step="combine"><kbd>⌘ S</kbd>Combine</button>
     <button type="button" data-step="gather"><kbd>⌘ <span class="low">↩</span></kbd>Group</button>
-    <button type="button" data-step="remove"><kbd>⌘ ⌫</kbd>Close or delete</button>
+    <button type="button" data-step="remove"><kbd>⌘ ⌫</kbd>Delete</button>
   </div>
 </main>
 

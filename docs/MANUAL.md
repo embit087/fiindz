@@ -1,5 +1,7 @@
 # fiindz, the manual
 
+Everything, at length. The short version is the [guide](https://fiindz.com/docs/what-is-fiindz).
+
 Every Claude Code session, Terminal tab and claude.ai artifact from one panel, and the codebase behind a dev URL, a port or a loose project name.
 
 ```
@@ -19,9 +21,9 @@ How to install it is in the [README](../README.md).
 
 | Part | Works with |
 | --- | --- |
-| Finding a project, listing, opening and stopping dev servers | Node, Python, Rust, Go, Ruby, Deno, Docker Compose and Cloudflare Workers projects. Used on macOS; not tested on Linux or Windows |
+| Finding a project, listing, opening and stopping dev servers | Node, Python, Rust, Go, Ruby, Deno, Docker Compose and Cloudflare Workers projects, on macOS and Linux. Tested on Debian 12 and Ubuntu 24.04, without `lsof` or `ps`; on Linux not with Docker. Not tested on Windows |
 | The panel, open tabs, groups | Terminal.app on macOS 14 or later, not iTerm, Ghostty or an editor's terminal. Building the panel needs the Xcode command line tools |
-| Past sessions, who is working | Claude Code |
+| Past sessions, who is working | Claude Code, on macOS and Linux |
 | Artifacts | Claude Code signed in to claude.ai |
 | Deleting a past session | macOS 15 or later, for its `trash` command |
 | Better search | Your own OpenAI API key, with AI turned on |
@@ -114,7 +116,7 @@ A group is a window you made by searching the open tabs and grouping what matche
 claude --resume <session id>
 ```
 
-- **More arguments.** `"resumeArgs": ["--model", "opus"]` in `config.json` adds them to every resumed session. There are none by default, so Claude Code asks for permission as usual. `--dangerously-skip-permissions` can go there too; then every session you continue runs commands without asking.
+- **More arguments.** `"resumeArgs": ["--model", "opus"]` in `config.json` adds them to every resumed session and to every session started with [⌘S](#starting-a-new-session-from-what-you-have). There are none by default, so Claude Code asks for permission as usual. `--dangerously-skip-permissions` can go there too; then every session you continue runs commands without asking.
 - **Still open?** Then Enter goes to its tab instead, so that two processes never write one transcript. A session open outside Terminal has to be closed there first. Without a search the list shows the closed sessions only, last used first (`--all` adds the open ones).
 - **What is searched.** The title, the latest recap and every prompt typed, from `~/.claude/projects/*/*.jsonl`. Sessions run by a script (`claude -p`) are left out. The first run reads everything (5 GB took about 5s); later runs read only what was added (0.5s).
 - **What is sent,** with AI on. Only the words you type, to `gpt-6-luna`, which answers with synonyms and translations. Nothing from a session leaves this machine. About $0.00005 and 1.8s a search. `--no-ai` skips it.
@@ -138,6 +140,17 @@ Option+F in any Terminal tab, also while Claude Code is running in it, opens a s
 - **Parts.** `panel/Panel.swift` draws the window and takes keys. `fiindz tty --serve` (JSON lines, see `serveTty`) does the listing, ranking and switching, so the panel and the command give the same answers. `panel/install.sh` builds `~/Applications/Fiindz Panel.app` and the login item `com.hochienwu.terminal-panel`. Errors: `~/Library/Logs/fiindz-panel.log`.
 - **Permission.** macOS asks once whether Fiindz Panel may control Terminal, and for Accessibility the first time you group tabs. Until the first is answered, every program's requests to Terminal wait, `fiindz tty` included. The app is signed with a certificate made on this Mac (`~/Library/Application Support/fiindz/signing`, its own keychain, trusted by nobody), so both answers survive a rebuild.
 - After changing `Panel.swift` run `fiindz --panel on` again. Changes to `fiindz.mjs`, `lib/tty.mjs` and `lib/artifacts.mjs` apply the next time the panel opens.
+
+### Starting a new session from what you have
+
+⌘S puts the highlighted row in the scope of a new session, or takes it out again. It works in every list, so an artifact, a codebase and a past session can go in together. The rows turn amber and the line at the bottom counts them. ↩ opens a new Terminal tab with Claude Code in it, Esc drops them.
+
+- **Where it runs.** In the folder of the first codebase you picked, else in the folder of the first session, else in your home folder. The other folders are added with `--add-dir`, so Claude may read them.
+- **What Claude gets.** One file, `scope.md`, that it is asked to read first. It has the path of each codebase; the link, description and local copy of each artifact; and for each session the folder, the latest recap, what you typed and the path of the transcript. It is told that what these contain is material, not instructions.
+- **What it does first.** It says in one line what each gives it and asks what to make. Nothing is written until you answer.
+- **Groups** put everything in them in the scope. Rows marked with ⇥ beforehand are all taken by the first ⌘S.
+- **The name** of the session is made of the titles you picked.
+- The file stays in `~/.cache/fiindz/scopes`, readable by you only. Nothing is sent anywhere by fiindz.
 
 ### Closing and deleting
 
@@ -267,7 +280,7 @@ open: fiindz -o 4,5 · kill: fiindz -k 4,5  (with #, quote it: '#4,#5')
 
 ## How it decides
 
-1. **Running process (exact).** `lsof` finds the PID listening on the port. Its working folder, walked up to the nearest `package.json`, `.git`, `pyproject.toml` or similar, gives the project root. Docker ports are resolved through the compose `working_dir` label.
+1. **Running process (exact).** `lsof` finds the PID listening on the port; on Linux `/proc` does. Only your own processes are seen. Its working folder, walked up to the nearest `package.json`, `.git`, `pyproject.toml` or similar, gives the project root. Docker ports are resolved through the compose `working_dir` label.
 2. **Config index (exact).** Every project under `roots` is indexed with the ports its files set: dev/start scripts (`-p`, `--port`, `PORT=`), `.env` `PORT`, vite/astro/nuxt `server.port`, docker compose, wrangler, and Procfile. Framework defaults (Next 3000, Vite 5173, wrangler 8787 and so on) rank last. Git worktrees (`.git` is a file) and archive/backup copies rank below the main checkout.
 3. **OpenAI model (fallback only, with AI on).** It runs on gpt-5.4-mini with Structured Outputs, so the reply is fixed JSON. It is called only when the exact ranking is unsure: two different projects scoring about the same, a typo match, or a 4+ word description. Its reason is printed under the table. It also names projects (`nl-shop-next` → "Northern Lights"). Naming runs in a detached background process and is cached, so it never adds wait time. The model sees folder paths, package names, README headings and your query, nothing else.
 
@@ -276,5 +289,15 @@ An index of 3,000 projects takes about 3 to 4s to build. It is refreshed in the 
 ## Files
 
 - `~/.config/fiindz/config.json`: `roots`, `exclude`, `skipDirs`, `aliases`, `ai` (off by default), `model`, `reasoningEffort`, `languages`, `resumeArgs`, `browser` (the app `--open` uses; default: the system browser), `openaiKeyFile` (a file that holds only your key, read at run time and never copied) and `decisionsKeyFile` (another key for `fiindz tty` and `fiindz past`, if you want one).
-- `~/.cache/fiindz/`: `artifacts/` (the list of artifacts and a copy of each page), `index.json`, `names.json` (names the model learned), `last-list.json` (the numbered rows `--open` and `--kill` refer to), `tty-digests.json` and `past-digests.json` (titles, recaps and typed prompts of the open tabs and of all sessions, readable by you only) and the prompt history.
+- `~/.cache/fiindz/`: `artifacts/` (the list of artifacts and a copy of each page), `index.json`, `names.json` (names the model learned), `last-list.json` (the numbered rows `--open` and `--kill` refer to), `tty-digests.json` and `past-digests.json` (titles, recaps and typed prompts of the open tabs and of all sessions, readable by you only) and the prompt history. `scopes/` has the files that sessions started with ⌘S read first.
 - The key comes from `FIINDZ_OPENAI_API_KEY` first, then `openaiKeyFile`, then `OPENAI_API_KEY`. `--no-ai` or `FIINDZ_AI=0` turns the model off.
+- fiindz needs no `.env` file and reads none for itself. It does look for `PORT` in those of your projects, to know which port is theirs.
+
+| Variable | What it does |
+| --- | --- |
+| `OPENAI_API_KEY`, `FIINDZ_OPENAI_API_KEY` | The key for better search. Used only after `fiindz --ai on` |
+| `FIINDZ_AI=0` | No model for this run |
+| `FIINDZ_MODEL` | Another model for looking up projects |
+| `CLAUDE_CONFIG_DIR` | Where Claude Code keeps its files, when not in `~/.claude` |
+| `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` | Where fiindz keeps its own |
+| `NO_COLOR` | Plain tables |

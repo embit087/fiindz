@@ -124,6 +124,8 @@ struct Row: Decodable, Identifiable, Equatable {
   let open: Bool? // a past session that is still open somewhere
   let session: Bool? // Claude was asked something in it, so it is kept in the past sessions
 }
+// What a new session will start from; from any list, kept while the list and the search change.
+struct Pick: Equatable { let id: String, mode: Mode, title: String, group: Bool }
 struct Reply: Decodable {
   let type: String
   let id: Int?, count: Int?
@@ -196,6 +198,7 @@ final class Search: ObservableObject {
   @Published var problem = ""
   @Published var asked: [String] = [] // picked to close or delete (red); kept while the highlight moves and the search changes
   @Published var removing: Set<String> = [] // on its way out
+  @Published var scope: [Pick] = []
   var close: () -> Void = {}, reopen: () -> Void = {}, resize: () -> Void = {}
   var allowed: () -> Bool = { AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) }
 
@@ -212,7 +215,7 @@ final class Search: ObservableObject {
   let pages = Pages()
 
   func open() {
-    text = ""; query = 0; moved = false; goWhenReady = false; markWhenReady = false; leaving = false; ranked = false; marked = []; problem = ""; asked = []; removing = []
+    text = ""; query = 0; moved = false; goWhenReady = false; markWhenReady = false; leaving = false; ranked = false; marked = []; problem = ""; asked = []; removing = []; scope = []
     if mode != .tabs { mode = .tabs; rows = [] }
     group = nil; page = nil; working = [:]; workingNote = ""
     busy = true; note = "reading the open tabs…"
@@ -331,6 +334,7 @@ final class Search: ObservableObject {
   // ⇥ marks the highlighted tab and moves on; once something is picked to delete it picks more of that
   func mark() {
     if !asked.isEmpty { _ = remove(); if selected != rows.last?.id { move(1) }; return }
+    if !scope.isEmpty { pick(); if selected != rows.last?.id { move(1) }; return }
     guard mode == .tabs || mode == .past || mode == .artifacts, let id = selected, highlighted?.group != true, !removing.contains(id) else { NSSound.beep(); return }
     problem = ""; goWhenReady = false
     if marked.isEmpty || name.isEmpty { name = searched }
@@ -351,6 +355,31 @@ final class Search: ObservableObject {
     ask(now: false)
     if next == nil, let left { selected = "group:\(left)"; moved = true } else { selected = nil }
   }
+  // ⌘S puts the highlighted row, or the marked ones, in the scope of a new session, or takes it out again. It works in every
+  // list and a group counts as all that is in it; ↩ then starts Claude with them.
+  func pick() {
+    let ids = marked.isEmpty ? [selected].compactMap { $0 } : marked, found = ids.compactMap { seen[$0] }
+    guard !leaving, asked.isEmpty, !found.isEmpty, removing.isDisjoint(with: ids) else { NSSound.beep(); return }
+    problem = ""; goWhenReady = false; markWhenReady = false; marked = []
+    for row in found {
+      if let at = scope.firstIndex(where: { $0.id == row.id && $0.mode == mode }) { scope.remove(at: at) }
+      else { scope.append(Pick(id: row.id, mode: mode, title: row.title, group: row.group == true || mode == .groups)) }
+    }
+  }
+  func inScope(_ row: Row) -> Bool { scope.contains { $0.id == row.id && $0.mode == mode } }
+  // "1 artifact, 1 codebase, 2 sessions"
+  var scopeNote: String {
+    let of: [(String, [Pick])] = [("artifact", scope.filter { $0.mode == .artifacts && !$0.group }), ("codebase", scope.filter { $0.mode == .code }), ("session", scope.filter { $0.mode == .tabs || $0.mode == .past }), ("group", scope.filter(\.group))]
+    return of.filter { !$0.1.isEmpty }.map { "\($0.1.count) \($0.0)\($0.1.count == 1 ? "" : "s")" }.joined(separator: ", ")
+  }
+  private func start() {
+    guard let service, !leaving else { NSSound.beep(); return }
+    leaving = true
+    self.service = nil
+    service.send(["start": scope.map { ["id": $0.id, "mode": $0.mode.rawValue] }])
+    close()
+    DispatchQueue.main.asyncAfter(deadline: .now() + 20) { service.stop() }
+  }
   // ⌘⌫ picks the highlighted row to be closed (tabs) or deleted (past sessions, artifacts, a group of artifacts), or lets it
   // go again. The first time it takes the marked rows, when there are any. What is picked stays picked, so more can be
   // added, also from another search; ↩ then does it. In a text field ⌘⌫ deletes the text, and who wants that presses it
@@ -361,6 +390,7 @@ final class Search: ObservableObject {
     let ids = marked.isEmpty || !asked.isEmpty ? [selected].compactMap { $0 } : marked, picked = ids.compactMap { seen[$0] }
     func no(_ why: String = "") -> Bool { problem = why; NSSound.beep(); return true }
     guard let service, !leaving, !picked.isEmpty, removing.isDisjoint(with: ids) else { return no() }
+    if !scope.isEmpty { return no("esc first: you are picking what to start from") }
     problem = ""; goWhenReady = false; markWhenReady = false
     if mode == .artifacts, let group { service.send(["ungroup": ids, "name": group]); return true }
     armed = true
@@ -398,6 +428,7 @@ final class Search: ObservableObject {
   // those artifacts in a group
   func split() {
     guard mode == .tabs || mode == .past || mode == .artifacts, !leaving else { NSSound.beep(); return }
+    if !scope.isEmpty { pick(); return }
     if !asked.isEmpty || mode == .past { _ = remove(); return } // nothing to group here: pick to delete
     problem = ""
     if marked.isEmpty {
@@ -417,10 +448,11 @@ final class Search: ObservableObject {
     DispatchQueue.main.asyncAfter(deadline: .now() + 90) { service.stop() }
   }
   func escape() {
-    if !text.isEmpty { typed("") } else if !asked.isEmpty { keep() } else if !marked.isEmpty { marked = []; problem = "" } else if group != nil { showGroup(nil) } else { close() }
+    if !text.isEmpty { typed("") } else if !asked.isEmpty { keep() } else if !scope.isEmpty { scope = []; problem = "" } else if !marked.isEmpty { marked = []; problem = "" } else if group != nil { showGroup(nil) } else { close() }
   }
   func enter() {
     if armed, !asked.isEmpty { confirmed(); return }
+    if !scope.isEmpty { start(); return }
     if let ask = question { armed = true; problem = "↩ again to \(ask.does)"; return }
     if busy && !moved && query > 0 && !text.isEmpty { goWhenReady = true; ask(now: true); return }
     go(rows.first { $0.id == selected })
@@ -434,7 +466,7 @@ final class Search: ObservableObject {
     return true
   }
   // A click opens the row, or picks it once something is picked to delete.
-  func click(_ row: Row) { if asked.isEmpty { go(row) } else { selected = row.id; moved = true; _ = remove() } }
+  func click(_ row: Row) { if !scope.isEmpty { selected = row.id; moved = true; pick() } else if asked.isEmpty { go(row) } else { selected = row.id; moved = true; _ = remove() } }
   func go(index: Int) { if rows.indices.contains(index) { go(rows[index]) } }
   func go(_ row: Row?) {
     guard let row, let service, !leaving, !removing.contains(row.id) else { NSSound.beep(); return }
@@ -454,6 +486,7 @@ final class Search: ObservableObject {
 extension Color {
   static let ink = Color(white: 0.92), faint = Color(white: 0.92).opacity(0.5)
   static let accent = Color(red: 0.49, green: 0.81, blue: 0.84), good = Color(red: 0.55, green: 0.80, blue: 0.53), bad = Color(red: 0.95, green: 0.50, blue: 0.47)
+  static let start = Color(red: 1.0, green: 0.71, blue: 0.12)
 }
 
 struct SearchField: NSViewRepresentable {
@@ -514,10 +547,11 @@ struct SearchField: NSViewRepresentable {
 struct RowView: View {
   let row: Row, number: Int, on: Bool, ranked: Bool, found: Bool, marked: Bool
   var working: String? = nil
+  var picked = false // part of what a new session starts from
   var asked = false, leaving: String? = nil // ↩ closes or deletes it; what is being done to it
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 12) {
-      Text(marked ? "✓" : "\(number)").fontWeight(marked ? .bold : .regular).foregroundStyle(marked ? Color.good : on ? Color.ink : Color.faint).fixedSize().frame(width: 26, alignment: .trailing)
+      Text(picked ? "+" : marked ? "✓" : "\(number)").fontWeight(marked || picked ? .bold : .regular).foregroundStyle(picked ? Color.start : marked ? Color.good : on ? Color.ink : Color.faint).fixedSize().frame(width: 26, alignment: .trailing)
       VStack(alignment: .leading, spacing: 3) {
         HStack(spacing: 10) {
           if row.group == true { Image(systemName: "folder").foregroundStyle(on ? Color.accent : Color.faint) }
@@ -534,8 +568,8 @@ struct RowView: View {
     }
     .font(.system(size: 13, design: .monospaced))
     .padding(.horizontal, 12).padding(.vertical, 8)
-    .opacity(leaving != nil ? 0.4 : found && !row.top && !on && !marked && !asked ? 0.45 : 1)
-    .background(RoundedRectangle(cornerRadius: 8).fill(asked ? Color.bad.opacity(on ? 0.42 : 0.2) : on ? Color.white.opacity(0.15) : marked ? Color.good.opacity(0.13) : row.top ? Color.accent.opacity(0.09) : .clear))
+    .opacity(leaving != nil ? 0.4 : found && !row.top && !on && !marked && !asked && !picked ? 0.45 : 1)
+    .background(RoundedRectangle(cornerRadius: 8).fill(asked ? Color.bad.opacity(on ? 0.42 : 0.2) : picked ? Color.start.opacity(on ? 0.34 : 0.18) : on ? Color.white.opacity(0.15) : marked ? Color.good.opacity(0.13) : row.top ? Color.accent.opacity(0.09) : .clear))
     .contentShape(Rectangle())
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
@@ -567,20 +601,23 @@ struct PanelView: View {
   var hints: [(keys: String, label: String)] {
     let common = [(keys: "↔", label: "switch list"), (keys: "esc", label: !search.text.isEmpty ? "clear" : search.group != nil ? "all artifacts" : "close")]
     if let ask = search.question { return [(keys: "↩", label: ask.does)] + (search.askedGroup ? [] : [(keys: "⌘⌫", label: "select more")]) + [(keys: "esc", label: search.text.isEmpty ? "keep" : "clear search")] }
+    let n = search.scope.count
+    if n > 0 { return [(keys: "↩", label: "start Claude with \(n == 1 ? "this" : "these \(n)")"), (keys: "⌘S", label: "add or drop"), (keys: "↔", label: "switch list"), (keys: "esc", label: search.text.isEmpty ? "drop all" : "clear search")] }
+    let scope = [(keys: "⌘S", label: "start from")]
     let count = search.marked.count > 1 ? " \(search.marked.count)" : ""
     func short(_ name: String) -> String { "“\(name.count > 30 ? name.prefix(29) + "…" : name)”" }
     switch search.mode {
-    case .groups: return (search.rows.isEmpty ? [] : [(keys: "↩", label: "show only this group")]) + common
-    case .code: return [(keys: "↩", label: "open in a new tab"), (keys: "⌘C", label: "copy path")] + common
-    case .past: return [(keys: "↩", label: "continue"), (keys: "⇥", label: "mark"), (keys: "⌘⌫", label: "delete\(count)")] + common
+    case .groups: return (search.rows.isEmpty ? [] : [(keys: "↩", label: "show only this group")] + scope) + common
+    case .code: return [(keys: "↩", label: "open in a new tab"), (keys: "⌘C", label: "copy path")] + scope + common
+    case .past: return [(keys: "↩", label: "continue"), (keys: "⇥", label: "mark"), (keys: "⌘⌫", label: "delete\(count)")] + scope + common
     case .artifacts:
       let n = search.marked.count, name = search.groupName, out = search.group.map { [(keys: "⌘⌫", label: "take out of \(short($0))")] } ?? []
       if n > 0 { return [(keys: "⌘↩", label: name.isEmpty ? "group \(n): type a name first" : "group \(n) as \(short(name))"), (keys: "⇥", label: "mark or unmark")] + (search.group == nil ? [(keys: "⌘⌫", label: "delete\(count)")] : out) }
-      if search.highlighted?.group == true { return [(keys: "↩", label: "show the group"), (keys: "⌘⌫", label: "delete the group")] + (name.isEmpty ? [] : [(keys: "⌘↩", label: "group")]) + common }
-      return [(keys: "↩", label: "open in the browser"), (keys: "⌘C", label: "copy link"), (keys: "⌘↓", label: "scroll"), (keys: "⇥", label: "mark")] + (name.isEmpty ? [] : [(keys: "⌘↩", label: "group")]) + (search.group == nil ? [(keys: "⌘⌫", label: "delete")] : out) + common
+      if search.highlighted?.group == true { return [(keys: "↩", label: "show the group"), (keys: "⌘⌫", label: "delete the group")] + scope + (name.isEmpty ? [] : [(keys: "⌘↩", label: "group")]) + common }
+      return [(keys: "↩", label: "open in the browser"), (keys: "⌘C", label: "copy link"), (keys: "⌘↓", label: "scroll"), (keys: "⇥", label: "mark")] + (name.isEmpty ? [] : [(keys: "⌘↩", label: "group")]) + (search.group == nil ? [(keys: "⌘⌫", label: "delete")] : out) + scope + common
     case .tabs:
       let n = search.marked.count, name = search.groupName, unmark = (keys: "⇥", label: "mark or unmark"), shut = (keys: "⌘⌫", label: "close\(count)")
-      if n == 0 { return [(keys: "↩", label: "go"), (keys: "⇥", label: "mark")] + (name.isEmpty ? [] : [(keys: "⌘↩", label: "group")]) + [shut] + common }
+      if n == 0 { return [(keys: "↩", label: "go"), (keys: "⇥", label: "mark")] + (name.isEmpty ? [] : [(keys: "⌘↩", label: "group")]) + [shut] + scope + common }
       if name.isEmpty { return [(keys: "⌘↩", label: "move \(n) to \(n == 1 ? "its" : "their") own window (no search, so no group)"), unmark, shut] }
       return [(keys: "⌘↩", label: "group \(n) as \(short(name))"), unmark, shut]
     }
@@ -617,8 +654,9 @@ struct PanelView: View {
       HStack {
         HStack(spacing: 18) { ForEach(hints, id: \.keys) { Hint(keys: $0.keys, label: $0.label) } }.fixedSize()
         Spacer(minLength: 16)
-        if search.problem.isEmpty, search.asked.isEmpty, search.mode == .tabs, !search.busy, !search.workingNote.isEmpty { Text(search.workingNote).foregroundStyle(Color.good).lineLimit(1).fixedSize() }
-        Text(!search.problem.isEmpty ? search.problem : search.question?.means ?? search.note).foregroundStyle(search.question != nil ? Color.bad : search.busy || !search.problem.isEmpty ? Color.accent : Color.faint).lineLimit(1)
+        if !search.scope.isEmpty { Text(search.scopeNote).foregroundStyle(Color.start).lineLimit(1).fixedSize() }
+        if search.problem.isEmpty, search.asked.isEmpty, search.scope.isEmpty, search.mode == .tabs, !search.busy, !search.workingNote.isEmpty { Text(search.workingNote).foregroundStyle(Color.good).lineLimit(1).fixedSize() }
+        if search.scope.isEmpty || !search.problem.isEmpty { Text(!search.problem.isEmpty ? search.problem : search.question?.means ?? search.note).foregroundStyle(search.question != nil ? Color.bad : search.busy || !search.problem.isEmpty ? Color.accent : Color.faint).lineLimit(1) }
       }
       .font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.faint)
       .padding(.horizontal, 22).frame(height: 38)
@@ -634,7 +672,7 @@ struct PanelView: View {
             ForEach(Array(search.rows.enumerated()), id: \.element.id) { i, row in
               // percentages only from the model: a word-match score is not a probability
               RowView(row: row, number: i + 1, on: row.id == search.selected, ranked: search.ranked, found: search.rows.first?.top ?? false, marked: search.marked.contains(row.id), working: search.mode == .tabs ? search.working[row.id] : nil,
-                      asked: search.asked.contains(row.id), leaving: search.removing.contains(row.id) ? (search.mode == .tabs ? "closing…" : "deleting…") : nil)
+                      picked: search.inScope(row), asked: search.asked.contains(row.id), leaving: search.removing.contains(row.id) ? (search.mode == .tabs ? "closing…" : "deleting…") : nil)
                 .id(row.id).onTapGesture { search.click(row) }
             }
           }
@@ -853,6 +891,7 @@ final class App: NSObject, NSApplicationDelegate {
       if let n = Int(c), n >= 1 { self.search.go(index: n - 1); return true }
       if c == "\r" { self.search.split(); return true }
       if self.search.mode == .artifacts, e.keyCode == kVK_DownArrow || e.keyCode == kVK_UpArrow { self.search.pages.scroll(e.keyCode == kVK_DownArrow ? 0.8 : -0.8); return true }
+      if c == "s" { self.search.pick(); return true }
       if c == "c", (self.panel.firstResponder as? NSTextView)?.selectedRange().length ?? 0 == 0, self.search.copyPath() { return true }
       // an app without a menu bar gets no editing shortcuts of its own
       let edit: [String: Selector] = ["v": #selector(NSText.paste(_:)), "c": #selector(NSText.copy(_:)), "x": #selector(NSText.cut(_:)), "a": #selector(NSText.selectAll(_:)), "z": Selector(("undo:"))]
