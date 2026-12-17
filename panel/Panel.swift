@@ -1,0 +1,919 @@
+// Fiindz Panel: Option+F over any Terminal tab opens a search box in the middle of that window.
+// ← and → switch between the open tabs, the past Claude Code sessions, the codebases, the groups (windows) and the
+// claude.ai artifacts. Enter goes to the tab, continues the session in a new tab, opens a new tab in the codebase's
+// folder, shows that window and minimizes the others, or opens the artifact in the browser. The highlighted artifact is
+// shown beside the list, from the copy fiindz keeps.
+// It only draws and takes keys. Listing, ranking, switching and resuming is `fiindz tty --serve` (bin/fiindz.mjs),
+// started when the panel opens and ended when it closes.
+//
+// The hotkey is registered only while Terminal is the active app, so Option+F keeps its meaning everywhere else.
+// The panel does not activate this app: Terminal stays in front and gets the keyboard back when the panel closes.
+
+// `FiindzPanel --split <window id>…` (used by the panel and by `fiindz tty`) moves those tabs into a window of their own;
+// `--windows` prints the tabs of every window.
+
+import AppKit
+import Carbon.HIToolbox
+import SwiftUI
+import UniformTypeIdentifiers
+import WebKit
+
+let terminalID = "com.apple.Terminal"
+let panelSize = NSSize(width: 880, height: 440) // six rows and half of the next, which shows that the list goes on
+let previewSize = NSSize(width: 1280, height: 760) // with the page of an artifact beside the list; less on a small screen
+let listWidth: CGFloat = 400 // of the artifacts, left of the page
+
+// MARK: - moving tabs into their own window
+
+// Terminal has no command for this, so it is done with its Window menu, which needs the Accessibility permission:
+// "Move Tab to New Window" for each tab, then "Merge All Windows". Merging leaves minimized windows alone, so every
+// other window is minimized for that moment and comes back afterwards. What runs in the tabs is not touched.
+@_silgen_name("_AXUIElementGetWindow") func axWindowID(_ e: AXUIElement, _ id: UnsafeMutablePointer<CGWindowID>) -> AXError
+
+struct Splitter {
+  struct Window { let element: AXUIElement, id: CGWindowID, frame: CGRect, minimized: Bool, tabs: Int }
+  struct Problem: Error { let text: String }
+  let app: AXUIElement
+
+  init() throws {
+    guard AXIsProcessTrusted() else { throw Problem(text: "needs System Settings › Privacy & Security › Accessibility") }
+    guard let t = NSRunningApplication.runningApplications(withBundleIdentifier: terminalID).first else { throw Problem(text: "Terminal is not running") }
+    app = AXUIElementCreateApplication(t.processIdentifier)
+    AXUIElementSetMessagingTimeout(app, 3)
+  }
+  func get(_ e: AXUIElement, _ name: String) -> AnyObject? {
+    var v: AnyObject?
+    return AXUIElementCopyAttributeValue(e, name as CFString, &v) == .success ? v : nil
+  }
+  func children(_ e: AXUIElement) -> [AXUIElement] { get(e, kAXChildrenAttribute) as? [AXUIElement] ?? [] }
+  func window(_ e: AXUIElement) -> Window {
+    var id: CGWindowID = 0, p = CGPoint.zero, s = CGSize.zero
+    _ = axWindowID(e, &id)
+    if let v = get(e, kAXPositionAttribute) { AXValueGetValue(v as! AXValue, .cgPoint, &p) }
+    if let v = get(e, kAXSizeAttribute) { AXValueGetValue(v as! AXValue, .cgSize, &s) }
+    let bar = children(e).first { get($0, kAXRoleAttribute) as? String == kAXTabGroupRole }
+    return Window(element: e, id: id, frame: CGRect(origin: p, size: s), minimized: get(e, kAXMinimizedAttribute) as? Bool ?? false,
+                  tabs: bar.flatMap { (get($0, kAXTabsAttribute) as? [AXUIElement])?.count } ?? 1)
+  }
+  func windows() -> [Window] { (get(app, kAXWindowsAttribute) as? [AXUIElement] ?? []).map(window) }
+  func front() -> Window? { get(app, kAXFocusedWindowAttribute).map { window($0 as! AXUIElement) } }
+  // The names in each tab bar, with the window id of the tab in front
+  func bars() -> [[String: Any]] {
+    windows().map { w in
+      let bar = children(w.element).first { get($0, kAXRoleAttribute) as? String == kAXTabGroupRole }
+      let tabs = bar.flatMap { get($0, kAXTabsAttribute) as? [AXUIElement] } ?? []
+      return ["id": Int(w.id), "tabs": tabs.map { get($0, kAXTitleAttribute) as? String ?? "" }]
+    }
+  }
+  func wait(_ seconds: Double, _ done: () -> Bool) -> Bool {
+    let end = Date().addingTimeInterval(seconds)
+    while Date() < end { if done() { return true }; RunLoop.current.run(until: Date().addingTimeInterval(0.04)) }
+    return done()
+  }
+  func minimize(_ w: Window, _ on: Bool) { AXUIElementSetAttributeValue(w.element, kAXMinimizedAttribute as CFString, on as CFBoolean) }
+  func choose(_ action: String) -> Bool { // a menu item by its action, so it works in every language
+    guard let bar = get(app, kAXMenuBarAttribute) else { return false }
+    for menu in children(bar as! AXUIElement) {
+      for item in children(menu).flatMap(children) where get(item, kAXIdentifierAttribute) as? String == action {
+        return wait(1.5) { get(item, kAXEnabledAttribute) as? Bool == true } && AXUIElementPerformAction(item, kAXPressAction as CFString) == .success
+      }
+    }
+    return false
+  }
+  // Each tab is a window of its own to AppleScript; raising that window selects the tab. → was its window minimized?
+  func select(_ id: CGWindowID) throws -> Bool {
+    var error: NSDictionary?
+    let script = NSAppleScript(source: "tell application \"Terminal\"\nset w to window id \(id)\nset m to miniaturized of w\nif m then set miniaturized of w to false\nset frontmost of w to true\nactivate\nreturn m\nend tell")
+    let was = script?.executeAndReturnError(&error).booleanValue ?? false
+    guard error == nil, wait(2.5, { front()?.id == id }) else { throw Problem(text: "one of the tabs could not be reached; it may have been closed") }
+    return was
+  }
+
+  func split(_ ids: [CGWindowID]) throws {
+    var away = Set<CGWindowID>() // windows that were minimized before and go back there
+    for id in ids {
+      let wasMinimized = try select(id)
+      guard let w = front(), w.tabs > 1 else { continue }
+      guard choose("moveTabToNewWindow:"), wait(2.5, { front()?.id == id && front()?.tabs == 1 }) else { throw Problem(text: "Terminal did not move a tab to a new window") }
+      if wasMinimized { away.formUnion(windows().filter { !$0.minimized && $0.frame.origin == w.frame.origin && !ids.contains($0.id) }.map(\.id)) }
+    }
+    let others = windows().filter { !$0.minimized && !ids.contains($0.id) }
+    if ids.count > 1 {
+      others.forEach { minimize($0, true) }
+      defer { others.filter { !away.contains($0.id) }.forEach { minimize($0, false) } }
+      guard wait(4, { !windows().contains { !$0.minimized && !ids.contains($0.id) } }) else { throw Problem(text: "the other windows could not be put aside; the tabs are in separate windows") }
+      _ = try select(ids[0])
+      guard choose("mergeAllWindows:"), wait(4, { front()?.tabs == ids.count }) else { throw Problem(text: "the tabs are out, but Terminal did not join them into one window") }
+    } else { others.filter { away.contains($0.id) }.forEach { minimize($0, true) } }
+    _ = wait(1.5) { !others.contains { o in !away.contains(o.id) && window(o.element).minimized } }
+    _ = try select(ids[0])
+  }
+}
+
+// MARK: - fiindz tty --serve
+
+enum Mode: String, CaseIterable { case tabs, past, code, groups, artifacts }
+struct Row: Decodable, Identifiable, Equatable {
+  let id: String, title: String, folder: String, used: String, now: String
+  let here: Bool, top: Bool, fits: Bool // top: one of the five best matches; fits: is about what was searched
+  let match: Double?
+  let blocked: String? // why this one cannot be opened
+  let live: Bool? // a codebase with a dev server running
+  let link: String? // an artifact's address
+  let group: Bool? // a group of artifacts, not one artifact
+  let open: Bool? // a past session that is still open somewhere
+  let session: Bool? // Claude was asked something in it, so it is kept in the past sessions
+}
+struct Reply: Decodable {
+  let type: String
+  let id: Int?, count: Int?
+  let final: Bool?, ranked: Bool?, weak: Bool?
+  let note: String?
+  let rows: [Row]?
+  let page: String?, state: String?, dir: String?, rev: Double? // the copy of an artifact's page
+  let group: String? // the group of artifacts to show now
+  let ids: [String]?, left: [String]?, ask: [String]?, why: String? // closed or deleted, not done, to confirm again, and why
+  let total: Int?, outside: Int?, tabs: [String: String]? // where Claude is working, and for how long
+}
+// The artifact beside the list. dir: the folder of its copy, nil while there is none.
+struct Page: Equatable { let id: String, state: String, dir: String?, rev: Double, note: String }
+
+final class Service {
+  private let process = Process(), input = Pipe(), output = Pipe()
+  private var buffer = Data()
+
+  init?(onReply: @escaping (Reply) -> Void, onExit: @escaping () -> Void) {
+    let info = Bundle.main.infoDictionary ?? [:]
+    guard let node = info["FiindzNode"] as? String, let script = info["FiindzScript"] as? String else { return nil }
+    process.executableURL = URL(fileURLWithPath: node)
+    process.arguments = [script, "tty", "--serve"]
+    process.standardInput = input
+    process.standardOutput = output
+    process.standardError = FileHandle.nullDevice
+    output.fileHandleForReading.readabilityHandler = { [weak self] handle in
+      let data = handle.availableData
+      if data.isEmpty { handle.readabilityHandler = nil; return }
+      DispatchQueue.main.async {
+        guard let self else { return }
+        self.buffer.append(data)
+        while let nl = self.buffer.firstIndex(of: 10) {
+          let line = self.buffer[self.buffer.startIndex..<nl]
+          if let reply = try? JSONDecoder().decode(Reply.self, from: line) { onReply(reply) }
+          self.buffer.removeSubrange(self.buffer.startIndex...nl)
+        }
+      }
+    }
+    process.terminationHandler = { _ in DispatchQueue.main.async(execute: onExit) }
+    do { try process.run() } catch { return nil }
+  }
+
+  func send(_ message: [String: Any]) {
+    guard process.isRunning, var data = try? JSONSerialization.data(withJSONObject: message) else { return }
+    data.append(10)
+    try? input.fileHandleForWriting.write(contentsOf: data)
+  }
+  func stop() { if process.isRunning { process.terminate() } }
+}
+
+// MARK: - state
+
+final class Search: ObservableObject {
+  @Published var text = ""
+  @Published var rows: [Row] = []
+  @Published var selected: String? { didSet {
+    guard selected != oldValue else { return }
+    if mode == .artifacts, let id = selected { service?.send(["preview": id]) }
+  } }
+  @Published var group: String? // the group of artifacts on screen; nil: all of them
+  @Published var page: Page?
+  @Published var working: [String: String] = [:] // tab → how long Claude has been working there
+  @Published var workingNote = ""
+  @Published var note = ""
+  @Published var busy = false
+  @Published var ranked = false
+  @Published var mode = Mode.tabs
+  @Published var marked: [String] = [] // tabs to move into their own window, or artifacts to group; kept while the search changes
+  @Published var problem = ""
+  @Published var asked: [String] = [] // picked to close or delete (red); kept while the highlight moves and the search changes
+  @Published var removing: Set<String> = [] // on its way out
+  var close: () -> Void = {}, reopen: () -> Void = {}, resize: () -> Void = {}
+  var allowed: () -> Bool = { AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) }
+
+  private var service: Service?
+  private var query = 0          // the newest question; older answers are ignored
+  private var moved = false      // the highlight was placed by hand, so a late answer must not take it away
+  private var goWhenReady = false, markWhenReady = false
+  private var leaving = false
+  private var sharedToo = false // the question said that other people can open the artifact
+  private var armed = false // ↩ does it at once; after a new search it asks again first, because there ↩ usually opens something
+  private var seen: [String: Row] = [:] // every row of this list so far: what was picked can be off the screen by now
+  private var name = "" // the search the first tab was marked with
+  private var opened = 0
+  let pages = Pages()
+
+  func open() {
+    text = ""; query = 0; moved = false; goWhenReady = false; markWhenReady = false; leaving = false; ranked = false; marked = []; problem = ""; asked = []; removing = []
+    if mode != .tabs { mode = .tabs; rows = [] }
+    group = nil; page = nil; working = [:]; workingNote = ""
+    busy = true; note = "reading the open tabs…"
+    selected = rows.first?.id
+    opened += 1
+    let mine = opened // a service from an earlier opening may still be finishing; it must not speak for this one
+    service = Service(onReply: { [weak self] in if self?.opened == mine { self?.received($0) } }, onExit: { [weak self] in
+      guard let self, self.opened == mine, self.busy, !self.leaving else { return }
+      self.busy = false
+      if self.note.hasSuffix("…") { self.note = "fiindz stopped; press ⌥F twice to try again" }
+    })
+    if service == nil { busy = false; note = "cannot start fiindz; run: fiindz --panel on" }
+  }
+  func end() { service?.stop(); service = nil; page = nil; if !text.isEmpty { rows = []; ranked = false } }
+
+  func typed(_ value: String) {
+    guard value != text else { return }
+    let wasNumber = rowNumber != nil
+    text = value
+    goWhenReady = false; markWhenReady = false; problem = ""; armed = false
+    if let n = rowNumber { selected = rows[n - 1].id; moved = true; return } // "2" picks row 2 of the list on screen
+    if value.isEmpty && wasNumber && query == 0 { return }
+    ask(now: false)
+  }
+  // A bare number means a row only while no other search has been typed.
+  var rowNumber: Int? {
+    guard let n = Int(text), n >= 1, n <= rows.count, !ranked else { return nil }
+    return n
+  }
+  private var searched: String { rowNumber == nil ? text.trimmingCharacters(in: .whitespacesAndNewlines) : "" }
+  // What the marked tabs will be called as a group: always a search. Empty: they only move, and are no group.
+  var groupName: String { marked.isEmpty || name.isEmpty ? searched : name }
+  func step(_ by: Int) {
+    let all = Mode.allCases
+    show(all[(all.firstIndex(of: mode)! + by + all.count) % all.count])
+  }
+  // The words stay, so the same search runs on the other list.
+  func show(_ next: Mode) {
+    guard next != mode, !leaving else { return }
+    keep(); seen = [:]
+    let grows = (mode == .artifacts) != (next == .artifacts)
+    mode = next; rows = []; selected = nil; page = nil; group = nil; ranked = false; goWhenReady = false; markWhenReady = false; marked = []; problem = ""
+    ask(now: false)
+    if text.isEmpty { note = next == .past ? "reading past sessions…" : next == .code ? "reading the codebases…" : next == .groups ? "reading the groups…" : next == .artifacts ? "asking claude.ai for your artifacts…" : "reading the open tabs…" }
+    if grows { resize() }
+  }
+  private func ask(now: Bool) {
+    if !now { query += 1; moved = false }
+    busy = true; note = text.trimmingCharacters(in: .whitespaces).isEmpty ? "" : "searching…"
+    service?.send(["id": query, "q": text, "now": now, "mode": mode.rawValue, "in": group ?? ""])
+  }
+
+  private func received(_ r: Reply) {
+    switch r.type {
+    case "gone":
+      let why = r.note ?? "that tab has been closed"
+      leaving = false; NSSound.beep(); reopen(); problem = why
+    case "went": service?.stop()
+    case "grouped": showGroup(r.group)
+    case "failed": problem = r.note ?? "that did not work"; NSSound.beep()
+    case "removed":
+      let gone = r.ids ?? []
+      removing.subtract(gone + (r.left ?? []))
+      marked.removeAll { gone.contains($0) }; asked.removeAll { gone.contains($0) }
+      if let at = rows.firstIndex(where: { $0.id == selected }), gone.contains(rows[at].id) { // on to the next one that stays
+        selected = (rows[at...] + rows[..<at].reversed()).first { !gone.contains($0.id) }?.id; moved = true
+      }
+      rows.removeAll { gone.contains($0.id) }
+      if let said = r.note { note = said }
+      if let why = r.why { problem = why; NSSound.beep() }
+      if let ids = r.ask, mode == .artifacts, asked.isEmpty { asked = ids; sharedToo = true; armed = true }
+    case "page":
+      guard let id = r.page, id == selected else { return }
+      page = Page(id: id, state: r.state ?? "none", dir: r.dir, rev: r.rev ?? 0, note: r.note ?? "")
+    case "working":
+      working = r.tabs ?? [:]
+      let n = r.total ?? 0, outside = r.outside ?? 0
+      workingNote = n == 0 ? "" : "\(n) working" + (outside > 0 ? " (\(outside) not in Terminal)" : "")
+    case "error": busy = false; note = r.note ?? "fiindz failed"
+    case "rows":
+      guard r.id == query, let fresh = r.rows else { return }
+      let final = r.final ?? true
+      if !final && !fresh.contains(where: \.top) { return } // nothing matched yet: keep what is on screen until the answer
+      rows = fresh
+      for row in fresh { seen[row.id] = row }
+      ranked = r.ranked ?? false
+      if !(moved && fresh.contains { $0.id == selected }) { selected = fresh.first?.id; moved = false }
+      guard final else { return }
+      busy = false
+      note = r.note ?? (r.weak == true ? "nothing matches well; these are the closest" : fresh.isEmpty ? "no tab mentions this" : r.count.map { "\($0) tabs open" } ?? "")
+      if markWhenReady { markWhenReady = false; markMatches() }
+      if goWhenReady {
+        goWhenReady = false
+        // Enter was pressed before the answer came: go only when it is clear which tab is meant
+        let top = fresh.first?.match ?? 0, next = fresh.dropFirst().first?.match ?? 0
+        if ranked, r.weak != true, top >= 0.6, top - next >= 0.3 { go(fresh.first) }
+        else if mode == .past, fresh.first?.top == true { note = "↩ again continues the highlighted one" }
+        else if mode == .code || mode == .artifacts, fresh.first?.top == true { note = "↩ again opens the highlighted one" }
+      }
+    default: break
+    }
+  }
+
+  func move(_ step: Int) {
+    guard !rows.isEmpty else { return }
+    let at = rows.firstIndex { $0.id == selected } ?? (step > 0 ? -1 : 0)
+    selected = rows[(at + step + rows.count) % rows.count].id
+    moved = true; goWhenReady = false
+  }
+  func page(_ step: Int) { // one screenful, stopping at the ends
+    guard !rows.isEmpty else { return }
+    let at = rows.firstIndex { $0.id == selected } ?? 0
+    selected = rows[min(max(at + step * 6, 0), rows.count - 1)].id
+    moved = true; goWhenReady = false
+  }
+  // ⇥ marks the highlighted tab and moves on; once something is picked to delete it picks more of that
+  func mark() {
+    if !asked.isEmpty { _ = remove(); if selected != rows.last?.id { move(1) }; return }
+    guard mode == .tabs || mode == .past || mode == .artifacts, let id = selected, highlighted?.group != true, !removing.contains(id) else { NSSound.beep(); return }
+    problem = ""; goWhenReady = false
+    if marked.isEmpty || name.isEmpty { name = searched }
+    if let at = marked.firstIndex(of: id) { marked.remove(at: at) } else { marked.append(id) }
+    if id != rows.last?.id { move(1) }
+  }
+  private func markMatches() {
+    let fits = rows.filter(\.fits).map(\.id)
+    name = searched
+    marked = !fits.isEmpty ? fits : highlighted?.group == true ? [] : [selected].compactMap { $0 }
+    if marked.isEmpty { problem = "nothing here to mark" }
+  }
+  var highlighted: Row? { rows.first { $0.id == selected } }
+  // One group of artifacts, or all of them again with the group just left highlighted.
+  func showGroup(_ next: String?) {
+    let left = group
+    group = next; text = ""; marked = []; problem = ""; page = nil; asked = []
+    ask(now: false)
+    if next == nil, let left { selected = "group:\(left)"; moved = true } else { selected = nil }
+  }
+  // ⌘⌫ picks the highlighted row to be closed (tabs) or deleted (past sessions, artifacts, a group of artifacts), or lets it
+  // go again. The first time it takes the marked rows, when there are any. What is picked stays picked, so more can be
+  // added, also from another search; ↩ then does it. In a text field ⌘⌫ deletes the text, and who wants that presses it
+  // twice: here that picks nothing. Inside a group it takes the artifact out, which needs no question.
+  // False: not for this list, delete text as usual.
+  func remove() -> Bool {
+    guard mode == .tabs || mode == .past || mode == .artifacts else { return false }
+    let ids = marked.isEmpty || !asked.isEmpty ? [selected].compactMap { $0 } : marked, picked = ids.compactMap { seen[$0] }
+    func no(_ why: String = "") -> Bool { problem = why; NSSound.beep(); return true }
+    guard let service, !leaving, !picked.isEmpty, removing.isDisjoint(with: ids) else { return no() }
+    problem = ""; goWhenReady = false; markWhenReady = false
+    if mode == .artifacts, let group { service.send(["ungroup": ids, "name": group]); return true }
+    armed = true
+    if let at = asked.firstIndex(of: ids[0]) { asked.remove(at: at); marked.removeAll { $0 == ids[0] }; return true }
+    let open = picked.filter { $0.open == true }.count
+    if open > 0 { return no(ids.count == 1 ? "it is still open; close its tab first" : "\(open) of them still open; close the tabs first") }
+    if asked.count + ids.count > 1, (asked + ids).contains(where: { seen[$0]?.group == true }) { return no("a group is deleted on its own") }
+    asked += ids; sharedToo = false
+    return true
+  }
+  private func keep() { if !asked.isEmpty { asked = []; problem = "" } }
+  private func confirmed() {
+    let ids = asked
+    asked = []; problem = ""
+    if let row = seen[ids[0]], row.group == true { service?.send(["dissolve": row.title]); return }
+    removing.formUnion(ids)
+    service?.send(["remove": ids, "mode": mode.rawValue, "shared": sharedToo])
+  }
+  var askedGroup: Bool { asked.contains { seen[$0]?.group == true } }
+  // What ↩ is about to do, and what that means.
+  var question: (does: String, means: String)? {
+    guard let first = asked.first else { return nil }
+    let n = asked.count, one = seen[first], title = one.map { $0.title.count > 34 ? $0.title.prefix(33) + "…" : $0.title[...] } ?? "it"
+    switch mode {
+    case .tabs:
+      let busy = asked.filter { working[$0] != nil }.count, kept = asked.contains { seen[$0]?.session == true }
+      return (n == 1 ? "close “\(title)”" : "close \(n) tabs", busy == 0 ? (kept ? "Past sessions can continue \(n == 1 ? "it" : "the Claude ones")" : "what runs there stops") : n == 1 ? "Claude is still working there" : "Claude is still working in \(busy) of them")
+    case .past: return (n == 1 ? "delete “\(title)”" : "delete \(n) sessions", n == 1 ? "it goes to the Trash" : "they go to the Trash")
+    default:
+      if one?.group == true { return ("delete the group “\(title)”", "its artifacts stay") }
+      return (n == 1 ? "delete “\(title)” for good" : "delete \(n) artifacts for good", sharedToo ? "for everyone" : n == 1 ? "its link stops working" : "their links stop working")
+    }
+  }
+  // ⌘↩ first marks what matches, so that it can be checked; with marks it moves those tabs into their own window, or puts
+  // those artifacts in a group
+  func split() {
+    guard mode == .tabs || mode == .past || mode == .artifacts, !leaving else { NSSound.beep(); return }
+    if !asked.isEmpty || mode == .past { _ = remove(); return } // nothing to group here: pick to delete
+    problem = ""
+    if marked.isEmpty {
+      if busy && query > 0 && !text.isEmpty { markWhenReady = true; ask(now: true) } else { markMatches() }
+      return
+    }
+    if mode == .artifacts {
+      if groupName.isEmpty { problem = "type a name for the group, then ⌘↩" } else { service?.send(["group": marked, "name": groupName]) }
+      return
+    }
+    guard allowed() else { problem = "allow Fiindz Panel in Accessibility, then ⌘↩ again"; return }
+    guard let service else { NSSound.beep(); return }
+    leaving = true
+    self.service = nil
+    service.send(["split": marked, "name": groupName])
+    close()
+    DispatchQueue.main.asyncAfter(deadline: .now() + 90) { service.stop() }
+  }
+  func escape() {
+    if !text.isEmpty { typed("") } else if !asked.isEmpty { keep() } else if !marked.isEmpty { marked = []; problem = "" } else if group != nil { showGroup(nil) } else { close() }
+  }
+  func enter() {
+    if armed, !asked.isEmpty { confirmed(); return }
+    if let ask = question { armed = true; problem = "↩ again to \(ask.does)"; return }
+    if busy && !moved && query > 0 && !text.isEmpty { goWhenReady = true; ask(now: true); return }
+    go(rows.first { $0.id == selected })
+  }
+  // ⌘C in the codebases: the folder's path, and in the artifacts the link, ready to paste. False: copy the selected text.
+  func copyPath() -> Bool {
+    guard let path = mode == .code ? selected : mode == .artifacts ? rows.first(where: { $0.id == selected })?.link : nil else { return false }
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(path, forType: .string)
+    close()
+    return true
+  }
+  // A click opens the row, or picks it once something is picked to delete.
+  func click(_ row: Row) { if asked.isEmpty { go(row) } else { selected = row.id; moved = true; _ = remove() } }
+  func go(index: Int) { if rows.indices.contains(index) { go(rows[index]) } }
+  func go(_ row: Row?) {
+    guard let row, let service, !leaving, !removing.contains(row.id) else { NSSound.beep(); return }
+    keep()
+    if row.group == true { showGroup(row.title); return }
+    if let why = row.blocked { note = why; NSSound.beep(); return }
+    leaving = true
+    self.service = nil // keep it alive past the close: it still has to switch or open the tab
+    service.send(["go": row.id, "mode": mode.rawValue])
+    close()
+    DispatchQueue.main.asyncAfter(deadline: .now() + 20) { service.stop() }
+  }
+}
+
+// MARK: - view
+
+extension Color {
+  static let ink = Color(white: 0.92), faint = Color(white: 0.92).opacity(0.5)
+  static let accent = Color(red: 0.49, green: 0.81, blue: 0.84), good = Color(red: 0.55, green: 0.80, blue: 0.53), bad = Color(red: 0.95, green: 0.50, blue: 0.47)
+}
+
+struct SearchField: NSViewRepresentable {
+  @ObservedObject var search: Search
+
+  func makeNSView(context: Context) -> NSTextField {
+    let f = NSTextField()
+    f.isBordered = false; f.drawsBackground = false; f.focusRingType = .none
+    f.font = .monospacedSystemFont(ofSize: 17, weight: .regular)
+    f.textColor = NSColor(white: 0.95, alpha: 1)
+    f.cell?.usesSingleLineMode = true; f.cell?.isScrollable = true
+    f.delegate = context.coordinator
+    return f
+  }
+  func updateNSView(_ f: NSTextField, context: Context) {
+    let composing = (f.currentEditor() as? NSTextView)?.hasMarkedText() ?? false
+    if !composing && f.stringValue != search.text { f.stringValue = search.text }
+    let hint = [Mode.tabs: "Which tab? Say what it was about", .past: "Which session? Say what it was about", .code: "Which codebase? Name or port", .groups: "Which group?", .artifacts: search.group == nil ? "Which artifact?" : "Which one in this group?"][search.mode]!
+    guard f.placeholderAttributedString?.string != hint else { return }
+    f.placeholderAttributedString = NSAttributedString(string: hint, attributes: [
+      .font: NSFont.monospacedSystemFont(ofSize: 17, weight: .regular), .foregroundColor: NSColor(white: 1, alpha: 0.32)])
+    f.setAccessibilityLabel(hint)
+  }
+  func makeCoordinator() -> Coordinator { Coordinator(search) }
+
+  final class Coordinator: NSObject, NSTextFieldDelegate {
+    let search: Search
+    init(_ s: Search) { search = s }
+    func controlTextDidChange(_ n: Notification) {
+      guard let f = n.object as? NSTextField else { return }
+      if (f.currentEditor() as? NSTextView)?.hasMarkedText() == true { return } // Chinese input not committed yet
+      search.typed(f.stringValue)
+    }
+    func control(_ c: NSControl, textView: NSTextView, doCommandBy s: Selector) -> Bool {
+      switch s {
+      case #selector(NSResponder.moveUp(_:)): search.move(-1)
+      case #selector(NSResponder.moveDown(_:)): search.move(1)
+      case #selector(NSResponder.scrollPageUp(_:)), #selector(NSResponder.pageUp(_:)): search.page(-1)
+      case #selector(NSResponder.scrollPageDown(_:)), #selector(NSResponder.pageDown(_:)): search.page(1)
+      // plain arrows change the list; ⌥ and ⌘ with an arrow still move the cursor in the text
+      case #selector(NSResponder.moveLeft(_:)): search.step(-1)
+      case #selector(NSResponder.moveRight(_:)): search.step(1)
+      case #selector(NSResponder.insertNewline(_:)): search.enter()
+      case #selector(NSResponder.cancelOperation(_:)): search.escape()
+      case #selector(NSResponder.insertTab(_:)): search.mark()
+      case #selector(NSResponder.insertBacktab(_:)): break
+      default: return false
+      }
+      return true
+    }
+  }
+}
+
+struct RowView: View {
+  let row: Row, number: Int, on: Bool, ranked: Bool, found: Bool, marked: Bool
+  var working: String? = nil
+  var asked = false, leaving: String? = nil // ↩ closes or deletes it; what is being done to it
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 12) {
+      Text(marked ? "✓" : "\(number)").fontWeight(marked ? .bold : .regular).foregroundStyle(marked ? Color.good : on ? Color.ink : Color.faint).fixedSize().frame(width: 26, alignment: .trailing)
+      VStack(alignment: .leading, spacing: 3) {
+        HStack(spacing: 10) {
+          if row.group == true { Image(systemName: "folder").foregroundStyle(on ? Color.accent : Color.faint) }
+          Text(row.title).foregroundStyle(asked ? (on ? Color.ink : Color.bad) : on ? Color.accent : Color.ink).lineLimit(1)
+          Text(row.here ? "this tab" : row.folder).font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.faint).lineLimit(1).truncationMode(.head).layoutPriority(-1)
+        }
+        Text(row.now).font(.system(size: 12)).foregroundStyle(Color.ink.opacity(on ? 0.75 : 0.5)).lineLimit(1)
+      }
+      Spacer(minLength: 8)
+      VStack(alignment: .trailing, spacing: 3) {
+        if ranked, let m = row.match, m > 0 { Text("\(Int((m * 100).rounded()))%").foregroundStyle(m >= 0.5 ? Color.good : Color.faint) }
+        Text(leaving ?? working.map { "working \($0)" } ?? row.used).font(.system(size: 11, design: .monospaced)).foregroundStyle(working != nil || row.live == true ? Color.good : Color.faint).fixedSize()
+      }
+    }
+    .font(.system(size: 13, design: .monospaced))
+    .padding(.horizontal, 12).padding(.vertical, 8)
+    .opacity(leaving != nil ? 0.4 : found && !row.top && !on && !marked && !asked ? 0.45 : 1)
+    .background(RoundedRectangle(cornerRadius: 8).fill(asked ? Color.bad.opacity(on ? 0.42 : 0.2) : on ? Color.white.opacity(0.15) : marked ? Color.good.opacity(0.13) : row.top ? Color.accent.opacity(0.09) : .clear))
+    .contentShape(Rectangle())
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+  }
+}
+
+// A key and what it does. The keys are drawn as symbols, larger than the words: as letters they were too small to read.
+struct Hint: View {
+  let keys: String, label: String
+  static let symbols: [Character: String] = ["↩": "return", "⇥": "arrow.right.to.line", "↔": "arrow.left.and.right", "⌘": "command", "⌫": "delete.left"]
+  var body: some View {
+    HStack(spacing: 7) {
+      HStack(spacing: 2) {
+        if keys.contains(where: { Hint.symbols[$0] != nil }) {
+          ForEach(Array(keys.enumerated()), id: \.offset) { _, c in
+            if let name = Hint.symbols[c] { Image(systemName: name).font(.system(size: 15, weight: .medium)) }
+            else { Text(String(c)).font(.system(size: 15, weight: .medium, design: .monospaced)) }
+          }
+        } else { Text(keys) }
+      }
+      Text(label)
+    }
+    .accessibilityElement(children: .ignore).accessibilityLabel("\(keys) \(label)")
+  }
+}
+
+struct PanelView: View {
+  @ObservedObject var search: Search
+  var hints: [(keys: String, label: String)] {
+    let common = [(keys: "↔", label: "switch list"), (keys: "esc", label: !search.text.isEmpty ? "clear" : search.group != nil ? "all artifacts" : "close")]
+    if let ask = search.question { return [(keys: "↩", label: ask.does)] + (search.askedGroup ? [] : [(keys: "⌘⌫", label: "select more")]) + [(keys: "esc", label: search.text.isEmpty ? "keep" : "clear search")] }
+    let count = search.marked.count > 1 ? " \(search.marked.count)" : ""
+    func short(_ name: String) -> String { "“\(name.count > 30 ? name.prefix(29) + "…" : name)”" }
+    switch search.mode {
+    case .groups: return (search.rows.isEmpty ? [] : [(keys: "↩", label: "show only this group")]) + common
+    case .code: return [(keys: "↩", label: "open in a new tab"), (keys: "⌘C", label: "copy path")] + common
+    case .past: return [(keys: "↩", label: "continue"), (keys: "⇥", label: "mark"), (keys: "⌘⌫", label: "delete\(count)")] + common
+    case .artifacts:
+      let n = search.marked.count, name = search.groupName, out = search.group.map { [(keys: "⌘⌫", label: "take out of \(short($0))")] } ?? []
+      if n > 0 { return [(keys: "⌘↩", label: name.isEmpty ? "group \(n): type a name first" : "group \(n) as \(short(name))"), (keys: "⇥", label: "mark or unmark")] + (search.group == nil ? [(keys: "⌘⌫", label: "delete\(count)")] : out) }
+      if search.highlighted?.group == true { return [(keys: "↩", label: "show the group"), (keys: "⌘⌫", label: "delete the group")] + (name.isEmpty ? [] : [(keys: "⌘↩", label: "group")]) + common }
+      return [(keys: "↩", label: "open in the browser"), (keys: "⌘C", label: "copy link"), (keys: "⌘↓", label: "scroll"), (keys: "⇥", label: "mark")] + (name.isEmpty ? [] : [(keys: "⌘↩", label: "group")]) + (search.group == nil ? [(keys: "⌘⌫", label: "delete")] : out) + common
+    case .tabs:
+      let n = search.marked.count, name = search.groupName, unmark = (keys: "⇥", label: "mark or unmark"), shut = (keys: "⌘⌫", label: "close\(count)")
+      if n == 0 { return [(keys: "↩", label: "go"), (keys: "⇥", label: "mark")] + (name.isEmpty ? [] : [(keys: "⌘↩", label: "group")]) + [shut] + common }
+      if name.isEmpty { return [(keys: "⌘↩", label: "move \(n) to \(n == 1 ? "its" : "their") own window (no search, so no group)"), unmark, shut] }
+      return [(keys: "⌘↩", label: "group \(n) as \(short(name))"), unmark, shut]
+    }
+  }
+  func tab(_ name: String, _ mode: Mode) -> some View {
+    let on = search.mode == mode
+    return Text(name).font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundStyle(on ? Color.ink : Color.faint).fixedSize()
+      .padding(.horizontal, 9).padding(.vertical, 5)
+      .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(on ? 0.13 : 0)))
+      .contentShape(Rectangle()).onTapGesture { search.show(mode) }
+      .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+  }
+  var body: some View {
+    VStack(spacing: 0) {
+      HStack(spacing: 10) {
+        Text("›").font(.system(size: 20, weight: .medium, design: .monospaced)).foregroundStyle(Color.accent)
+        if let group = search.group {
+          HStack(spacing: 6) { Image(systemName: "folder"); Text(group).lineLimit(1) }
+            .font(.system(size: 13, weight: .medium, design: .monospaced)).foregroundStyle(Color.accent)
+            .padding(.horizontal, 10).padding(.vertical, 5).background(RoundedRectangle(cornerRadius: 6).fill(Color.accent.opacity(0.13)))
+            .frame(maxWidth: 260).fixedSize(horizontal: true, vertical: false)
+        }
+        SearchField(search: search).frame(height: 24)
+        HStack(spacing: 2) { tab("Open tabs", .tabs); tab("Past sessions", .past); tab("Codebases", .code); tab("Groups", .groups); tab("Artifacts", .artifacts) }
+      }
+      .padding(.horizontal, 22).frame(height: 60)
+
+      HStack(spacing: 0) {
+        list.frame(maxWidth: search.mode == .artifacts ? listWidth : .infinity)
+        if search.mode == .artifacts { PageView(search: search).padding(.trailing, 12) }
+      }
+      .frame(maxHeight: .infinity)
+
+      HStack {
+        HStack(spacing: 18) { ForEach(hints, id: \.keys) { Hint(keys: $0.keys, label: $0.label) } }.fixedSize()
+        Spacer(minLength: 16)
+        if search.problem.isEmpty, search.asked.isEmpty, search.mode == .tabs, !search.busy, !search.workingNote.isEmpty { Text(search.workingNote).foregroundStyle(Color.good).lineLimit(1).fixedSize() }
+        Text(!search.problem.isEmpty ? search.problem : search.question?.means ?? search.note).foregroundStyle(search.question != nil ? Color.bad : search.busy || !search.problem.isEmpty ? Color.accent : Color.faint).lineLimit(1)
+      }
+      .font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.faint)
+      .padding(.horizontal, 22).frame(height: 38)
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(Color(red: 0.115, green: 0.13, blue: 0.175).opacity(0.86)) // Terminal's "Clear Dark", a little lighter
+    .environment(\.colorScheme, .dark)
+  }
+  var list: some View {
+      ScrollViewReader { scroll in
+        ScrollView {
+          LazyVStack(spacing: 2) {
+            ForEach(Array(search.rows.enumerated()), id: \.element.id) { i, row in
+              // percentages only from the model: a word-match score is not a probability
+              RowView(row: row, number: i + 1, on: row.id == search.selected, ranked: search.ranked, found: search.rows.first?.top ?? false, marked: search.marked.contains(row.id), working: search.mode == .tabs ? search.working[row.id] : nil,
+                      asked: search.asked.contains(row.id), leaving: search.removing.contains(row.id) ? (search.mode == .tabs ? "closing…" : "deleting…") : nil)
+                .id(row.id).onTapGesture { search.click(row) }
+            }
+          }
+          .padding(.horizontal, 10)
+        }
+        .scrollIndicators(.visible)
+        .onChange(of: search.selected) { _, id in if let id { scroll.scrollTo(id) } }
+        .onChange(of: search.rows) { _, _ in if let id = search.selected { scroll.scrollTo(id) } }
+      }
+  }
+}
+
+// MARK: - the page of an artifact
+
+// The copy is shown under the rules the page has on claude.ai: scripts, styles and fonts from the same public hosts and
+// nothing else from the network. It gets an origin of its own (page://<id>), reads only its own folder and keeps nothing.
+final class Pages: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
+  static let hosts = ["cdnjs.cloudflare.com", "cdn.tailwindcss.com", "code.jquery.com", "unpkg.com", "cdn.plot.ly", "cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com"]
+  static var rules: WKContentRuleList?
+  static func compile(then done: @escaping () -> Void) {
+    if rules != nil { return done() }
+    // the pattern language has no "or", so one rule for each
+    let blocked = ["https?", "wss?", "ftp", "file"].map { ["trigger": ["url-filter": "^\($0):"], "action": ["type": "block"]] }
+    let allowed = hosts.map { ["trigger": ["url-filter": "^https://\($0.replacingOccurrences(of: ".", with: "\\."))/", "resource-type": ["script", "style-sheet", "font"]], "action": ["type": "ignore-previous-rules"]] }
+    let json = String(data: try! JSONSerialization.data(withJSONObject: blocked + allowed), encoding: .utf8)
+    WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "fiindz-pages-1", encodedContentRuleList: json) { list, error in
+      if let error { NSLog("fiindz panel: rules for pages: %@", "\(error)") }
+      rules = list
+      done()
+    }
+  }
+
+  // Never takes the keyboard, by a click or by a script (that part is in FloatingPanel): ↑ and ↓ stay with the list.
+  final class Quiet: WKWebView {
+    override var acceptsFirstResponder: Bool { false }
+  }
+  private(set) var view: Quiet?
+  private var shown: Page?, next: DispatchWorkItem?
+  var dir = "", left: () -> Void = {}, loaded: () -> Void = {}
+
+  func show(_ page: Page?) {
+    next?.cancel()
+    guard let page, let dir = page.dir, page.state == "ready" else { return }
+    if page.id == shown?.id, page.rev == shown?.rev { return }
+    let work = DispatchWorkItem { [weak self] in // after a moment, so that holding ↓ does not load every page on the way
+      Pages.compile {
+        guard let self, let view = self.view, let url = URL(string: "page://\(page.id.lowercased())/index.html") else { return }
+        guard let rules = Pages.rules else { return } // without the rules nothing is shown
+        if self.shown == nil { view.configuration.userContentController.add(rules) }
+        self.shown = page; self.dir = dir
+        view.load(URLRequest(url: url))
+      }
+    }
+    next = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work)
+  }
+  func make() -> Quiet {
+    if let view { return view }
+    let c = WKWebViewConfiguration()
+    c.websiteDataStore = .nonPersistent()
+    c.mediaTypesRequiringUserActionForPlayback = .all
+    c.preferences.javaScriptCanOpenWindowsAutomatically = false
+    c.setURLSchemeHandler(self, forURLScheme: "page")
+    // what claude.ai offers a page (saved data, connectors) is not here: it finds nothing instead of failing
+    c.userContentController.addUserScript(WKUserScript(source: "window.claude ||= { use: async () => null }", injectionTime: .atDocumentStart, forMainFrameOnly: false))
+    let v = Quiet(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: c)
+    v.navigationDelegate = self
+    v.pageZoom = 0.7
+    view = v
+    return v
+  }
+  func drop() { next?.cancel(); view?.stopLoading(); view?.removeFromSuperview(); view = nil; shown = nil }
+  func scroll(_ by: Double) { view?.evaluateJavaScript("scrollBy({ top: innerHeight * \(by), behavior: 'smooth' })") }
+
+  func webView(_ v: WKWebView, start task: WKURLSchemeTask) {
+    let url = task.request.url!, root = URL(fileURLWithPath: dir).resolvingSymlinksInPath()
+    let name = url.path.isEmpty || url.path == "/" ? "index.html" : String(url.path.dropFirst())
+    let file = root.appendingPathComponent(name).standardizedFileURL.resolvingSymlinksInPath()
+    let data = file.path.hasPrefix(root.path + "/") ? try? Data(contentsOf: file) : nil
+    let type = file.pathExtension == "html" ? "text/html; charset=utf-8" : UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+    task.didReceive(HTTPURLResponse(url: url, statusCode: data == nil ? 404 : 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": type, "Content-Length": "\(data?.count ?? 0)", "Cache-Control": "no-store"])!)
+    task.didReceive(data ?? Data())
+    task.didFinish()
+  }
+  func webView(_ v: WKWebView, stop task: WKURLSchemeTask) {}
+  func webView(_ v: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    let scheme = a.request.url?.scheme ?? ""
+    if scheme == "page" || (a.targetFrame?.isMainFrame == false && ["about", "blob", "data"].contains(scheme)) { return decisionHandler(.allow) }
+    decisionHandler(.cancel)
+    if a.navigationType == .linkActivated, ["http", "https", "mailto"].contains(scheme), let url = a.request.url { left(); NSWorkspace.shared.open(url) }
+  }
+  func webView(_ v: WKWebView, didFinish n: WKNavigation!) { loaded() }
+}
+
+struct PageView: View {
+  @ObservedObject var search: Search
+  struct Web: NSViewRepresentable {
+    let pages: Pages, page: Page?
+    func makeNSView(context: Context) -> NSView {
+      let box = NSView(), web = pages.make()
+      web.frame = box.bounds; web.autoresizingMask = [.width, .height]
+      box.addSubview(web)
+      return box
+    }
+    func updateNSView(_ v: NSView, context: Context) { pages.show(page) }
+    static func dismantleNSView(_ v: NSView, coordinator: ()) { v.subviews.forEach { $0.removeFromSuperview() } }
+  }
+  var body: some View {
+    let row = search.rows.first { $0.id == search.selected }, page = search.page?.id == search.selected ? search.page : nil
+    let ready = page?.state == "ready"
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(alignment: .firstTextBaseline, spacing: 10) {
+        Text(row?.title ?? "").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.ink).lineLimit(1)
+        Spacer(minLength: 8)
+        if ready, let note = page?.note, !note.isEmpty { Text(note).font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.faint).lineLimit(1).fixedSize() }
+      }
+      .padding(.horizontal, 4)
+      ZStack {
+        RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.05))
+        Web(pages: search.pages, page: page).clipShape(RoundedRectangle(cornerRadius: 8)).opacity(ready ? 1 : 0)
+        if row?.group == true {
+          Text(page?.note ?? "").font(.system(size: 14)).lineSpacing(9).foregroundStyle(Color.ink.opacity(0.8))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(28)
+        } else if !ready, let row {
+          VStack(spacing: 10) {
+            if !row.now.isEmpty, row.now != "not read yet" { Text(row.now).font(.system(size: 13)).foregroundStyle(Color.ink.opacity(0.75)).multilineTextAlignment(.center) }
+            Text(page?.note ?? "").font(.system(size: 12, design: .monospaced)).foregroundStyle(page?.state == "loading" ? Color.accent : Color.faint).multilineTextAlignment(.center)
+          }
+          .frame(maxWidth: 460)
+        }
+      }
+    }
+  }
+}
+
+// MARK: - window
+
+final class FloatingPanel: NSPanel {
+  var onKey: (NSEvent) -> Bool = { _ in false }
+  var onResign: () -> Void = {}
+  override var canBecomeKey: Bool { true }
+  @discardableResult override func makeFirstResponder(_ r: NSResponder?) -> Bool { r is WKWebView ? false : super.makeFirstResponder(r) }
+  override func resignKey() { super.resignKey(); onResign() }
+  override func performKeyEquivalent(with event: NSEvent) -> Bool { onKey(event) || super.performKeyEquivalent(with: event) }
+}
+
+final class App: NSObject, NSApplicationDelegate {
+  let search = Search()
+  var panel: FloatingPanel!
+  var hotKey: EventHotKeyRef?
+
+  func applicationDidFinishLaunching(_ n: Notification) {
+    buildPanel()
+    search.close = { [weak self] in self?.hide() }
+    search.reopen = { [weak self] in self?.show() }
+    search.resize = { [weak self] in self?.place() }
+    search.pages.left = { [weak self] in self?.hide() }
+
+    var pressed = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+    InstallEventHandler(GetApplicationEventTarget(), { _, _, me in
+      Unmanaged<App>.fromOpaque(me!).takeUnretainedValue().toggle()
+      return noErr
+    }, 1, &pressed, Unmanaged.passUnretained(self).toOpaque(), nil)
+    NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
+      self?.listen((n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier == terminalID)
+    }
+    listen(NSWorkspace.shared.frontmostApplication?.bundleIdentifier == terminalID)
+
+    // Ask macOS once, now, for permission to list and switch Terminal tabs, not in the middle of the first search.
+    DispatchQueue.global().async {
+      let terminal = NSAppleEventDescriptor(bundleIdentifier: terminalID)
+      withExtendedLifetime(terminal) {
+        guard let target = terminal.aeDesc else { return }
+        let status = AEDeterminePermissionToAutomateTarget(target, typeWildCard, typeWildCard, true)
+        NSLog("fiindz panel: permission for Terminal = %d", status)
+      }
+    }
+  }
+
+  func listen(_ on: Bool) {
+    if on, hotKey == nil {
+      let status = RegisterEventHotKey(UInt32(kVK_ANSI_F), UInt32(optionKey), EventHotKeyID(signature: 0x464E_445A, id: 1), GetApplicationEventTarget(), 0, &hotKey)
+      if status != noErr { NSLog("fiindz panel: cannot register Option+F (%d)", status) }
+    } else if !on, let key = hotKey {
+      UnregisterEventHotKey(key); hotKey = nil
+      hide()
+    }
+  }
+
+  func buildPanel() {
+    panel = FloatingPanel(contentRect: NSRect(origin: .zero, size: panelSize), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    panel.level = .floating
+    panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = true
+    panel.hidesOnDeactivate = false; panel.isReleasedWhenClosed = false
+    panel.animationBehavior = .none
+    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+    panel.appearance = NSAppearance(named: .darkAqua)
+    panel.title = "Fiindz"
+
+    let blur = NSVisualEffectView(frame: NSRect(origin: .zero, size: panelSize))
+    blur.material = .hudWindow; blur.blendingMode = .behindWindow; blur.state = .active
+    let r: CGFloat = 14
+    let mask = NSImage(size: NSSize(width: r * 2 + 1, height: r * 2 + 1), flipped: false) { NSColor.black.setFill(); NSBezierPath(roundedRect: $0, xRadius: r, yRadius: r).fill(); return true }
+    mask.capInsets = NSEdgeInsets(top: r, left: r, bottom: r, right: r); mask.resizingMode = .stretch
+    blur.maskImage = mask
+    let host = NSHostingView(rootView: PanelView(search: search))
+    host.sizingOptions = [] // the panel decides its size, not the content
+    host.frame = blur.bounds; host.autoresizingMask = [.width, .height]
+    host.wantsLayer = true; host.layer?.cornerRadius = r; host.layer?.masksToBounds = true
+    blur.addSubview(host)
+    panel.contentView = blur
+
+    panel.onResign = { [weak self] in self?.hide() }
+    panel.onKey = { [weak self] e in
+      guard let self, e.modifierFlags.intersection([.command, .option, .control]) == .command, let c = e.charactersIgnoringModifiers else { return false }
+      if let n = Int(c), n >= 1 { self.search.go(index: n - 1); return true }
+      if c == "\r" { self.search.split(); return true }
+      if self.search.mode == .artifacts, e.keyCode == kVK_DownArrow || e.keyCode == kVK_UpArrow { self.search.pages.scroll(e.keyCode == kVK_DownArrow ? 0.8 : -0.8); return true }
+      if c == "c", (self.panel.firstResponder as? NSTextView)?.selectedRange().length ?? 0 == 0, self.search.copyPath() { return true }
+      // an app without a menu bar gets no editing shortcuts of its own
+      let edit: [String: Selector] = ["v": #selector(NSText.paste(_:)), "c": #selector(NSText.copy(_:)), "x": #selector(NSText.cut(_:)), "a": #selector(NSText.selectAll(_:)), "z": Selector(("undo:"))]
+      if let action = edit[c] { return NSApp.sendAction(action, to: nil, from: self) }
+      if e.keyCode == kVK_Delete { return self.search.remove() }
+      if c == "w" { self.hide(); return true }
+      return false
+    }
+  }
+
+  // Middle of the front Terminal window, kept inside its screen. Window bounds need no screen-recording permission.
+  func place() {
+    let pid = NSRunningApplication.runningApplications(withBundleIdentifier: terminalID).first?.processIdentifier
+    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+    let front = list.first { ($0[kCGWindowOwnerPID as String] as? pid_t) == pid && ($0[kCGWindowLayer as String] as? Int) == 0 }
+      .flatMap { $0[kCGWindowBounds as String] as? NSDictionary }.flatMap { CGRect(dictionaryRepresentation: $0) }
+    let top = NSScreen.screens.first?.frame.maxY ?? 0
+    let window = front.map { NSRect(x: $0.minX, y: top - $0.maxY, width: $0.width, height: $0.height) }
+    let screen = NSScreen.screens.max { a, b in
+      let x = window.map { a.frame.intersection($0) } ?? .zero, y = window.map { b.frame.intersection($0) } ?? .zero
+      return x.width * x.height < y.width * y.height
+    } ?? NSScreen.main
+    let area = screen?.visibleFrame ?? .zero, around = window ?? area
+    let wanted = search.mode == .artifacts ? previewSize : panelSize
+    let size = NSSize(width: min(wanted.width, area.width - 16), height: min(wanted.height, area.height - 16))
+    let x = min(max(around.midX - size.width / 2, area.minX + 8), area.maxX - size.width - 8)
+    let y = min(max(around.midY - size.height / 2, area.minY + 8), area.maxY - size.height - 8)
+    panel.setFrame(NSRect(x: x.rounded(), y: y.rounded(), width: size.width, height: size.height), display: true)
+  }
+
+  func toggle() { panel.isVisible ? hide() : show() }
+  func show() {
+    search.open()
+    place()
+    panel.makeKeyAndOrderFront(nil)
+    focusField()
+  }
+  // SwiftUI builds the text field during its first layout, so on the first opening it may not exist yet.
+  func focusField(tries: Int = 10) {
+    func find(_ v: NSView) -> NSTextField? { (v as? NSTextField) ?? v.subviews.lazy.compactMap(find).first }
+    panel.contentView?.layoutSubtreeIfNeeded()
+    if let f = panel.contentView.flatMap(find) { f.stringValue = ""; panel.makeFirstResponder(f) }
+    else if tries > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { self.focusField(tries: tries - 1) } }
+  }
+  func hide() {
+    guard panel.isVisible else { return }
+    panel.orderOut(nil)
+    search.end()
+    search.pages.drop()
+  }
+}
+
+if CommandLine.arguments.contains("--windows") {
+  guard let s = try? Splitter(), let json = try? JSONSerialization.data(withJSONObject: s.bars()) else { exit(1) }
+  FileHandle.standardOutput.write(json)
+  exit(0)
+}
+if let at = CommandLine.arguments.firstIndex(of: "--split") {
+  do { try Splitter().split(CommandLine.arguments[(at + 1)...].compactMap { CGWindowID($0) }) }
+  catch { FileHandle.standardError.write(Data("\((error as? Splitter.Problem)?.text ?? "\(error)")\n".utf8)); exit(1) }
+  exit(0)
+}
+
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)
+let delegate = App()
+app.delegate = delegate
+app.run()

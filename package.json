@@ -1,0 +1,39 @@
+{
+  "name": "fiindz",
+  "version": "0.14.0",
+  "description": "Type a port, get the project. Type what you remember, get the terminal tab, the Claude Code session or the artifact.",
+  "author": "Hochien Wu (https://hochienwu.com)",
+  "homepage": "https://fiindz.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/embit087/fiindz.git"
+  },
+  "type": "module",
+  "bin": {
+    "fiindz": "bin/fiindz.mjs",
+    "findz": "bin/fiindz.mjs"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "panel",
+    "extras",
+    "docs/MANUAL.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "localhost",
+    "port",
+    "dev-server",
+    "terminal",
+    "claude-code",
+    "macos",
+    "cli"
+  ],
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}
