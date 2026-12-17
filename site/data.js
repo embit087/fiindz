@@ -14,8 +14,8 @@ const TABS = [
   in1(tab('npm run dev', '~/code/web', '1d ago', '', 'server localhost')),
 ];
 const LISTS = {
-  tabs: { name: 'Open tabs', ask: 'Which tab? Say what it was about', rows: TABS, hints: [['↩', 'go'], ['⌘↩', 'group']] },
-  past: { name: 'Past sessions', ask: 'Which session? Say what it was about', hints: [['↩', 'continue']], rows: [
+  tabs: { name: 'Open tabs', short: 'Tabs', ask: 'Which tab? Say what it was about', rows: TABS, hints: [['↩', 'go'], ['⌘↩', 'group']] },
+  past: { name: 'Past sessions', short: 'Past', ask: 'Which session? Say what it was about', hints: [['↩', 'continue']], rows: [
     tab('Invoice export', '~/code/billing', '3d ago', 'The button downloads a CSV with the dates your accountant wanted.', 'export invoices as a csv|thing spreadsheet download excel', ['Edit   app/invoices/export.ts   +64 -3']),
     tab('Why staging went down', '~/code/infra', '4d ago', 'The disk was full of old logs. They are now kept for a week.', 'why is staging down|outage incident deploy broken', ['Run    df -h']),
     tab('Search box suggestions', '~/code/shop', '8d ago', 'Suggestions show after two letters and survive typos.', 'suggest products while typing|autocomplete typeahead', ['Edit   components/search.tsx   +88 -20']),
@@ -23,7 +23,7 @@ const LISTS = {
     tab('First try at saved cards', '~/code/shop', '21d ago', 'Stopped at the bank’s extra check. Notes are in the README.', 'let people save a card|checkout payments wallet stripe', ['Edit   src/cards/index.ts   +120 -0']),
     tab('Slow product page', '~/code/shop', '26d ago', 'One query ran 40 times. Now it runs once.', 'the product page takes 4 seconds|performance speed n+1', ['Edit   src/products/load.ts   +22 -41']),
     tab('Read the logs from my phone', '~/code/infra', '30d ago', 'Works through the status page, sign-in included.', 'show me the logs on mobile|monitoring', ['Write  status/logs.tsx'])] },
-  code: { name: 'Codebases', ask: 'Which codebase? Name or port', hints: [['↩', 'open in a new tab'], ['⌘C', 'copy path']], rows: [
+  code: { name: 'Codebases', short: 'Code', ask: 'Which codebase? Name or port', hints: [['↩', 'open in a new tab'], ['⌘C', 'copy path']], rows: [
     tab('Shop', '~/code/shop', ':3000', 'Next.js, running', 'checkout store 3000 running'), tab('Billing API', '~/code/billing', ':3033', 'Next.js, running', 'invoice payments 3033'),
     tab('Docs', '~/code/docs', ':3041', 'Astro, running', 'manual 3041'), tab('Infra', '~/code/infra', '2h ago', 'Terraform', 'postgres deploy'), tab('Mail', '~/code/mail', '5h ago', 'MJML', 'receipt newsletter'), tab('Web', '~/code/web', '1h ago', 'Next.js', 'settings landing')] },
   groups: { name: 'Groups', ask: 'Which group?', hints: [['↩', 'show only this group']], rows: [

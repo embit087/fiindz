@@ -8,6 +8,7 @@
   let scope = [];    // what a new session will start from: [{ r, mode }]
   let group = null;  // the group of artifacts on screen
   let only = null;   // a group of tabs in a window of its own: { title, tabs }
+  const small = matchMedia('(max-width: 760px), (max-height: 480px)'); // the layout for a phone, as in style.css
   const artGroups = [], busy = (r) => /^working/.test(r.when), tabsOpen = () => TABS.filter((t) => !gone.has(t)), byTitle = (t) => TABS.find((x) => x.title === t);
 
   // ── the keys that were pressed, large, for a moment
@@ -41,7 +42,7 @@
   }
   function draw() {
     const list = LISTS[mode], hits = rows.filter((x) => x.s).length, name = q.value.trim();
-    panel.dataset.mode = mode; q.placeholder = group ? 'Which one in this group?' : list.ask; chip.hidden = !group; chip.textContent = group?.title || '';
+    panel.dataset.mode = mode; q.placeholder = group ? 'Which one in this group?' : small.matches ? `${list.ask.split('?')[0]}?` : list.ask; chip.hidden = !group; chip.textContent = group?.title || '';
     box.replaceChildren(...rows.map(({ r, s }, n) => {
       const added = scope.some((x) => x.r === r), li = el('li', '', [hits && !s ? 'dim' : hits && n < 5 ? 'top' : '', marked.has(r) && 'marked', asked.has(r) && 'asked', added && 'picked', r.of && 'folder'].filter(Boolean).join(' ')), top = el('p');
       li.id = `row-${n}`; li.setAttribute('role', 'option'); li.setAttribute('aria-selected', n === at);
@@ -64,7 +65,7 @@
     if (r.of) into.replaceChildren(...r.of.map((x) => el('p', x.title || x, 'member')));
   }
   function list(name) { if (name !== mode) { marked.clear(); asked.clear(); } mode = name; group = null; search(); const b = $(`#modes [data-mode=${name}]`), m = $('#modes'); m.scrollLeft = b.offsetLeft - m.offsetLeft - 40; }
-  $('#modes').append(...ORDER.map((n) => { const b = el('button', LISTS[n].name); b.type = 'button'; b.dataset.mode = n; b.onclick = () => { stop(); list(n); }; return b; }));
+  $('#modes').append(...ORDER.map((n) => { const b = el('button'); b.append(el('span', LISTS[n].name, 'long'), el('span', LISTS[n].short || LISTS[n].name, 'short')); b.setAttribute('aria-label', LISTS[n].name); b.type = 'button'; b.dataset.mode = n; b.onclick = () => { stop(); list(n); }; return b; }));
 
   // ── the Terminal window behind it
   function terminal() {
@@ -157,10 +158,10 @@
   again.onclick = () => { stop(); press('open'); open('tabs', true); };
 
   // ── watching or driving. The recording plays; any key, or a click in the window, hands the panel over.
-  const tour = $('#tour'), live = $('#live'), pause = $('#pause'), say = $('#say'), phone = matchMedia('(max-width: 760px)'), LIST_OF = { lists: 'artifacts', choose: 'artifacts', remove: 'past' };
+  const tour = $('#tour'), live = $('#live'), pause = $('#pause'), say = $('#say'), tall = matchMedia('(max-aspect-ratio: 1/1)'), LIST_OF = { lists: 'artifacts', choose: 'artifacts', remove: 'past' };
   const TAKE = matchMedia('(hover: none)').matches ? 'Tap the window to take over.' : 'Press any key to take over.', YOURS = 'The keys work here as in the app.';
-  let run = 0, recorded = !phone.matches, driving = !recorded;
-  const stop = () => { run++; press(''); if (!recorded) { pause.textContent = 'Play'; say.textContent = YOURS; } };
+  let run = 0, recorded = !small.matches && !tall.matches, driving = !recorded; // the recording is wide
+  const stop = () => { run++; press(''); stage.classList.remove('plays'); if (!recorded) { pause.textContent = 'Play'; say.textContent = YOURS; } };
   const part = () => CHAPTERS.findLastIndex(([, from]) => tour.currentTime >= from - 0.02);
   let wanted; // the step asked for before the recording was there
   function watch(from) {
@@ -184,17 +185,17 @@
   addEventListener('keydown', (e) => {
     const { key, target } = e, cmd = e.metaKey || e.ctrlKey, control = target.closest?.('a, button');
     if (e.altKey && !cmd && e.code === 'KeyF') { e.preventDefault(); stop(); driving ? open('tabs', true) : drive(); strike('⌥ F', 'open the panel'); return press('open'); }
-    if (driving || e.isComposing || e.altKey) return;
-    if (key === ' ' && !control) { e.preventDefault(); return tour.paused ? tour.play() : tour.pause(); }
+    if (e.isComposing || e.altKey || (driving && (recorded || target === q))) return;
+    if (key === ' ' && !control && !driving) { e.preventDefault(); return tour.paused ? tour.play() : tour.pause(); }
     const typed = key.length === 1 && key !== ' ' && !cmd, steers = /^Arrow/.test(key) || (key === 'Enter' && (cmd || !control)) || (cmd && (key === 'Backspace' || key.toLowerCase() === 's'));
     if (!typed && !steers) return;
-    drive(typed ? 'tabs' : LIST_OF[CHAPTERS[part()]?.[0]]); // a typed letter lands in the search box, which has the keyboard from here on
+    if (driving) { stop(); if (panel.hidden) open('tabs'); q.focus({ preventScroll: true }); } else drive(typed ? 'tabs' : LIST_OF[CHAPTERS[part()]?.[0]]); // a typed letter lands in the search box, which has the keyboard from here on
     if (key === 'Enter' && !cmd) { e.preventDefault(); panel.requestSubmit(); } else if (steers) q.onkeydown(e);
   });
 
   // ── without the recording (a phone, or it did not load) the same steps play in the live panel
   async function play(from) {
-    stop(); const mine = run; pause.textContent = 'Pause'; say.textContent = TAKE;
+    stop(); const mine = run; stage.classList.add('plays'); pause.textContent = 'Pause'; say.textContent = TAKE;
     const wait = (ms) => new Promise((ok, no) => setTimeout(() => (mine === run ? ok() : no(stop)), ms));
     const type = async (text) => { for (let i = 1; i <= text.length; i++) { await wait(60); q.value = text.slice(0, i); strike(q.value, 'search', true); search(); } await wait(700); };
     const key = async (keys, what, f, ms = 900) => { f(); strike(keys, what); await wait(ms); };
@@ -211,7 +212,7 @@
     }, names = Object.keys(STEPS);
     try {
       for (let i = Math.max(0, names.indexOf(from)); ; i = (i + 1) % names.length) {
-        const b = $(`[data-step=${names[i]}]`), row = b.parentElement; gone.clear(); press(names[i]); b.style.setProperty('--done', 1); row.scrollTo({ left: b.offsetLeft - row.offsetLeft - 16, behavior: 'smooth' });
+        const b = $(`[data-step=${names[i]}]`), row = b.parentElement; gone.clear(); press(names[i]); b.style.setProperty('--done', 1); if (row.scrollWidth > row.clientWidth) row.scrollTo({ left: b.offsetLeft - row.offsetLeft - 16, behavior: 'smooth' });
         await STEPS[names[i]](); await wait(1400);
       }
     } catch (e) { if (e !== stop) throw e; }
@@ -222,6 +223,13 @@
   $('#copy').onclick = async (e) => {
     try { await navigator.clipboard.writeText($('.cmd code').textContent); e.target.textContent = 'Copied'; } catch { getSelection().selectAllChildren($('.cmd code')); e.target.textContent = 'Press ⌘C'; }
     setTimeout(() => { e.target.textContent = 'Copy'; }, 1800);
+  };
+
+  $('#send').onclick = async (e) => { // nothing to install on a phone: the link goes to the computer
+    const link = 'https://fiindz.com/', b = e.target, text = b.textContent;
+    try { await navigator.share({ title: 'fiindz', url: link }); } catch (x) {
+      if (x.name === 'AbortError') return; try { await navigator.clipboard.writeText(link); b.textContent = 'Link copied'; } catch { b.textContent = 'fiindz.com'; } setTimeout(() => { b.textContent = text; }, 1800);
+    }
   };
 
   open('artifacts');
