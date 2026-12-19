@@ -11,7 +11,7 @@ const WINDOWS = process.platform === 'win32', KEY = 'sk-made-up-0000000000000000
 const home = (WINDOWS ? realpathSync.native : String)(mkdtempSync(path.join(tmpdir(), 'fiindz-ai-'))), bin = fileURLToPath(new URL('../bin/fiindz.mjs', import.meta.url)), sentTo = path.join(home, 'sent.txt');
 after(() => rmSync(home, { recursive: true, force: true, maxRetries: 5 }));
 beforeEach(() => rmSync(sentTo, { force: true }));
-const write = (file, text) => { const to = path.join(home, file); mkdirSync(path.dirname(to), { recursive: true }); writeFileSync(to, text); return to; };
+const write = (file, text, mode) => { const to = path.join(home, file); mkdirSync(path.dirname(to), { recursive: true }); writeFileSync(to, text, { mode }); return to; };
 const { SystemRoot, TEMP } = process.env, env = { ...(WINDOWS ? { USERPROFILE: home, LOCALAPPDATA: path.join(home, 'AppData', 'Local'), SystemRoot, TEMP, PATH: `${SystemRoot}\\System32;${SystemRoot}` } : { HOME: home, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' }), LANG: 'en_US.UTF-8', OPENAI_API_KEY: KEY, SENT: sentTo, NODE_OPTIONS: `--import ${new URL('openai.mjs', import.meta.url)}` };
 const run = (more, ...args) => new Promise((done) => execFile(process.execPath, [bin, ...args], { env: { ...env, ...more } }, (e, out, err) => done({ code: e?.code ?? 0, out, err })));
 const sent = () => (existsSync(sentTo) ? readFileSync(sentTo, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []);
@@ -40,10 +40,10 @@ test('on: the link of an artifact, and everything with --no-ai or FIINDZ_AI=0, s
   assert.deepEqual(sent(), []);
 });
 test('on: two projects that could be meant send folder, package name, heading and where the port is set, but no line of a file', async () => {
-  const questions = (name) => sent().filter((x) => x.asked.text?.format.name === name).map((x) => JSON.parse(x.asked.input));
+  const fields = ['id', 'path', 'package_name', 'readme_heading', 'running', 'git_worktree_or_copy', 'last_modified', 'evidence'], questions = (name) => sent().filter((x) => x.asked.text?.format.name === name).map((x) => JSON.parse(x.asked.input));
   for (const [asks, query] of [['shoes', 'shoes'], ['45681', 'localhost:45681']]) {
     const found = JSON.parse((await run({}, asks, '--json')).out); assert.deepEqual([found.length, found[0].ai?.reason], [2, 'it sells shoes'], asks);
-    has(JSON.stringify(questions('rank_projects').find((x) => x.query === query).candidates), ['web-7', 'web-8', 'Northlight shoes', ':45681 from package.json › dev', ':45681 from .env'], ['1234', 'SAFE', 'next dev', 'mat', 'accountant']);
+    const asked = questions('rank_projects').find((x) => x.query === query); assert.deepEqual([Object.keys(asked), Object.keys(asked.candidates[0])], [['query', 'candidates'], fields]); has(JSON.stringify(asked.candidates), ['web-7', 'web-8', 'Northlight shoes', ':45681 from package.json › dev', ':45681 from .env'], ['1234', 'SAFE', 'next dev', 'mat', 'accountant']);
     await until(() => existsSync(names)); // it asks for those in the background
   }
   const asked = questions('name_projects'), [{ projects }] = asked; assert.equal(asked.length, 1, 'and the names, once');
@@ -53,12 +53,16 @@ test('on: a project that has its name sends nothing when it is found again', asy
   const [row] = JSON.parse((await run({}, 'web-7', '--json')).out); assert.deepEqual([row.name, row.path], ['Northlight', shoes]);
   assert.deepEqual(sent(), []);
 });
+test('on: the link of an artifact in the open tabs or the groups sends nothing either', { skip: process.platform !== 'darwin' && 'macOS: it needs a Terminal, which is made up here' }, async () => {
+  write('stubs/osascript', `#!/bin/sh\necho '${JSON.stringify({ id: [7], shown: [true], bounds: [{}], tty: [['/dev/ttys901']], title: [['laces']], mini: [false], front: [true] })}'\n`, 0o755); write('.cache/fiindz/groups.json', '[{"name":"laces","ids":[7]}]');
+  for (const [what, query, so] of [['tty', LINK, 0], ['group', LINK, 0], ['tty', 'laces', 1], ['group', 'laces', 2]]) { await run({ PATH: `${home}/stubs:${env.PATH}` }, what, query, '--json'); assert.equal(sent().length, so, `${what} ${query}`); }
+});
 test('on: a search of the open tabs sends title, folder, recap and prompts, without the credentials in them', async () => {
   process.env.SENT = sentTo; await import('./openai.mjs'); const { rankByDecisions } = await import('../lib/tty.mjs');
   const typed = { claude: true, typed: 2, cwd: shoes, usedAt: '2026-11-03T09:00:00Z' }, tabs = [{ ...typed, title: 'Size chart', reply: 'It is the right way up now', prompts: ['turn it around'] }, { ...typed, title: 'Money, password: hunter2', recap: 'Waiting for the bank', reply: 'I have asked', prompts: ['why is the refund late'] }, { title: 'zsh', cwd: home, process: 'top' }];
   const { rows } = await rankByDecisions(tabs, 'money back', KEY), [{ what, asked }] = sent(), text = JSON.stringify(asked);
   assert.deepEqual([what, rows[0].tab.title, rows[0].score, rows[1].score], ['decisions', tabs[1].title, 1, 0]);
-  has(text, ['Size chart', 'turn it around', 'It is the right way up now', 'Waiting for the bank', 'why is the refund late', 'running top', 'money back'], ['hunter2', 'I have asked']);
+  has(text, ['Size chart', 'turn it around', 'It is the right way up now', 'Waiting for the bank', 'why is the refund late', 'running top', 'money back', `It is now ${new Date().getFullYear()}-`], ['hunter2', 'I have asked']);
 });
 test('when OpenAI says no, it says why and matches words', async () => {
   for (const [REFUSE, why] of [['401', /HTTP 401 Incorrect API key/], ['429', /HTTP 429 Your credit balance is too low/]]) {

@@ -38,9 +38,9 @@ AI is off until you run `fiindz --ai on`, also when `OPENAI_API_KEY` is set. Wit
 
 | With AI on, when you | OpenAI gets |
 | --- | --- |
-| look up a project and the exact answer is unsure | what you typed, and of the projects that could be meant the folder path, package name, README heading, whether it runs, which file sets its port and the day of the last change |
+| look up a project and the exact answer is unsure | what you typed, and of the projects that could be meant the folder path, package name, README heading, whether it runs or is a copy, which file sets its port and the day of the last change |
 | see a project for the first time | its folder and the three above it, package name and description, README heading and page title, to give it a readable name |
-| search the open tabs or groups | of every tab the title, folder, program, time of last use, latest recap (Claude's last answer when there is none) and what you typed in it, shortened. Credentials are masked by pattern, which can miss some, such as a password typed as plain words |
+| search the open tabs or groups | what you type, the time, and of every tab the title, folder, program, time of last use, latest recap (Claude's last answer when there is none) and what you typed in it, shortened. Credentials are masked by pattern, which can miss some, such as a password typed as plain words |
 | search past sessions or artifacts | only the words you type, and which languages you use |
 
 The list of artifacts and their pages come from claude.ai through your own Claude Code. Previews load scripts, styles and fonts from public hosts, as the page itself does. Everything fiindz keeps is on your computer, see [Files](#files).
@@ -263,7 +263,7 @@ In the Option+F panel, press ← once from Open tabs. The panel grows: your clau
 
 ⌘R on an artifact goes back to the Claude Code session that made it. The line above the page says which one that is, and what will happen: `⌘R go to “Checkout retry bug”` when it is open in a tab, `⌘R continue “Invoice export”` when it is not. Then a new tab opens in the folder the session was started in, as it does from [Past sessions](#continuing-a-past-session). A click on the line does the same.
 
-- **From a link.** Paste it in the panel, in any list, or type `fiindz https://claude.ai/artifact/…`. `fiindz past` takes a link as well, with `--json` and `--path`. When there is nothing behind it here, it says so and ends with exit code 1.
+- **From a link.** Paste it in the panel, in any list, or type `fiindz https://claude.ai/artifact/…`. Open tabs and Groups then show where it was made, if that is still open, and Codebases shows the project. `fiindz past`, `tty` and `group` take a link as well, and `--path` prints the folder. When no session here made it, fiindz says so, and the link alone, `past` and `--path` end with exit code 1.
 - **In the terminal list** (`fiindz artifacts`) the key is Ctrl-R, and the session continues in the tab you are in.
 - **How it knows.** Claude Code writes down every artifact it publishes, with its link, in the transcript of the session, or of the helper that did it. fiindz looks for the link there. It never goes by the title, because five pages are called Report.
 - **More than one session?** Then the one that made the artifact counts. `fiindz past` with the link also lists those that changed it. When the first one is gone, the latest that changed it takes its place, and the list says so.

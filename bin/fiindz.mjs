@@ -7,7 +7,7 @@
 // to break ties between candidates, to read free-text queries, and to name projects.
 
 import { execFile, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { commandOf, cwdOf, LINUX, listening, processes } from '../lib/linux.mjs';
 import * as win from '../lib/win.mjs';
-import { artifactIn, closeTabs, DECISIONS_MODEL, focusTab, listSessions, listTabs, listWindows, makers, named, nameGroup, openSessions, otherWords, rankByDecisions, rankByWords, rankGroups, runInNewTab, showGroup, shq, splitTabs, tilde, transcriptOf, trashSessions, workingSessions } from '../lib/tty.mjs';
+import { artifactIn, closeTabs, DECISIONS_MODEL, focusTab, listSessions, listTabs, listWindows, makers, named, nameGroup, openSessions, otherWords, rankByDecisions, rankByWords, rankGroups, runInNewTab, showGroup, shq, splitTabs, tabsBehind, tilde, transcriptOf, trashSessions, workingSessions } from '../lib/tty.mjs';
 import { startFrom } from '../lib/scope.mjs';
 import { addToGroup, asTab, BATCHES, canPreview, deleteArtifacts, deleteGroup, fetchAny, listArtifacts, loadArtifacts, loadGroups, pageFile, pageOf, takeFromGroup } from '../lib/artifacts.mjs';
 
@@ -212,9 +212,12 @@ const sortEv = (ev) => [...(ev || [])].sort((a, b) => b.weight - a.weight);
 const noMark = (text) => (WINDOWS ? text.replace(/^\uFEFF/, '') : text); // Windows PowerShell and old editors put one in front of UTF-8
 function readJSON(file, fallback) { try { return JSON.parse(noMark(readFileSync(file, 'utf8'))); } catch { return fallback; } }
 function writeJSONAtomic(file, data) {
+  let mode;
   mkdirSync(path.dirname(file), { recursive: true });
+  try { file = realpathSync(file); ({ mode } = statSync(file)); } catch {} // a link stays one, and a file that only you may read too
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, typeof data === 'string' ? data : JSON.stringify(data, null, 2));
+  writeFileSync(tmp, typeof data === 'string' ? data : JSON.stringify(data, null, 2), mode ? { mode } : {});
+  if (mode) chmodSync(tmp, mode);
   return fs.rename(tmp, file);
 }
 
@@ -1872,7 +1875,7 @@ function markRow(lines) {
 // marks: a Set of markIds, when rows can be marked. back: what Ctrl-R looks up for a row, → { session } of the one to go back to.
 function pickRow(rows, ranked, note, what = 'Tab', enter = 'go', marks = null, back = null) {
   const { stdin, stdout } = process;
-  let at = 0, text = '', said = '', top = 0, page = 1, drawn = 0, widths = [], waiting = false; // drawn: lines above the cursor
+  let at = 0, text = '', said = '', top = 0, page = 1, drawn = 0, widths = [], waiting = null; // drawn: lines above the cursor
   const verb = { Tab: 'close', Session: 'delete', Artifact: 'delete' }[what], noun = what.toLowerCase(), grouping = marks && what !== 'Session';
   const known = new Map(rows.map((r) => [markId(r.tab), r.tab])), asked = new Set(); // asked: markIds that Enter closes or deletes
   const question = () => {
@@ -1893,10 +1896,10 @@ function pickRow(rows, ranked, note, what = 'Tab', enter = 'go', marks = null, b
     if (foot) lines.push(dim(truncate(foot, width - 1)));
     let out = `${drawn ? `\x1b[${drawn}A` : ''}\r\x1b[J${lines.map((l) => `${l}\n`).join('')}`;
     if (!last) {
-      const keys = said || (asked.size ? question() : rows.length ? marks?.size ? `${grouping ? `Ctrl-G ${what === 'Artifact' ? `groups the ${marks.size} marked` : `moves the ${marks.size} marked to their own window`} · ` : ''}Ctrl-X ${verb}s ${marks.size === 1 ? 'it' : 'them'} · Tab marks or unmarks · Esc quit` : `↑↓ choose · Enter ${enter} · ${back ? 'Ctrl-R its session · ' : ''}${marks ? `Tab mark · Ctrl-X ${verb} · ` : ''}type ${rows.length > 1 ? `1-${rows.length} or ` : ''}new words to search · Esc quit` : 'type other words to search · Esc quit');
+      const keys = asked.size ? question() : said || (rows.length ? marks?.size ? `${grouping ? `Ctrl-G ${what === 'Artifact' ? `groups the ${marks.size} marked` : `moves the ${marks.size} marked to their own window`} · ` : ''}Ctrl-X ${verb}s ${marks.size === 1 ? 'it' : 'them'} · Tab marks or unmarks · Esc quit` : `↑↓ choose · Enter ${enter} · ${back ? 'Ctrl-R its session · ' : ''}${marks ? `Tab mark · Ctrl-X ${verb} · ` : ''}type ${rows.length > 1 ? `1-${rows.length} or ` : ''}new words to search · Esc quit` : 'type other words to search · Esc quit');
       const shown = truncateLeft(text, width - 4);
       out += `${cyan('›')} ${shown}`;
-      if (!text) { const h = truncate(keys, width - 4); out += `${said ? yellow(h) : asked.size ? red(h) : dim(h)}\r\x1b[2C`; }
+      if (!text) { const h = truncate(keys, width - 4); out += `${asked.size ? red(h) : said ? yellow(h) : dim(h)}\r\x1b[2C`; }
     }
     stdout.write(out);
     drawn = lines.length;
@@ -1908,7 +1911,7 @@ function pickRow(rows, ranked, note, what = 'Tab', enter = 'go', marks = null, b
     // a narrower window wraps the lines already on screen, so count them again before drawing over them
     const resize = () => { drawn = widths.reduce((n, w) => n + Math.max(1, Math.ceil(w / (stdout.columns || 80))), 0); paintAll(); };
     const finish = (result) => {
-      waiting = false;
+      waiting = null;
       stdin.off('keypress', onKey);
       stdout.off('resize', resize);
       for (const l of others) stdin.on('keypress', l);
@@ -1920,7 +1923,7 @@ function pickRow(rows, ranked, note, what = 'Tab', enter = 'go', marks = null, b
     const move = (to) => { text = ''; if (rows.length) at = (to + rows.length) % rows.length; };
     const onKey = (ch, key = {}) => {
       const { name, ctrl, meta } = key;
-      if (waiting) { if (ctrl && name === 'c') finish(null); return; }
+      if (waiting) { if (ctrl && name === 'c') { waiting.abort(); finish(null); } return; }
       said = '';
       if (asked.size) {
         if (name === 'return' || name === 'enter') return finish({ remove: [...asked].map((id) => known.get(id)) });
@@ -1951,12 +1954,12 @@ function pickRow(rows, ranked, note, what = 'Tab', enter = 'go', marks = null, b
         for (const r of rows) if (r.fits) marks.add(markId(r.tab)); // shown first, moved on the next Ctrl-G
         if (!marks.size && rows[at]) marks.add(markId(rows[at].tab));
       } else if (back && ctrl && name === 'r') {
-        if (!rows[at]) return;
-        waiting = true; said = 'reading the sessions …'; text = '';
-        back(rows[at].tab).catch(() => null).then((found) => {
+        if (!rows[at] || asked.size) return;
+        waiting = new AbortController(); said = 'reading the sessions …'; text = '';
+        back(rows[at].tab, waiting.signal).then((found) => found || { why: NO_MAKER }, (e) => ({ why: e.message })).then(({ session, why }) => {
           if (!waiting) return; // Ctrl-C meanwhile
-          waiting = false;
-          if (found) finish({ session: found.session }); else { said = NO_MAKER; paintAll(); }
+          waiting = null;
+          if (session) finish({ session }); else { said = why; paintAll(); }
         });
       } else if (name === 'up' || (ctrl && name === 'p')) move(at - 1);
       else if (name === 'down' || (ctrl && name === 'n')) move(at + 1);
@@ -2007,10 +2010,10 @@ async function runTty(ctx, topic, opts = flags) {
     if (opts.split) return split(tabs, opts.split);
     if (!tabs.length) { console.log(opts.json ? '[]' : yellow(`no ${WINDOWS ? 'Windows Terminal' : 'Terminal'} tabs are open`)); process.exitCode = 1; return; }
 
+    const link = artifactIn(query);
     let rows, by = null, weak = false;
     if (query) {
-      const others = tabs.filter((t) => !t.self);
-      const key = decisionsKey(ctx.cfg, ctx.ai);
+      const others = tabs.filter((t) => !t.self), key = !link && decisionsKey(ctx.cfg, ctx.ai); // a link is looked up here
       if (key && others.length) {
         status('asking the model …');
         try { rows = (await rankByDecisions(others, query, key)).rows; by = DECISIONS_MODEL; }
@@ -2018,7 +2021,7 @@ async function runTty(ctx, topic, opts = flags) {
         clearStatus();
       }
       weak = !!by && isWeak(rows);
-      rows = withRest(rows || rankByWords(others, query), others, query, weak);
+      rows = withRest(rows || (link ? tabsBehind(others, await readSessions('the sessions'), link) : rankByWords(others, query)), others, query, weak);
     } else rows = recentFirst(tabs);
     rows = rows.map((r, i) => ({ ...r, n: i + 1 }));
 
@@ -2030,8 +2033,8 @@ async function runTty(ctx, topic, opts = flags) {
       return;
     }
     const without = WINDOWS && win.above ? ' · not those of a Windows Terminal that runs as administrator' : '', open = `${many(tabs.length, 'tab')} open${without}`;
-    const searched = `${tabs.filter((t) => !t.self).length} tabs searched · ${by || 'word match'}${without}`;
-    if (query && !by && !rows.some((r) => r.top)) console.log(`${yellow('no open tab mentions')} "${query}"`);
+    const searched = `${tabs.filter((t) => !t.self).length} tabs searched · ${by || (link ? 'for who made it' : 'word match')}${without}`;
+    if (query && !by && !rows.some((r) => r.top)) console.log(link ? yellow('no open tab made this artifact') : `${yellow('no open tab mentions')} "${query}"`);
     else if (weak) console.log(yellow(`nothing matches "${query}" well; the closest tabs are:`));
     if (!process.stdin.isTTY || !process.stdout.isTTY) {
       if (rows.length) { const { head, items, tail } = ttyLines(rows, !!query); console.log([...head, ...items.flat(), ...tail].join('\n')); }
@@ -2065,10 +2068,11 @@ async function runGroup(ctx, topic, opts = flags) {
       process.exitCode = 1;
       return;
     }
+    const link = artifactIn(query);
     let rows, by = null, weak = false;
     if (query) {
-      const key = decisionsKey(ctx.cfg, ctx.ai);
-      let found;
+      const key = !link && decisionsKey(ctx.cfg, ctx.ai);
+      let found = link && tabsBehind(tabs, await readSessions('the sessions'), link);
       if (key) {
         status('asking the model …');
         try { found = (await rankByDecisions(tabs, query, key)).rows; by = DECISIONS_MODEL; }
@@ -2161,8 +2165,11 @@ async function runPast(ctx, topic, opts = flags) {
   const marks = new Set();
   for (;;) {
     const sessions = await readSessions('past sessions'), all = sessions.filter((s) => s.past), link = artifactIn(query), found = link ? makers(sessions, link) : null;
+    if (found && opts.pathOnly) { // the output is for cd, so what went wrong does not belong in it
+      const it = found[0]?.session; if (it?.cwd) return printPaths([it.cwd]);
+      fail(it ? `the folder of "${it.title || '(no title)'}" is not recorded` : NO_MAKER); process.exitCode = 1; return;
+    }
     if (found && !found.length) { console.log(opts.json ? '[]' : yellow(madeIn(found))); process.exitCode = 1; return; }
-    if (found && opts.pathOnly) return printPaths([found[0].session.cwd]);
     if (!all.length && !found) { console.log(opts.json ? '[]' : yellow('there are no Claude Code sessions on this computer')); process.exitCode = 1; return; }
     let rows, more = false, hit = 0;
     if (found) rows = found.map(({ session }) => ({ tab: session, top: true, fits: true }));
@@ -2330,7 +2337,7 @@ async function runArtifacts(ctx, topic, opts = flags) {
   const marks = new Set();
   let name = ''; // the search the first artifact was marked with names the group
   let sessions; // read when it is asked which one made an artifact
-  const maker = async (tab) => makers(sessions ||= await listSessions(PAST_FILE), artifactIn(tab.url))[0];
+  const maker = async (tab, signal) => makers(sessions ||= await listSessions(PAST_FILE, undefined, signal), artifactIn(tab.url))[0];
   for (;;) {
     let rows;
     const link = artifactIn(query);
@@ -2401,7 +2408,7 @@ async function serveTty(ctx) {
   const row = ({ tab, score, top, fits }) => ({ top: !!top, fits: !!fits, id: itemId(tab), blocked: why(tab), open: !!tab.open, session: !!tab.typed, title: tab.title || '(no title)', folder: tilde(tab.cwd) || '—', used: usedText(tab), now: truncate(nowText(tab), 160), here: !!tab.front && !tab.key, match: score ?? null, ...(tab.url && { folder: '', link: tab.url, from: from(tab), now: truncate([tab.kind !== 'web page' && tab.kind, nowText(tab)].filter(Boolean).join(' · '), 160) }) });
   let tabs, sessions, reading, windows, groups, code, rescan;
   const past = () => sessions?.filter((s) => s.past) || [];
-  const read = () => (reading ||= listSessions(PAST_FILE).then((all) => { sessions = all; })); // once, for the past ones and for who made which artifact
+  const read = () => (reading ||= listSessions(PAST_FILE).then((all) => { sessions = all; }, (e) => { reading = null; throw e; })); // once, for the past ones and for who made which artifact
   const from = (tab) => { const m = sessions && makers(sessions, artifactIn(tab.url))[0]; return m && { title: m.session.title || '(no title)', open: !!m.session.open, blocked: why(m.session) }; };
   const inGroups = () => groups.flatMap((g) => g.tabs), howMany = () => `${groups.length} group${groups.length > 1 ? 's' : ''}`;
   const synonyms = new Map(); // search → other words for it
@@ -2419,10 +2426,10 @@ async function serveTty(ctx) {
   process.on('SIGTERM', leave);
   process.stdout.on('error', () => {});
   const remove = async (ids, mode, sharedToo) => {
-    const list = { tabs, past: past(), artifacts: art.tabs() }[mode] || [], items = list.filter((t) => ids.includes(itemId(t)));
+    const list = { tabs, past: sessions, artifacts: art.tabs() }[mode] || [], items = list.filter((t) => ids.includes(itemId(t)));
     const r = await removeItems(mode, items, { sharedToo }).catch((e) => ({ done: [], shared: [], said: '', why: e.message }));
     const stay = (t) => !r.done.includes(itemId(t));
-    if (mode === 'tabs') { const shut = tabs.filter((t) => !stay(t)).map((t) => t.sessionId); tabs = tabs.filter(stay); windows = null; for (const t of sessions || []) if (shut.includes(t.sessionId)) t.open = null; } else if (mode === 'past') sessions = sessions.filter(stay); else art.reload();
+    if (mode === 'tabs') { const shut = tabs.filter((t) => !stay(t)).map((t) => t.sessionId); tabs = tabs.filter(stay); windows = null; for (const t of sessions || []) if (shut.includes(t.sessionId)) t.open = null; } else if (mode === 'past') sessions = sessions?.filter(stay); else art.reload();
     emit({ type: 'removed', ids: r.done, left: ids.filter((i) => !r.done.includes(i)), note: r.said || undefined, why: r.why || undefined, ask: r.shared.length ? r.shared : undefined });
     if (mode === 'artifacts' && last.mode === mode && r.done.length) answer(last);
   };
@@ -2484,16 +2491,17 @@ async function serveTty(ctx) {
     else emit({ type: 'rows', id, final: true, ...matched('artifacts', q, synonyms.get(q)) });
   };
   // What a search finds on this machine: by its words, or by the link of an artifact: that one, or the sessions behind it.
+  const behind = (link) => makers(sessions || [], link).map((m) => m.session);
   const hitsOf = (mode, all, q, extra) => {
     const link = artifactIn(q);
     if (!link) return rankByWords(all, q, extra);
-    const behind = makers(sessions, link).map((m) => m.session), found = mode === 'past' ? behind : all.filter((t) => (mode === 'artifacts' ? artifactIn(t.url) === link : behind.some((s) => s.sessionId === t.sessionId)));
-    return found.map((tab) => ({ tab, score: 1 }));
+    if (mode !== 'past' && mode !== 'artifacts') return tabsBehind(all, sessions || [], link);
+    return (mode === 'past' ? behind(link) : all.filter((t) => artifactIn(t.url) === link)).map((tab) => ({ tab, score: 1 }));
   };
   const matched = (mode, q, extra) => {
     const all = mode === 'past' ? past() : mode === 'groups' ? groups : mode === 'artifacts' ? pool() : tabs, hits = mode === 'groups' ? rankGroups(groups, q, hitsOf(mode, inGroups(), q)) : hitsOf(mode, all, q, extra);
     const what = { past: 'session', groups: 'group', artifacts: 'artifact' }[mode] || 'tab', link = artifactIn(q), none = !link ? `no ${what} mentions this` : mode === 'artifacts' ? NOT_LISTED : `no ${what} made this artifact`;
-    const note = link && mode === 'past' ? madeIn(makers(sessions, link)) : hits.length ? `${hits.length} of ${all.length} match` : none;
+    const note = link && mode === 'past' ? madeIn(makers(sessions || [], link)) : hits.length ? `${hits.length} of ${all.length} match` : none;
     if (mode === 'artifacts') {
       const found = last.in ? [] : artGroups().filter((g) => named({ title: g.name }, q));
       return { traced: !!sessions, note, rows: [...found.map((g) => groupRow(g, true)), ...withArtifacts(hits, all, q).map(row)] };
@@ -2570,19 +2578,27 @@ async function serveTty(ctx) {
       if (!art.tabs().length) continue; // the very first time: the list answers when it is there
       if (!q) { answer(last); continue; }
     }
+    const link = artifactIn(q);
+    if (link && mode !== 'artifacts' || mode === 'past') try { await read(); } catch (e) { emit({ type: 'rows', id: m.id, final: true, note: e.message, rows: [] }); continue; }
+    if (mode === 'code' && link) { // the folders of the sessions behind it
+      code ||= await listCode(ctx);
+      const as = (p) => (WINDOWS ? p.toLowerCase() : p) + path.sep, around = (cwd) => code.filter((e) => cwd && as(cwd).startsWith(as(e.path))).sort((a, b) => b.path.length - a.path.length)[0];
+      const found = [...new Set(behind(link).map((s) => around(s.cwd)).filter(Boolean))];
+      emit({ type: 'rows', id: m.id, final: true, note: found.length ? `${found.length} match` : 'no codebase made this artifact', rows: found.map((e) => codeRow(e, true, ctx)) });
+      continue;
+    }
     if (mode === 'code') {
       const { sure, ...found } = findCode(code ||= await listCode(ctx), q, ctx), final = sure || !q || ctx.age() <= INDEX_RETRY_AGE;
       emit({ type: 'rows', id: m.id, final, ...found });
       if (!final) timer = setTimeout(search, SERVE_PAUSE, m.id, q, mode);
       continue;
     }
-    if (mode === 'past' || artifactIn(q)) await read();
     if (mode === 'groups') { windows ||= await listWindows(tabs, GROUPS_FILE); groups = windows.filter((w) => w.title); }
     if (mode === 'groups' && !groups.length) { emit({ type: 'rows', id: m.id, final: true, note: `${NO_GROUPS}: search the open tabs, then ${GROUP_KEY}`, rows: [] }); continue; }
     if (mode === 'groups' && !q) { emit({ type: 'rows', id: m.id, final: true, note: howMany(), rows: currentLast(groups).map(row) }); continue; }
     if (mode === 'past' && !q) { const rows = closedFirst(past()); emit({ type: 'rows', id: m.id, final: true, note: past().length ? `${rows.length} past sessions` : 'there are no Claude Code sessions on this computer', rows: rows.map(row) }); continue; }
     if (!q) { everyTab(m.id); continue; }
-    if (artifactIn(q)) { emit({ type: 'rows', id: m.id, final: true, plain: true, ...matched(mode, q) }); continue; } // no model is asked about a link
+    if (link) { emit({ type: 'rows', id: m.id, final: true, plain: true, ...matched(mode, q) }); continue; } // no model is asked about a link
     if (!m.now) emit({ type: 'rows', id: m.id, final: false, ...matched(mode, q) });
     timer = setTimeout(search, m.now ? 0 : SERVE_PAUSE, m.id, q, mode);
   }
@@ -2689,11 +2705,12 @@ async function runAi(cfg, how) {
   console.log(`AI is ${now ? green('on') : yellow('off')}. When it is on, fiindz sends this to OpenAI, with your key:
 
   ${bold('looking up a project')}        what you type, and of the projects that could be meant the folder, package name, README heading,
-                              whether it runs, which file sets its port and the day of the last change
+                              whether it runs or is a copy, which file sets its port and the day of the last change
   ${bold('naming a project')}            when it is shown for the first time: its folder and the three above it, package name and
                               description, README heading and page title
-  ${bold('searching the open tabs')}     of every tab the title, folder, program, time of last use, latest recap (or Claude's last answer)
-                              and what you typed in it, shortened. Keys and passwords are masked by pattern, which can miss some
+  ${bold('searching the open tabs')}     what you type, the time, and of every tab the title, folder, program, time of last use, latest
+                              recap (or Claude's last answer) and what you typed in it, shortened. Keys and passwords are
+                              masked by pattern, which can miss some
   ${bold('past sessions, artifacts')}    only what you type in the search, and which languages you use
 `);
   if (how === 'show') return console.log(dim(now ? 'fiindz --ai off turns it off' : 'fiindz --ai on turns it on'));

@@ -72,7 +72,9 @@ test('artifacts: the list, a group, and Enter opens one in the browser', async (
 });
 test('artifacts: Ctrl+R goes to the session that made one, or goes on with it here, and so does its link', async () => {
   await t.list('fiindz artifacts architecture', /❯ 1 .*System architecture[\s\S]*Ctrl-R its session/); await keys('^r'); await until('a sentence', async () => /no session on this computer made this artifact/.test(await t.text())); await shot('list-artifact-no-session'); await leave();
-  await t.list('fiindz artifacts exports', /❯ 1 .*Invoice exports[\s\S]*Ctrl-R its session/); await shot('list-artifact-session'); await keys('^r'); await inFront('its tab', (w) => plain(w.tab) === 'Export invoices as PDF' && w.window !== t.window); await typing('in it');
+  await t.list('fiindz artifacts exports', /❯ 1 .*Invoice exports[\s\S]*Ctrl-R its session/); await shot('list-artifact-session');
+  for (const k of [['^x'], ['^r', '{DOWN}']]) { await keys(...k); await sleep(600); assert.match(await t.text(), /for good, on claude/, 'Enter would delete it, so it has to say that'); } await keys('{ESC}'); await until('its keys again', async () => /Ctrl-R its session/.test(await t.text())); await keys('{UP}');
+  await keys('^r'); await inFront('its tab', (w) => plain(w.tab) === 'Export invoices as PDF' && w.window !== t.window); await typing('in it');
   await t.list('fiindz https://claude.ai/artifact/11111111-0000-4000-8000-000000000001', /❯ 1 .*Export invoices as PDF[\s\S]*the session that made this artifact/); await shot('list-artifact-link'); await leave();
   await t.list('fiindz tty invoice', /❯ 1 .*Export invoices as PDF[\s\S]*Enter/); await keys('^x', '{ENTER}'); await until('closed', async () => /closed 1 tab/.test(await t.text())); await leave();
   await t.list('fiindz artifacts exports', /❯ 1 .*Invoice exports[\s\S]*Ctrl-R its session/); await keys('^r'); await until('the same conversation in this tab', async () => /Export the invoice list[\s\S]*one file per month/.test(await t.text()), 40); await shot('list-artifact-continued'); await leave('^c', '^c');
