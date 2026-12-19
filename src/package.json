@@ -1,0 +1,44 @@
+{
+  "name": "fiindz",
+  "version": "0.15.0",
+  "description": "Manage Claude Code sessions and artifacts across every window, from one panel over Terminal on macOS. Also finds the project behind a port, on macOS and Linux.",
+  "author": "Hochien Wu (https://hochienwu.com)",
+  "homepage": "https://fiindz.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/embit087/fiindz.git"
+  },
+  "type": "module",
+  "bin": {
+    "fiindz": "bin/fiindz.mjs",
+    "findz": "bin/fiindz.mjs"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "panel",
+    "extras",
+    "docs/MANUAL.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "claude-code",
+    "artifacts",
+    "sessions",
+    "terminal",
+    "macos",
+    "linux",
+    "cli",
+    "localhost",
+    "dev-server"
+  ],
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "docs": "node docs/build.mjs",
+    "deploy": "node docs/build.mjs && wrangler deploy --config deploy/wrangler.jsonc",
+    "tour": "node brand/tour/make.mjs"
+  }
+}

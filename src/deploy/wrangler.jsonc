@@ -1,0 +1,14 @@
+// npm run deploy, signed in with `wrangler login` to the Cloudflare account that holds fiindz.com
+{
+  "name": "fiindz-site",
+  "main": "worker.js",
+  "compatibility_date": "2026-06-01",
+  "dev": { "host": "localhost" },
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": { "directory": "../site", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "404-page" },
+  "routes": [
+    { "pattern": "fiindz.com", "custom_domain": true },
+    { "pattern": "www.fiindz.com", "custom_domain": true }
+  ]
+}
