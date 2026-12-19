@@ -171,6 +171,27 @@ test('the artifacts: the page beside the list, its link, a group, and delete', a
   await type('roadmap'); await see('roadmap', (x) => titles(x)[0] === 'Spring roadmap'); await keys('^{BACKSPACE}'); p = await see('a question', (x) => /to remove/.test(x.rows[0].status)); assert.equal(p.note, 'its link stops working'); await shot('panel-artifact-delete-asks'); await keys('{ENTER}'); await see('deleted', (x) => !titles(x).includes('Spring roadmap'), 25);
   await keys('{ESC}'); await type('strange'); await see('strange', (x) => titles(x)[0].startsWith('Strange')); await keys('^{BACKSPACE}', '{ENTER}'); await see('asked again: other people can open it', (x) => /is open to others: everyone in your organization/.test(x.note), 25); await shot('panel-artifact-shared'); await keys('{ESC}', '{ESC}');
 });
+test('the page beside the list gets the mouse, and the search every letter', async () => {
+  const seen = path.join(TOOLS, 'seen-4310.txt'), spot = (p, x, y) => [Math.round(p.at[0] + 410 + (p.at[2] - 430) * x), Math.round(p.at[1] + 90 + (p.at[3] - 130) * y)], said = (p) => p.keys.map((k) => k.match(/^(\d+) clicks, scrolled (\d+)$/)).find(Boolean)?.slice(1).map(Number);
+  const words = async (text) => { await ask('keys', { keys: [...text], wait: 40 }); await sleep(200); assert.equal((await panel()).text, text); };
+  await ask('click', { at: [5, 5], wheel: 0 }); await open(); await list('Artifacts'); await words('quarter'); await keys('{ESC}'); // while it is still starting
+  await words('strange'); const p = await see('the page, with its script', (x) => x.pagetitle.startsWith('Strange page') && said(x), 40);
+  // a key was the last thing: Windows gives the page nothing. The mouse was: what the page takes is back before the next letter
+  for (let i = 0; i < 5; i++) { await keys('{END}'); assert.equal(await ask('grab'), false, 'the page has the keyboard'); }
+  for (let i = 0; i < 5; i++) {
+    for (const y of [.4, .5]) await ask('click', { at: spot(p, .3 + i / 20, y), wheel: 0 }); await sleep(100); assert.equal(await ask('grab'), true); await sleep(60); assert.equal((await panel()).typing, true);
+    await keys('{END}'); assert.equal(await ask('grab'), false, 'off again with the first key');
+  }
+  // clicks, also one that comes after a key without a move of the mouse, and the wheel
+  let n = said(await panel())[0]; for (let i = 0; i < 8; i++) { if (i % 2) await keys('{END}'); await ask('click', { at: spot(p, .3, .5) }); await see(`click ${i + 1}`, (x) => said(x)?.[0] === n + 1, 5); n++; }
+  await keys('{ESC}'); await words('strange'); await see('it again', (x) => said(x)?.[1] === 0);
+  const wheel = async (what) => { const was = said(await panel())[1]; await ask('click', { at: spot(p, .3, .5), wheel: -120 }); await see(`the wheel, ${what}`, (x) => said(x)?.[1] > was, 5); }; await wheel('after a key'); await wheel('again'); await shot('panel-artifact-wheel');
+  const way = await ask('routing', { to: 0 }); try { await wheel('which Windows gives to the window with the keyboard'); await keys('{HOME}'); await wheel('the same after a key'); } finally { await ask('routing', { to: way }); }
+  for (const w of ['reliability', 'invoice', 'checkout']) { await ask('click', { at: spot(await panel(), .3, .4) }); await keys('{ESC}'); await words(w); await sleep(500); }
+  // a link in it opens in the browser of Windows
+  await keys('{ESC}'); await words('strange'); await see('it again', (x) => said(x)); forget(seen); await ask('click', { at: spot(p, .9, .9) }); await gone(); await until('a visit', () => existsSync(seen) && /Edg/.test(readFileSync(seen, 'utf8')), 60);
+  execFileSync('powershell.exe', ['-NoProfile', '-Command', 'Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0']); await sleep(500);
+});
 test('Ctrl+R on an artifact goes to the session that made it, or goes on with it', async () => {
   const says = (p) => p.keys.find((k) => k.startsWith('Ctrl+R ')), closed = path.join(programs()[0], 'fiindz.exe');
   await open(); await list('Artifacts'); await search('invoice exports', 'Invoice exports'); await see('the session that made it', (p) => says(p) === 'Ctrl+R go to “Export invoices as PDF”'); await sleep(900); await shot('panel-artifact-session');

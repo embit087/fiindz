@@ -85,7 +85,8 @@ export async function open(dir, line = '', where = 'window') {
 // ───────────────────────── the computer ─────────────────────────
 
 const KEY = 'sk-ant-api03-made-up-key-for-tests-only-0000000000000000000000', put = (file, text) => { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, text); };
-const server = (name, port) => `require('http').createServer((q, r) => r.end('${name}')).listen(${port}, '127.0.0.1');\n`;
+// says on disk which browser has come by
+const server = (name, port) => `require('http').createServer((q, r) => { require('fs').appendFileSync('${HOME}/seen-${port}.txt', q.headers['user-agent'] + '\\n'); r.end('${name}'); }).listen(${port}, '127.0.0.1');\n`;
 export async function stage() {
   put(at('shop', 'package.json'), '{"name":"shop","title":"Shop","scripts":{"dev":"node server.js -p 4310"}}'); put(at('shop', 'server.js'), server('shop', 4310));
   put(at('billing', 'package.json'), '{"name":"billing","scripts":{"dev":"node server.js"}}'); put(at('billing', '.env'), 'PORT=4320\n');

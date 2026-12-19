@@ -40,8 +40,14 @@ func answer(_ q: [String: Any]) throws -> Any {
   case "app": return app(q["id"] as! String).map { dump($0) } ?? [:]
   case "click":
     let at = q["at"] as! [Double], p = CGPoint(x: at[0], y: at[1])
-    for t in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] { CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap); usleep(40_000) }
+    let wheel = q["wheel"] as? Int; for t in wheel == nil ? [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] : [.mouseMoved] { CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap); usleep(40_000) }
+    if let w = wheel { CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(w), wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap) }
     return true
+  case "page": // the web page on the panel: where it is, and its text
+    func web(_ e: AXUIElement, _ n: Int = 0) -> AXUIElement? { if text(e, kAXRoleAttribute) == "AXWebArea" { return e }; if n > 16 { return nil }; for k in kids(e) { if let f = web(k, n + 1) { return f } }; return nil }
+    func said(_ e: AXUIElement, _ n: Int = 0) -> [String] { (text(e, kAXRoleAttribute) == "AXStaticText" ? [text(e, kAXValueAttribute)] : []) + (n > 12 ? [] : kids(e).flatMap { said($0, n + 1) }) }
+    guard let a = app(panelID), let w = web(a), let v = get(w, kAXParentAttribute).flatMap({ get($0 as! AXUIElement, kAXPositionAttribute) }), let z = get(w, kAXParentAttribute).flatMap({ get($0 as! AXUIElement, kAXSizeAttribute) }) else { return NSNull() }
+    var at = CGPoint.zero, size = CGSize.zero; AXValueGetValue(v as! AXValue, .cgPoint, &at); AXValueGetValue(z as! AXValue, .cgSize, &size); return ["at": [at.x, at.y, size.width, size.height], "text": said(w)]
   case "clipboard":
     if let t = q["text"] as? String { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(t, forType: .string) }
     return NSPasteboard.general.string(forType: .string) ?? ""

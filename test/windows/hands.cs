@@ -31,10 +31,15 @@ static class Hands {
   [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
   [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder s, int n);
   [DllImport("user32")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32")] static extern bool EnumChildWindows(IntPtr h, Each each, IntPtr l);
+  [DllImport("user32")] static extern bool AttachThreadInput(uint a, uint b, bool on);
+  [DllImport("user32")] static extern IntPtr SetFocus(IntPtr h);
+  [DllImport("kernel32")] static extern uint GetCurrentThreadId();
   [DllImport("user32")] static extern void mouse_event(uint what, int x, int y, int data, IntPtr extra);
   [DllImport("user32", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsW(ref Mode m, int flags);
   [DllImport("user32", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettingsW(string device, int n, ref Mode m);
   [DllImport("user32")] static extern bool SystemParametersInfoW(int what, int n, IntPtr p, int how);
+  [DllImport("user32")] static extern bool SystemParametersInfoW(int what, int n, ref int value, int how);
   [DllImport("user32")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint key);
   [DllImport("user32")] static extern bool UnregisterHotKey(IntPtr h, int id);
   [DllImport("user32")] static extern IntPtr GetKeyboardLayout(uint thread);
@@ -61,8 +66,15 @@ static class Hands {
   static PropertyCondition Is(AutomationProperty p, object v) { return new PropertyCondition(p, v); }
   static AutomationElementCollection All(AutomationElement e, ControlType t) { return e.FindAll(TreeScope.Descendants, Is(AutomationElement.ControlTypeProperty, t)); }
 
+  static IntPtr PanelWindow() { return Windows().FirstOrDefault(w => Title(w) == "Fiindz" && Class(w).StartsWith("HwndWrapper")); }
+  // Takes the keyboard for the page beside the list, as a page that loads does now and then. → whether Windows let it
+  static bool Grab() {
+    var page = IntPtr.Zero; EnumChildWindows(PanelWindow(), (c, l) => { if (Class(c) == "Chrome_WidgetWin_1") page = c; return true; }, IntPtr.Zero); if (page == IntPtr.Zero) throw new Exception("there is no page");
+    uint pid, there = GetWindowThreadProcessId(page, out pid), here = GetCurrentThreadId(); if (!AttachThreadInput(here, there, true)) throw new Exception("no way to its thread");
+    var got = SetFocus(page) != IntPtr.Zero; AttachThreadInput(here, there, false); return got; // it answers with who had it before
+  }
   static object Panel() {
-    var h = Windows().FirstOrDefault(w => Title(w) == "Fiindz" && Class(w).StartsWith("HwndWrapper")); if (h == IntPtr.Zero) return null;
+    var h = PanelWindow(); if (h == IntPtr.Zero) return null;
     var e = AutomationElement.FromHandle(h); var said = About(h); var named = new Map(); var keys = new List<string>();
     foreach (AutomationElement t in All(e, ControlType.Text)) { var id = t.Current.AutomationId; if (id != "") named[id] = t.Current.IsOffscreen ? "" : t.Current.Name; else if (!t.Current.IsOffscreen) keys.Add(t.Current.Name); }
     var field = All(e, ControlType.Edit)[0];
@@ -119,6 +131,10 @@ static class Hands {
       case "raise": SetForegroundWindow((IntPtr)Convert.ToInt64(m["window"])); return null;
       case "show": ShowWindow((IntPtr)Convert.ToInt64(m["window"]), (int)m["how"]); return null; // 3 maximized, 6 minimized, 9 as before
       case "click": { var at = (object[])m["at"]; SetCursorPos((int)at[0], (int)at[1]); Thread.Sleep(50); if (m.ContainsKey("wheel")) mouse_event(0x800, 0, 0, (int)m["wheel"], IntPtr.Zero); else { mouse_event(2, 0, 0, 0, IntPtr.Zero); mouse_event(4, 0, 0, 0, IntPtr.Zero); } return null; }
+      case "grab": return Grab();
+      case "routing": { // where the wheel goes: 0 to the window with the keyboard, 2 to the one under the mouse. → how it was
+        var was = 0; SystemParametersInfoW(0x201C, 0, ref was, 0); if (!SystemParametersInfoW(0x201D, 0, (IntPtr)(int)m["to"], 0)) throw new Exception("not changed"); return was;
+      }
       case "clipboard": { if (m.ContainsKey("text")) { Clipboard.SetText((string)m["text"]); return null; } return Clipboard.GetText(); }
       case "picture": {
         var s = SystemInformation.VirtualScreen; var a = m.ContainsKey("at") ? ((object[])m["at"]).Cast<int>().ToArray() : new[] { s.Left, s.Top, s.Width, s.Height };
@@ -139,7 +155,7 @@ static class Hands {
     SetProcessDpiAwarenessContext((IntPtr)(-4)); var json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
     var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)); var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
     for (string line; (line = input.ReadLine()) != null; ) {
-      object said; try { said = new Map { { "ok", Do((Map)json.DeserializeObject(line)) } }; } catch (Exception e) { said = new Map { { "error", e.Message } }; }
+      object said; try { said = new Map { { "ok", Do((Map)json.DeserializeObject(line)) } }; } catch (Exception e) { said = new Map { { "error", e.GetType().Name + " " + e.Message } }; }
       output.WriteLine(json.Serialize(said));
     }
   }

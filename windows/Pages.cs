@@ -33,7 +33,7 @@ namespace Fiindz {
   [ComImport, Guid("4d00c0d1-9434-4eb6-8078-8697a560334f"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
   public interface IWebController {
     void _1(); void put_IsVisible(int on); void _3(); void put_Bounds(Box bounds); void _5(); void put_ZoomFactor(double zoom);
-    void _7(); void _8(); void _9(); void _10(); void _11(); void _12(); void add_GotFocus(IFocused handler, out long token); void _14(); void _15(); void _16(); void _17(); void _18(); void _19(); void _20(); void _21();
+    void _7(); void _8(); void _9(); void _10(); void _11(); void _12(); void _13(); void _14(); void _15(); void _16(); void _17(); void _18(); void _19(); void _20(); void _21();
     void Close(); void get_CoreWebView2(out IWeb web);
   }
   [ComImport, Guid("76eceacb-0462-4d94-ac83-423a6793775e"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -62,13 +62,12 @@ namespace Fiindz {
   // what it calls back
   [ComImport, Guid("4e8a3389-c9d8-4bd2-b6b5-124fee6cc14d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] public interface IEnvironmentMade { [PreserveSig] int Invoke(int error, [MarshalAs(UnmanagedType.IUnknown)] object made); }
   [ComImport, Guid("6c4819f3-c9b7-4260-8127-c9f5bde7f68c"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] public interface IControllerMade { [PreserveSig] int Invoke(int error, IWebController made); }
-  [ComImport, Guid("05ea24bd-6452-4926-9014-4b82b498135d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] public interface IFocused { [PreserveSig] int Invoke(IntPtr sender, IntPtr args); }
   [ComImport, Guid("9adbe429-f36d-432b-9ddc-f8881fbd76e3"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] public interface INavigating { [PreserveSig] int Invoke(IntPtr sender, INavigateArgs args); }
   [ComImport, Guid("d4c185fe-c81c-4989-97af-2d3fa7ab5651"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] public interface IOpening { [PreserveSig] int Invoke(IntPtr sender, IOpenArgs args); }
   [ComImport, Guid("ab00b74c-15f1-4646-80e8-e76341d25d71"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] public interface IRequesting { [PreserveSig] int Invoke(IntPtr sender, IRequestArgs args); }
   [ComImport, Guid("15e1c6a3-c72a-4df3-91d7-d097fbec6bfd"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] public interface IAsking { [PreserveSig] int Invoke(IntPtr sender, IAskArgs args); }
 
-  public sealed class Pages : HwndHost, IEnvironmentMade, IControllerMade, IFocused, IOpening, IRequesting, IAsking {
+  public sealed class Pages : HwndHost, IEnvironmentMade, IControllerMade, IOpening, IRequesting, IAsking {
     static readonly HashSet<string> Hosts = new HashSet<string> { "cdnjs.cloudflare.com", "cdn.tailwindcss.com", "code.jquery.com", "unpkg.com", "cdn.plot.ly", "cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com" };
     static readonly Dictionary<string, string> Types = new Dictionary<string, string> {
       { ".html", "text/html; charset=utf-8" }, { ".htm", "text/html; charset=utf-8" }, { ".css", "text/css; charset=utf-8" }, { ".js", "text/javascript; charset=utf-8" }, { ".mjs", "text/javascript; charset=utf-8" }, { ".json", "application/json" }, { ".svg", "image/svg+xml" },
@@ -80,6 +79,12 @@ namespace Fiindz {
     [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(int ex, string type, string name, int style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr data);
     [DllImport("user32")] static extern bool DestroyWindow(IntPtr h);
     [DllImport("user32")] static extern bool GetClientRect(IntPtr h, out Box r);
+    [DllImport("user32")] static extern bool EnableWindow(IntPtr h, bool on);
+    [DllImport("user32")] static extern bool GetCursorPos(out Spot p);
+    [DllImport("user32")] static extern bool ScreenToClient(IntPtr h, ref Spot p);
+    [DllImport("user32")] static extern IntPtr WindowFromPoint(Spot p);
+    [DllImport("user32")] static extern bool InSendMessage();
+    struct Spot { public int x, y; }
     [DllImport("user32")] static extern int SetWindowRgn(IntPtr h, IntPtr region, bool draw);
     [DllImport("gdi32")] static extern IntPtr CreateRoundRectRgn(int l, int t, int r, int b, int w, int h);
     [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibraryW(string file);
@@ -87,14 +92,14 @@ namespace Fiindz {
     [DllImport("shlwapi")] static extern IStream SHCreateMemStream(byte[] from, uint size);
     delegate int Create([MarshalAs(UnmanagedType.I1)] bool running, int kind, [MarshalAs(UnmanagedType.LPWStr)] string data, IntPtr options, IEnvironmentMade made);
 
-    public Action Left = delegate { }, Clicked = delegate { }; // a link was followed; the page took the keyboard
+    public Action Left = delegate { }; // a link was followed
     public Action<string> Failed = delegate { };
     readonly string data;
     readonly DispatcherTimer next = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
     IntPtr box; IWebEnvironment environment; IWebController controller; IWeb web;
-    Page wanted, shown; bool gone;
+    Page wanted, shown; bool gone, on; Spot last;
 
-    public Pages(string keep) { data = keep; next.Tick += (s, e) => { next.Stop(); Load(); }; }
+    public Pages(string keep) { data = keep; next.Tick += (s, e) => { next.Stop(); Load(); }; GetCursorPos(out last); }
 
     // Where Windows keeps it. Updates put a new one beside the old one and change this entry.
     static string Library() {
@@ -107,7 +112,7 @@ namespace Fiindz {
       return null;
     }
     protected override HandleRef BuildWindowCore(HandleRef parent) {
-      box = CreateWindowExW(0, "static", "", 0x40000000 | 0x10000000 | 0x02000000 | 0x04000000, 0, 0, 10, 10, parent.Handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+      box = CreateWindowExW(0, "static", "", 0x40000000 | 0x10000000 | 0x08000000 | 0x02000000 | 0x04000000, 0, 0, 10, 10, parent.Handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
       try {
         var file = Library(); var make = file == null ? IntPtr.Zero : GetProcAddress(LoadLibraryW(file), "CreateWebViewEnvironmentWithOptionsInternal");
         if (make == IntPtr.Zero) throw new Problem("Microsoft Edge WebView2 is not on this computer");
@@ -134,15 +139,25 @@ namespace Fiindz {
         IWebSettings s; web.get_Settings(out s); s.put_IsWebMessageEnabled(0); s.put_AreDefaultScriptDialogsEnabled(0); s.put_IsStatusBarEnabled(0); s.put_AreDevToolsEnabled(0); s.put_AreDefaultContextMenusEnabled(0); s.put_AreHostObjectsAllowed(0); s.put_IsZoomControlEnabled(0); s.put_IsBuiltInErrorPageEnabled(0);
         web.AddWebResourceRequestedFilter("*", 0); web.add_WebResourceRequested(this, out token);
         web.add_NavigationStarting(new Navigating(this, false), out token); web.add_FrameNavigationStarting(new Navigating(this, true), out token); web.add_NewWindowRequested(this, out token); web.add_PermissionRequested(this, out token);
-        controller.add_GotFocus(this, out token); controller.put_ZoomFactor(0.7);
+        controller.put_ZoomFactor(0.7);
         // what claude.ai offers a page (saved data, connectors) is not here: it finds nothing instead of failing
         web.AddScriptToExecuteOnDocumentCreated("window.claude ||= { use: async () => null }", IntPtr.Zero);
         Fit(); Load();
       } catch (Exception e) { No(e); }
       return 0;
     }
-    // Never takes the keyboard, by a click or by a script: the arrows stay with the list.
-    int IFocused.Invoke(IntPtr sender, IntPtr args) { Dispatcher.BeginInvoke(new Action(() => Clicked())); return 0; }
+    // The mouse works in a page, the keyboard never does: letters and arrows are for the list. A page that loads, or a script in it, can take the
+    // keyboard, and then the next letters are gone. Windows gives a window that is turned off neither of the two, so this one is off until the mouse
+    // moves over it, and off again with the next key. What a click takes, the panel takes back (Panel.cs, Keep).
+    internal void Turn(bool to) { if (to == on || box == IntPtr.Zero) return; GetCursorPos(out last); EnableWindow(box, on = to); }
+    static readonly int[] Presses = { 0x201, 0x204, 0x207, 0x20B }, Wheels = { 0x20A, 0x20E };
+    internal bool Mouse(int what, IntPtr w) { // what the panel hears of it: beside the page, or over one that is off. → it is for the page
+      Spot p; Box r; if (!GetCursorPos(out p) || (what == 0x200 && p.x == last.x && p.y == last.y)) return false; // Windows says "moved" also when what is under it has
+      Win32.GetWindowRect(box, out r); last = p; var was = on; Turn(Win32.IsWindowVisible(box) && p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom);
+      // A key was the last thing and the mouse has not moved since, or Windows is set to give the wheel to the window with the keyboard. Not what the page itself sends up: that would go round in a circle
+      var wheel = Wheels.Contains(what); if (!on || (wheel ? InSendMessage() : was || !Presses.Contains(what))) return false;
+      var page = WindowFromPoint(p); if (!wheel) ScreenToClient(page, ref p); return Win32.PostMessageW(page, (uint)what, w, (IntPtr)(p.y << 16 | (p.x & 0xFFFF)));
+    }
     int IAsking.Invoke(IntPtr sender, IAskArgs args) { args.put_State(2); return 0; } // no camera, no place, no notifications
 
     void Fit() {

@@ -9,9 +9,10 @@ import { ask, at, fiindz, front, HOME, inFront, json, keys, LINK, open as tab, p
 const KEY = 'alt+f', APP = path.join(HOME, 'Applications/Fiindz Panel.app'), LOGIN = path.join(HOME, 'Library/LaunchAgents/com.hochienwu.terminal-panel.plist'), CONFIG = path.join(HOME, '.config/fiindz/config.json');
 const titles = (p) => p.rows.map((r) => r.name.split(', ')[0]), on = (p) => p.rows.findIndex((r) => r.on), marked = (p) => p.rows.filter((r) => r.sign === '✓').map((r) => r.name.split(', ')[0]), says = (p, key) => p.keys.find((k) => k.startsWith(`${key} `))?.slice(key.length + 1);
 const see = async (what, test, seconds = 15) => { const p = await until(`the panel: ${what}`, async () => { const p = await panel(); return p && test(p) && p; }, seconds); assert.deepEqual(p.cut, [], `${what}: what is not on the panel as a whole`); return p; };
+const settled = (p) => p.note && !/…$/.test(p.note); // a panel that has just opened can be read before its note is there
 const gone = () => until('the panel to close', async () => !(await panel()), 10);
-const open = async () => { if (await panel()) { await keys('esc', 'esc', 'esc', 'esc'); await gone(); } await toTerminal(); await keys(KEY); return see('open with its rows', (p) => p.rows.length && !/…$/.test(p.note)); };
-const list = async (name) => { for (let i = 0; i < 5 && (await panel()).list !== name; i++) await keys('right'); return see(`the list ${name}`, (p) => p.list === name && !/…$/.test(p.note), 30); };
+const open = async () => { if (await panel()) { await keys('esc', 'esc', 'esc', 'esc'); await gone(); } await toTerminal(); await keys(KEY); return see('open with its rows', (p) => p.rows.length && settled(p)); }; // at first it shows those of the last time
+const list = async (name) => { for (let i = 0; i < 5 && (await panel()).list !== name; i++) await keys('right'); return see(`the list ${name}`, (p) => p.list === name && settled(p), 30); };
 const search = async (words, first) => { await type(words); return see(`${first} first`, (p) => titles(p)[0] === first && /match$/.test(p.note)); };
 const SAYS = { 'Fix checkout bug': /Please fix the checkout bug/, 'Export invoices as PDF': /Export the invoice list/, 'Müller café menu': /Is the menu of the café/, 'Draft the roadmap': /Write the roadmap/ };
 const goTo = async (words, title) => { await open(); await search(words, title); await keys('return'); await gone(); return inFront(title, (t) => SAYS[title].test(t.text)); };
@@ -100,6 +101,17 @@ test('the artifacts: the page beside the list, its link, a group, and delete', {
   await open(); await list('Artifacts'); await keys('tab', 'tab'); await type('plans'); await see('two marks', (p) => says(p, '⌘↩') === 'group 2 as “plans”'); await keys('cmd+return'); await see('the group', (p) => p.rows.length === 2 && p.asks === 'Which one in this group?'); await shot('panel-artifact-group'); await keys('esc'); await see('all of them, with the group', (p) => titles(p)[0] === 'plans');
   await type('roadmap'); await see('roadmap', (p) => titles(p)[0] === 'Spring roadmap'); await keys('cmd+delete'); const p = await see('a question', (x) => says(x, '↩') === 'delete “Spring roadmap” for good'); assert.equal(p.note, 'its link stops working'); await shot('panel-artifact-delete-asks'); await keys('return'); await see('deleted', (x) => !titles(x).includes('Spring roadmap'), 25);
   await keys('esc'); await type('strange'); await see('strange', (x) => titles(x)[0].startsWith('Strange')); await keys('cmd+delete', 'return'); await see('asked again: other people can open it', (x) => /is open to others: everyone in your organization/.test(x.note), 25); await shot('panel-artifact-shared'); await keys('esc', 'esc');
+});
+test('the page beside the list gets the mouse, and the search every letter', { timeout: 240000 }, async () => {
+  const seen = path.join(HOME, 'seen-4310.txt'), words = async (text) => { await type(text); await see(`every letter of ${text}`, (p) => p.text === text, 5); };
+  const page = () => ask('page'), said = (w) => w?.text.map((t) => t.match(/^(\d+) clicks, scrolled (\d+)$/)).find(Boolean)?.slice(1).map(Number), spot = (w, x, y) => [w.at[0] + w.at[2] * x, w.at[1] + w.at[3] * y];
+  const strange = async () => { await words('strange'); return until('the page, with its script', async () => { const w = await page(); return said(w)?.[1] === 0 && w; }, 40); };
+  await open(); await list('Artifacts'); await words('quarter'); await keys('esc'); // while it is still starting
+  const w = await strange(); for (let n = 1; n <= 5; n++) { await ask('click', { at: spot(w, .3 + n / 20, .5) }); await until(`click ${n}`, async () => said(await page())?.[0] === n, 5); }
+  await ask('click', { at: spot(w, .3, .5), wheel: -300 }); await until('the wheel', async () => said(await page())?.[1] > 0, 5); await shot('panel-artifact-wheel');
+  for (const text of ['reliability', 'invoice', 'checkout']) { await ask('click', { at: spot(w, .3, .4) }); await keys('esc'); await words(text); await sleep(500); }
+  // a link in it opens in the browser
+  await keys('esc'); await strange(); await ask('click', { at: spot(w, .9, .9) }); await gone(); await until('a visit', () => existsSync(seen) && /Safari/.test(readFileSync(seen, 'utf8')), 60); await sleep(1000); await run('pkill', ['-x', 'Safari']);
 });
 test('⌘R on an artifact goes to the session that made it, or goes on with it', async () => {
   await open(); await list('Artifacts'); await search('invoice exports', 'Invoice exports'); await see('the session that made it', (p) => says(p, '⌘R') === 'go to “Export invoices as PDF”'); await sleep(900); await shot('panel-artifact-session');

@@ -35,7 +35,7 @@ if (!args.includes('-p') || !/Artifact|ToolSearch/.test(at('--tools') || '')) {
   const items = Object.entries(box.PAGES).map(([title, p], i) => ({ title, url: url(i + 1), updatedAt: day(i + 0.1), files: { 'index.html': html(title, p.svg, `<style>body{background:${p.bg}}</style>`) } }));
   // one with files of its own in folders, which also tries what a page may not do, and says on itself what it got
   items.push({ title: 'Strange page 北 & ü', url: url(9), updatedAt: day(9), shared: true, files: {
-    'index.html': html('Strange page', `<main style="font:20px system-ui;padding:40px;height:3000px"><h1>Strange page 北</h1><img src="img/dot one.svg" width="40"><p class="styled">styled by css/page.css</p><ul id="said"></ul><a id="out" href="https://example.com/">a link</a></main>
+    'index.html': html('Strange page', `<main style="font:20px system-ui;padding:40px;height:3000px"><h1>Strange page 北</h1><img src="img/dot one.svg" width="40"><p class="styled">styled by css/page.css</p><ul id="said"></ul><a id="out" href="https://example.com/">a link</a> <input id="name" autofocus></main><a href="http://localhost:4310/" style="position:fixed;right:0;bottom:0;width:40%;height:30%;background:#cfe8de">a link to this computer</a><p id="count" style="position:fixed;right:30px;top:10px"></p>
 <script src="https://cdn.jsdelivr.net/npm/dayjs@1/dayjs.min.js"></script><script src="js/page.js"></script>`, '<link rel="stylesheet" href="css/page.css">'),
     'css/page.css': 'body{background:#fff}.styled{color:#0a7}', 'img/dot one.svg': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#0a7"/></svg>',
     'js/page.js': `const say = (what, ok) => { const li = document.createElement('li'); li.textContent = what + ': ' + ok; said.append(li); };
@@ -43,7 +43,8 @@ say('library from a public host', typeof dayjs); say('own file', 'yes');
 fetch('https://example.com/').then(() => say('network', 'REACHED'), () => say('network', 'blocked'));
 fetch('../../list.json').then((r) => say('file outside', r.status), () => say('file outside', 'blocked'));
 const i = new Image(); i.onload = () => say('picture from the network', 'REACHED'); i.onerror = () => say('picture from the network', 'blocked'); i.src = 'https://www.google.com/favicon.ico';
-window.claude.use('db').then((x) => say('claude', x)); say('popup', window.open('https://example.com/') ? 'OPENED' : 'blocked'); document.querySelector('a').focus();
+window.claude.use('db').then((x) => say('claude', x)); say('popup', window.open('https://example.com/') ? 'OPENED' : 'blocked'); const ask = () => { window.focus(); document.querySelector('#name').focus(); }; ask(); addEventListener('blur', ask); setInterval(ask, 300);
+let clicks = 0; const counted = () => { count.textContent = clicks + ' clicks, scrolled ' + Math.round(scrollY); }; counted(); let still; addEventListener('scroll', () => { clearTimeout(still); still = setTimeout(counted, 200); }); addEventListener('click', (e) => { if (e.isTrusted) { clicks++; counted(); } });
 const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['not wanted'])); a.download = 'fiindz-not-wanted.txt'; document.body.append(a); a.click();
 setTimeout(() => { location.href = 'https://example.com/'; }, 300);` } });
   items.push({ title: 'Team handbook', url: url(10), updatedAt: day(12), kind: 'Docs' }, { title: 'Quarter review', url: url(11), updatedAt: day(14), kind: 'Slides' });

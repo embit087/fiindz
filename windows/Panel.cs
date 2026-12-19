@@ -466,6 +466,8 @@ namespace Fiindz {
     [DllImport("user32")] public static extern bool LockSetForegroundWindow(uint how); // 1: no other program may come to the front, 2: again as usual; a click always may
     [DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, out Box r);
     [DllImport("user32")] public static extern bool IsIconic(IntPtr h);
+    [DllImport("user32")] public static extern bool IsChild(IntPtr of, IntPtr h);
+    [DllImport("user32")] public static extern IntPtr SetFocus(IntPtr h);
     [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32")] public static extern IntPtr MonitorFromWindow(IntPtr h, int other);
     [DllImport("user32")] public static extern bool GetMonitorInfoW(IntPtr h, ref Monitor m);
@@ -619,11 +621,16 @@ namespace Fiindz {
       source.CompositionTarget.BackgroundColor = Colors.Transparent; var all = new Box { left = -1, top = -1, right = -1, bottom = -1 }; Win32.DwmExtendFrameIntoClientArea(handle, ref all);
       foreach (var x in new[] { new[] { 33, 2 }, new[] { 20, 1 }, new[] { 38, 3 }, new[] { 3, 1 } }) Win32.DwmSetWindowAttribute(handle, x[0], ref x[1], 4);
       Win32.SetWindowLongW(handle, -20, Win32.GetWindowLongW(handle, -20) | 0x80); // not in Alt+Tab
-      source.AddHook((IntPtr h, int what, IntPtr w, IntPtr l, ref bool handled) => { if (what == 0x112 && (w.ToInt64() & 0xFFF0) == 0xF100) handled = true; return IntPtr.Zero; }); // letting go of Alt would open the window menu, and that takes the next key
+      source.AddHook((IntPtr h, int what, IntPtr w, IntPtr l, ref bool handled) => {
+        if (what == 0x112 && (w.ToInt64() & 0xFFF0) == 0xF100) handled = true; // letting go of Alt would open the window menu, and that takes the next key
+        else if (what == 8 && Win32.IsChild(handle, w)) window.Dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(Keep));
+        else if (what >= 0x200 && what <= 0x20E && pages != null) handled = pages.Mouse(what, w);
+        return IntPtr.Zero;
+      });
       window.Closing += (s, e) => { e.Cancel = true; Hide(true); };
       window.Deactivated += (s, e) => { if (DateTime.UtcNow < held) Back(); else Hide(false); };
       // Chinese, Japanese and Korean input takes some keys first (the arrows too): they are for a word only while there is one
-      window.PreviewKeyDown += (s, e) => { var ime = e.Key == Key.ImeProcessed; if (!(ime && composing) && Pressed(ime ? e.ImeProcessedKey : e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers)) e.Handled = true; };
+      window.PreviewKeyDown += (s, e) => { if (pages != null) pages.Turn(false); var ime = e.Key == Key.ImeProcessed; if (!(ime && composing) && Pressed(ime ? e.ImeProcessedKey : e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers)) e.Handled = true; };
 
       // while a word is put together (Chinese, Japanese, Korean) its letters are in the box, but they are no search yet
       Action typed = () => { if (!composing && window.IsVisible) search.Typed(known = field.Text); Part<TextBlock>("Hint").Visibility = field.Text == "" ? Visibility.Visible : Visibility.Hidden; };
@@ -689,7 +696,7 @@ namespace Fiindz {
     static void DrawPage(Row row) {
       var page = search.page != null && search.page.id == search.selected ? search.page : null; var ready = page != null && page.state == "ready" && failed == null; var holder = Part<Border>("Web"); var group = row != null && row.group;
       if (pages == null && window.IsVisible) {
-        pages = new Pages(Path.Combine(Here, "web")) { Left = () => Hide(false), Clicked = () => Keyboard.Focus(field) }; pages.Failed = why => { failed = why; Draw(); }; holder.Child = pages;
+        pages = new Pages(Path.Combine(Here, "web")) { Left = () => Hide(false) }; pages.Failed = why => { failed = why; Draw(); }; holder.Child = pages;
       }
       holder.Visibility = ready ? Visibility.Visible : Visibility.Hidden; if (ready && pages != null) pages.Show(page);
       Part<TextBlock>("PageTitle").Text = row == null ? "" : row.title; Part<TextBlock>("PageNote").Text = ready ? page.note : "";
@@ -700,6 +707,9 @@ namespace Fiindz {
       Part<TextBlock>("WaitAbout").Text = row == null || row.now == "not read yet" ? "" : row.now;
       var note = Part<TextBlock>("WaitNote"); note.Text = page == null ? "" : failed != null && page.state == "ready" ? failed : page.note; note.Foreground = page != null && page.state == "loading" ? Ink.Accent : Ink.Faint;
     }
+
+    // The page beside the list has taken the keyboard: back with it, before the next letter.
+    static void Keep() { if (!window.IsVisible) return; Win32.SetFocus(handle); Keyboard.Focus(field); }
 
     // Windows Terminal comes to the front when one of its tabs closes. The panel asked for that, so it stays where it is.
     static DateTime held;
