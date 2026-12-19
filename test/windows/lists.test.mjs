@@ -4,9 +4,9 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { ask, at, busy, CONFIG, fiindz, forget, inFront, json, keys, named, NPM, plain, portOpen, serve, sessions, shell, shells, shot, sleep, stage, standIn, terminals, TOOLS, type, until } from './stage.mjs';
+import { ask, at, busy, CONFIG, fiindz, forget, inFront, json, keys, MACHINE, named, NPM, plain, portOpen, serve, sessions, shell, shells, shot, sleep, stage, standIn, fromStart, terminals, TOOLS, type, until } from './stage.mjs';
 
-const seen = path.join(TOOLS, 'browser.txt'), others = (w) => w.title === 'Default' || /hosted-compute|wsl\.exe/.test(w.title); // windows of the test machine itself
+const seen = path.join(TOOLS, 'browser.txt'), others = (w) => MACHINE.test(w.title);
 const everyWindow = async () => { for (const w of await terminals()) if (w.minimized && !others(w)) await ask('show', { window: w.window, how: 9 }); };
 let t, config;
 const leave = (...how) => until('the prompt again', async () => /PS [^>]*>$/.test(await t.text()) || (await keys(...(how.length ? how : ['{ESC}'])), await sleep(900), false)); // out of a list, or out of Claude
@@ -27,14 +27,18 @@ test('tty: without words every tab, a number, another search, Esc', async () => 
   await t.list('fiindz tty', /❯ 1 [\s\S]*Enter/); await type('3'); await until('row 3', async () => /❯ 3 /.test(await t.text()));
   await type('roadmap'); await keys('{ENTER}'); await until('the other search', async () => /❯ 1 .*Draft the roadmap/.test(await t.text())); await leave();
 });
-test('tty: a tab in a minimized window comes back', async () => {
-  const w = (await terminals()).find((x) => x.tabs?.map(plain).includes('Draft the roadmap')); await ask('show', { window: w.window, how: 6 });
-  await t.list('fiindz tty roadmap', /❯ 1 .*Draft the roadmap[\s\S]*Enter/); await keys('{ENTER}'); await inFront('the minimized one', (x) => x.window === w.window && plain(x.tab) === 'Draft the roadmap');
+test('tty: the right tab of a minimized window comes back', async () => {
+  const w = (await terminals()).find((x) => x.tabs?.map(plain).includes('Export invoices as PDF')); assert.ok(w.tabs.length > 4 && plain(w.tab) !== 'Export invoices as PDF', 'one of many, and not the one that shows'); await ask('show', { window: w.window, how: 6 });
+  await t.list('fiindz tty invoice', /❯ 1 .*Export invoices as PDF[\s\S]*Enter/); await keys('{ENTER}'); await inFront('the minimized one', (x) => x.window === w.window && plain(x.tab) === 'Export invoices as PDF');
+});
+test('tty: a tab from the Start menu, which Windows hands to Windows Terminal', async () => {
+  await fromStart('cmd.exe', '', at('billing')); await until('its tab', async () => (await named()).some((n) => /System32\\cmd\.exe$/i.test(n))); await sleep(500);
+  await t.list('fiindz tty system32', /❯ 1 .*Administrator: C:.*billing[\s\S]*Enter/i); await shot('list-from-the-start-menu'); await keys('{ENTER}'); await inFront('that one', (w) => /System32\\cmd/i.test(w.tab) && /billing>/.test(w.text)); await type('exit'); await keys('{ENTER}');
 });
 test('tty: Tab marks, Ctrl+G moves the marked tabs into a window that is a group', async () => {
   await t.list('fiindz tty invoice', /❯ 1 .*Export invoices as PDF[\s\S]*Enter/); await keys('{TAB}'); await type('roadmap'); await keys('{ENTER}'); await until('the other search', async () => /❯ 1 .*Draft the roadmap/.test(await t.text())); await keys('{TAB}'); await sleep(400); await shot('list-marked');
   await keys('^g'); await until('a window with the two', async () => (await terminals()).some((w) => w.tabs?.length === 2 && w.tabs.map(plain).sort().join() === 'Draft the roadmap,Export invoices as PDF'), 40);
-  assert.ok((await json('group')).some((g) => g.name === 'invoice' && g.tabs.length === 2));
+  await until('and it is a group', async () => (await json('group')).some((g) => g.name === 'invoice' && g.tabs.length === 2));
 });
 test('group: Enter shows that window and minimizes the others', async () => {
   await t.list('fiindz group', /invoice[\s\S]*Enter/); await shot('list-group'); await keys('{ENTER}');
@@ -74,6 +78,15 @@ test('-o uses the browser of Windows', async () => {
   const visits = path.join(TOOLS, 'seen-4310.txt'); forget(visits); writeFileSync(CONFIG, config);
   await t.run('fiindz -o :4310'); await until('a visit', () => existsSync(visits) && /Mozilla/.test(readFileSync(visits, 'utf8')), 60); await sleep(3000); await shot('opened-in-the-browser');
   execFileSync('powershell.exe', ['-NoProfile', '-Command', 'Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0']);
+});
+test('"browser" in the config: another one', async () => {
+  const visits = path.join(TOOLS, 'seen-4310.txt'), chrome = ['ProgramFiles', 'ProgramFiles(x86)'].map((v) => path.join(process.env[v] || '', 'Google', 'Chrome', 'Application', 'chrome.exe')).find(existsSync); assert.ok(chrome, 'Chrome is on the test machines');
+  for (const name of ['chrome', chrome]) {
+    forget(visits); writeFileSync(CONFIG, JSON.stringify({ ...JSON.parse(config), browser: name })); assert.equal((await fiindz('-o', ':4310')).code, 0);
+    await until(`a visit by ${name}`, () => existsSync(visits) && /Chrome/.test(readFileSync(visits, 'utf8')) && !/Edg/.test(readFileSync(visits, 'utf8')), 60);
+    execFileSync('powershell.exe', ['-NoProfile', '-Command', 'Get-Process chrome -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0']); await sleep(800);
+  }
+  writeFileSync(CONFIG, config);
 });
 test('-k asks, and y stops the server', async () => {
   await t.list('fiindz -k :4310', /\[y\/N\]/); await shot('kill-asks'); await type('n'); await keys('{ENTER}'); await sleep(800); assert.equal(await portOpen(4310), true);

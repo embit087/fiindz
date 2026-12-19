@@ -505,7 +505,7 @@ namespace Fiindz {
     static void Start(string node, string script, string keys) {
       var words = new[] { Me, "panel", node, script, Free(keys).name }.Select(w => "\"" + w + "\""); Stop();
       using (var k = Registry.CurrentUser.CreateSubKey(SignIn)) k.SetValue(Name, string.Join(" ", words));
-      foreach (string v in Environment.GetEnvironmentVariables().Keys) if (v.StartsWith("CLAUDE") || v.StartsWith("WT_")) Environment.SetEnvironmentVariable(v, null); // those of the tab where it was started
+      Fresh.Use(); // and not what is set in the tab where this was typed
       using (Process.Start(new ProcessStartInfo(Me, string.Join(" ", words.Skip(1))) { UseShellExecute = true, WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })) { }
       for (var i = 0; Running() == IntPtr.Zero; i++) { if (i > 150) throw new Problem("the panel did not start"); Thread.Sleep(100); }
     }

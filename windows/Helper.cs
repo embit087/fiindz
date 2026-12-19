@@ -10,6 +10,7 @@
 //   close <pane>…           closes those tabs
 //   move <pane>…            moves those tabs into one window of their own
 //   only <window> <w>…      shows the first window and minimizes the others
+//   environment             the variables a program gets that this person starts now, as { name: value }
 //   trash                   moves the files named on stdin (one per line) to the Recycle Bin
 //   open [browser]          opens the addresses on stdin
 //   encode <pid>            the lines on stdin in the letters that the console of that process expects
@@ -188,7 +189,7 @@ static class Ports {
 
 // ───────────────────────── Windows Terminal ─────────────────────────
 
-class Pane { public uint host; public long start; public List<Proc> procs; public string title; public Tab tab; }
+class Pane { public uint host; public long start; public List<Proc> procs; public string title; public IntPtr window; public Tab tab; }
 class Tab {
   public Window window; public AutomationElement item; public string id, name; public bool selected;
   public bool Ring { get { return item.FindFirst(TreeScope.Children, new PropertyCondition(AutomationElement.AutomationIdProperty, "HeaderProgressRing")) != null; } }
@@ -198,6 +199,8 @@ class Window { public IntPtr handle; public int order; public string title; publ
 static class Terminal {
   [DllImport("kernel32", SetLastError = true)] static extern bool AttachConsole(uint pid);
   [DllImport("kernel32")] static extern bool FreeConsole();
+  [DllImport("kernel32")] static extern IntPtr GetConsoleWindow();
+  [DllImport("user32")] static extern IntPtr GetAncestor(IntPtr h, uint what);
   [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern uint GetConsoleTitleW(StringBuilder s, uint n);
   [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern bool SetConsoleTitleW(string s);
   [DllImport("kernel32")] public static extern bool SetConsoleCtrlHandler(IntPtr handler, bool add);
@@ -231,13 +234,13 @@ static class Terminal {
   public static List<Window> Windows() {
     var list = new List<Window>(); var front = GetForegroundWindow();
     EnumWindows((h, l) => { // from front to back
-      var s = new StringBuilder(64); GetClassNameW(h, s, 64);
-      if (s.ToString() == "CASCADIA_HOSTING_WINDOW_CLASS" && IsWindowVisible(h)) { var t = new StringBuilder(1024); GetWindowTextW(h, t, 1024); list.Add(new Window { handle = h, order = list.Count, title = t.ToString(), minimized = IsIconic(h), front = h == front }); }
+      if (IsTerminal(h) && IsWindowVisible(h)) { var t = new StringBuilder(1024); GetWindowTextW(h, t, 1024); list.Add(new Window { handle = h, order = list.Count, title = t.ToString(), minimized = IsIconic(h), front = h == front }); }
       return true;
     }, IntPtr.Zero);
     foreach (var w in list) { try { Read(w); } catch (ElementNotAvailableException) { } }
     return list;
   }
+  static bool IsTerminal(IntPtr h) { var s = new StringBuilder(64); GetClassNameW(h, s, 64); return s.ToString() == "CASCADIA_HOSTING_WINDOW_CLASS"; }
   static void Read(Window w) {
     w.tabs.Clear();
     var root = AutomationElement.FromHandle(w.handle); var bar = root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "TabListView"));
@@ -250,19 +253,21 @@ static class Terminal {
 
   // the console hosts that belong to Windows Terminal, and not to an editor or to a window of their own
   public static HashSet<uint> Hosts(Dictionary<uint, Proc> all) {
-    var homes = new HashSet<string>(all.Values.Where(IsTerminal).Where(p => p.path != null).Select(p => Path.GetDirectoryName(p.path)), StringComparer.OrdinalIgnoreCase);
-    Func<Proc, bool> its = host => {
-      Proc up; if (!host.name.Equals("OpenConsole.exe", StringComparison.OrdinalIgnoreCase)) return false;
-      // a program started elsewhere, such as from the Start menu, is handed to Windows Terminal: its host has another parent
-      return (all.TryGetValue(host.ppid, out up) && IsTerminal(up)) || (host.path != null && homes.Contains(Path.GetDirectoryName(host.path)) && (host.cmd ?? "").IndexOf("-Embedding", StringComparison.OrdinalIgnoreCase) >= 0);
-    };
-    return new HashSet<uint>(all.Values.Where(its).Select(p => p.pid));
+    Proc up; var open = all.Values.Where(p => p.name.Equals("OpenConsole.exe", StringComparison.OrdinalIgnoreCase)).ToList();
+    var its = new HashSet<uint>(open.Where(p => all.TryGetValue(p.ppid, out up) && IsTerminal(up)).Select(p => p.pid));
+    // A program started elsewhere, from the Start menu or with Win+R, gets a console of Windows itself, which hands it to Windows
+    // Terminal. Windows goes on to name the first one as its host, so each of those is asked where it is shown.
+    var handed = open.Count(p => (p.cmd ?? "").IndexOf("-Embedding", StringComparison.OrdinalIgnoreCase) >= 0);
+    if (handed > 0) foreach (var g in all.Values.Where(p => p.host != 0 && !its.Contains(p.host)).GroupBy(p => p.host)) {
+      var home = IntPtr.Zero; if (In(g, () => home = Home()) && home != IntPtr.Zero && its.Add(g.Key) && --handed == 0) break;
+    }
+    return its;
   }
   public static List<Pane> Panes(Dictionary<uint, Proc> all) {
     var list = new List<Pane>();
-    foreach (var g in all.Values.Where(p => p.pane != 0).GroupBy(p => p.pane)) {
+    foreach (var g in all.Values.Where(p => p.pane != 0 && all.ContainsKey(p.pane)).GroupBy(p => p.pane)) {
       var pane = new Pane { host = g.Key, start = all[g.Key].start, procs = g.OrderBy(p => p.start).ToList() };
-      if (In(pane, () => pane.title = Title())) list.Add(pane);
+      if (In(pane.procs, () => { pane.title = Title(); pane.window = Home(); })) list.Add(pane);
     }
     return list;
   }
@@ -271,10 +276,13 @@ static class Terminal {
   // ── inside a console ──
   [DllImport("kernel32")] static extern uint GetConsoleOutputCP();
   public static int CodePage(uint pid) { FreeConsole(); if (!AttachConsole(pid)) return 0; try { return (int)GetConsoleOutputCP(); } finally { FreeConsole(); } }
-  static bool In(Pane p, Action act) {
-    foreach (var x in p.procs) { FreeConsole(); if (!AttachConsole(x.pid)) continue; try { act(); return true; } finally { FreeConsole(); } }
+  static bool In(Pane p, Action act) { return In(p.procs, act); }
+  static bool In(IEnumerable<Proc> procs, Action act) {
+    foreach (var x in procs) { FreeConsole(); if (!AttachConsole(x.pid)) continue; try { act(); return true; } finally { FreeConsole(); } }
     return false;
   }
+  // The window of Windows Terminal that shows this console: it owns the hidden window every console has. Zero: an older version does not say.
+  static IntPtr Home() { var h = GetConsoleWindow(); if (h == IntPtr.Zero) return h; h = GetAncestor(h, 3); return IsTerminal(h) ? h : IntPtr.Zero; }
   static string Title() { var s = new StringBuilder(4096); GetConsoleTitleW(s, 4096); return s.ToString(); }
   static void Ring(bool on) {
     var h = CreateFileW("CONOUT$", 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero); uint mode, n;
@@ -290,17 +298,22 @@ static class Terminal {
   }
   static void Join(Tab t, Pane p) { p.tab = t; }
   public static void Match(List<Window> windows, List<Pane> panes) {
-    Func<List<Tab>> freeTabs = () => windows.SelectMany(w => w.tabs).Where(t => !panes.Any(p => p.tab == t)).ToList();
-    Func<List<Pane>> freePanes = () => panes.Where(p => p.tab == null).ToList();
     var known = new Dictionary<string, string[]>(); // tab → its pane and its name, the last time
     try { foreach (var l in File.ReadAllLines(Cache)) { var x = l.Split(new[] { ' ' }, 3); known[x[0]] = new[] { x[1], x[2] }; } } catch { }
+    foreach (var w in windows) Match(w.tabs, panes.Where(p => p.window == w.handle).ToList(), known);
+    var lost = panes.Where(p => windows.All(w => w.handle != p.window)).ToList(); if (lost.Count > 0) Match(windows.SelectMany(w => w.tabs).Where(t => panes.All(p => p.tab != t)).ToList(), lost, known);
+    try { File.WriteAllLines(Cache, panes.Where(p => p.tab != null && p.tab.item != null).Select(p => p.tab.id + " " + p.host + " " + p.tab.name.Replace('\n', ' '))); } catch { }
+  }
+  static void Match(List<Tab> tabs, List<Pane> panes, Dictionary<string, string[]> known) {
+    Func<List<Tab>> freeTabs = () => tabs.Where(t => !panes.Any(p => p.tab == t)).ToList();
+    Func<List<Pane>> freePanes = () => panes.Where(p => p.tab == null).ToList();
     Action<Func<Tab, Pane, string, bool>> asBefore = same => { foreach (var t in freeTabs()) { string[] was; Pane p; if (known.TryGetValue(t.id, out was) && (p = freePanes().FirstOrDefault(x => x.host.ToString() == was[0])) != null && same(t, p, was[1])) Join(t, p); } };
     asBefore((t, p, name) => Plain(p.title) == Plain(t.name));
 
     Action byTitle = () => { foreach (var g in freePanes().GroupBy(p => Plain(p.title))) { var same = freeTabs().Where(t => Plain(t.name) == g.Key).ToList(); if (same.Count == 1 && g.Count() == 1) Join(same[0], g.First()); } };
     byTitle();
     var twins = freePanes().Where(p => freeTabs().Any(t => Plain(t.name) == Plain(p.title))).ToList();
-    if (twins.Count > 0) Signs(windows, twins);
+    if (twins.Count > 0) Signs(tabs, twins);
     if (freeTabs().Count > 0 && freePanes().Count > 0) { // a title can have changed between the two readings
       foreach (var p in freePanes()) In(p, () => p.title = Title());
       var rest = freeTabs().Where(t => t.item != null).ToList(); foreach (var t in rest) try { t.name = t.item.Current.Name; } catch (ElementNotAvailableException) { }
@@ -309,14 +322,14 @@ static class Terminal {
     asBefore((t, p, name) => t.name == name); // renamed by hand
     if (freeTabs().Any(t => t.item != null)) foreach (var p in freePanes()) Rings(freeTabs().Where(t => t.item != null).ToList(), p);
     if (freeTabs().Count == 1 && freePanes().Count == 1) Join(freeTabs()[0], freePanes()[0]);
-    try { File.WriteAllLines(Cache, panes.Where(p => p.tab != null && p.tab.item != null).Select(p => p.tab.id + " " + p.host + " " + p.tab.name.Replace('\n', ' '))); } catch { }
+    if (tabs.Count == 1 && tabs[0].item != null) foreach (var p in freePanes()) if (p.window == tabs[0].window.handle) Join(tabs[0], p); // panes beside each other in the only tab
   }
   // each of these panes gets a title of its own for a moment
-  static void Signs(List<Window> windows, List<Pane> panes) {
+  static void Signs(List<Tab> tabs, List<Pane> panes) {
     try {
       foreach (var p in panes) In(p, () => { p.title = Title(); SetConsoleTitleW("fiindz " + p.host); });
       Until(900, () => {
-        foreach (var t in windows.SelectMany(w => w.tabs)) {
+        foreach (var t in tabs) {
           if (t.item == null || panes.Any(p => p.tab == t)) continue;
           string now; try { now = t.item.Current.Name; } catch (ElementNotAvailableException) { continue; }
           var hit = panes.FirstOrDefault(p => p.tab == null && now == "fiindz " + p.host); if (hit != null) Join(t, hit);
@@ -357,9 +370,13 @@ static class Terminal {
   static string Lost(Pane p) { return p == null ? "gone" : "Windows Terminal does not say which tab it is in; focus mode hides the tabs"; }
 
   public static string Focus(string id) {
-    List<Window> windows; var p = Find(Look(out windows), id); if (p == null || p.tab == null) return Lost(p);
-    Select(p.tab); Front(p.tab.window.handle);
-    return null;
+    for (var here = false; ; here = true) {
+      List<Window> windows; var p = Find(Look(out windows), id); if (p == null || p.tab == null && p.window == IntPtr.Zero) return Lost(p);
+      var sure = p.tab != null && p.tab.item != null; if (sure) Select(p.tab);
+      Front(sure ? p.tab.window.handle : p.window == IntPtr.Zero ? p.tab.window.handle : p.window);
+      if (sure || here) return null;
+      Thread.Sleep(200); // a minimized window may tell its tabs only when it is there
+    }
   }
 
   public static List<object> Close(IEnumerable<string> ids) {
@@ -447,6 +464,30 @@ static class Terminal {
 
 // ───────────────────────── the rest ─────────────────────────
 
+// The variables of this person as they are set now, like for a program started from the desktop. Those fiindz has itself are
+// from the moment it was started, in a terminal where something else may have been set.
+static class Fresh {
+  [DllImport("userenv", SetLastError = true)] static extern bool CreateEnvironmentBlock(out IntPtr block, IntPtr token, bool inherit);
+  [DllImport("userenv")] static extern bool DestroyEnvironmentBlock(IntPtr block);
+  [DllImport("advapi32")] static extern bool OpenProcessToken(IntPtr h, uint access, out IntPtr token);
+  [DllImport("kernel32")] static extern IntPtr GetCurrentProcess();
+  [DllImport("kernel32")] static extern bool CloseHandle(IntPtr h);
+  public static Dictionary<string, object> Variables() {
+    var all = new Dictionary<string, object>(); IntPtr token, block; if (!OpenProcessToken(GetCurrentProcess(), 0xA, out token)) return all;
+    try {
+      if (!CreateEnvironmentBlock(out block, token, false)) return all;
+      for (var at = block; ; ) { var s = Marshal.PtrToStringUni(at); if (string.IsNullOrEmpty(s)) break; var n = s.IndexOf('=', 1); if (n > 0) all[s.Substring(0, n)] = s.Substring(n + 1); at = (IntPtr)(at.ToInt64() + (s.Length + 1) * 2); }
+      DestroyEnvironmentBlock(block);
+    } finally { CloseHandle(token); }
+    return all;
+  }
+  public static void Use() { // for what this process starts from now on
+    var all = Variables(); if (all.Count == 0) return;
+    foreach (string name in Environment.GetEnvironmentVariables().Keys) if (!all.ContainsKey(name)) Environment.SetEnvironmentVariable(name, null);
+    foreach (var v in all) Environment.SetEnvironmentVariable(v.Key, (string)v.Value);
+  }
+}
+
 static class Files {
   [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Op { public IntPtr window; public uint what; public string from, to; public ushort flags; public bool stopped; public IntPtr map; public string title; }
   [DllImport("shell32", CharSet = CharSet.Unicode)] static extern int SHFileOperationW(ref Op op);
@@ -478,13 +519,13 @@ static class Program {
     var all = Processes.All(); var panes = Terminal.Panes(all); var windows = look ? Terminal.Windows() : new List<Window>(); if (look) Terminal.Match(windows, panes); Proc self; all.TryGetValue(me, out self);
     return new Dictionary<string, object> {
       { "linuxes", Linuxes() }, { "terminal", all.Values.Where(Terminal.IsTerminal).Select(p => p.path ?? "").FirstOrDefault() },
-      // a terminal run as administrator hides its consoles from everything that is not
-      { "hidden", windows.Sum(w => w.tabs.Count) > 0 && panes.Count == 0 },
+      // a terminal run as administrator hides its consoles from everything that is not, and also who runs it
+      { "hidden", windows.Count > 0 && panes.Count == 0 && all.Values.Where(Terminal.IsTerminal).All(p => p.user == null) },
       { "panes", panes.Select(p => {
-        var t = p.tab; var wsl = p.procs.FirstOrDefault(x => x.name.Equals("wsl.exe", StringComparison.OrdinalIgnoreCase));
+        var t = p.tab; var w = t != null ? t.window : windows.FirstOrDefault(x => x.handle == p.window); var wsl = p.procs.FirstOrDefault(x => x.name.Equals("wsl.exe", StringComparison.OrdinalIgnoreCase));
         return new Dictionary<string, object> {
           { "pane", p.host }, { "start", p.start }, { "title", p.title }, { "self", self != null && self.host == p.host }, { "procs", p.procs.Select(x => x.Row(true)) }, { "wt", wsl == null ? null : Processes.Variable(wsl.pid, "WT_SESSION") },
-          { "window", t == null ? (object)null : t.window.handle }, { "order", t == null ? 999 : t.window.order }, { "selected", t != null && t.selected }, { "minimized", t != null && t.window.minimized }, { "front", t != null && t.window.front },
+          { "window", w == null ? (object)null : w.handle }, { "order", w == null ? 999 : w.order }, { "selected", t != null && t.selected }, { "minimized", w != null && w.minimized }, { "front", w != null && w.front },
         };
       }) },
     };
@@ -521,6 +562,7 @@ static class Program {
       case "trash": Files.Trash(Input()); return Done(null);
       case "open": foreach (var url in Input()) { using (Process.Start(a.Length > 1 ? new ProcessStartInfo(a[1], "\"" + url + "\"") { UseShellExecute = true } : new ProcessStartInfo(url) { UseShellExecute = true })) { } Thread.Sleep(80); } return Done(null);
       case "linuxes": return Linuxes();
+      case "environment": return Fresh.Variables();
       case "encode": return Encode(uint.Parse(a[1]), Input());
       case "languages": using (var k = Registry.CurrentUser.OpenSubKey(@"Control Panel\International\User Profile")) return (k == null ? null : k.GetValue("Languages") as string[]) ?? new[] { CultureInfo.CurrentUICulture.Name };
       case "panel": Fiindz.App.Run(a[1], a[2], a[3]); return null;

@@ -2481,7 +2481,7 @@ async function serveTty(ctx) {
       } catch (e) { emit({ type: 'failed', note: e.message }); }
       continue;
     }
-    if (m.go) { emit((await go(m.go, mode).catch(() => false)) ? { type: 'went' } : { type: 'gone', note: mode === 'code' ? 'could not open a tab in that folder' : mode === 'artifacts' ? 'could not open the browser' : undefined }); continue; }
+    if (m.go) { let why; emit((await go(m.go, mode).catch((e) => { if (WINDOWS) why = e.message; return false; })) ? { type: 'went' } : { type: 'gone', note: mode === 'code' ? 'could not open a tab in that folder' : mode === 'artifacts' ? 'could not open the browser' : why }); continue; }
     clearTimeout(timer);
     abort?.abort();
     const q = String(m.q || '').trim();

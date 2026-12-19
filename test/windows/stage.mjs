@@ -16,6 +16,7 @@ export const MADE = 'C:\\made up', at = (...p) => path.join(MADE, ...p), CACHE =
 export const NATIVE = path.join(HOME, '.local', 'bin', 'claude.exe'), CLAUDE = existsSync(NATIVE) ? NATIVE : process.env.PATH.split(';').map((d) => path.join(d, 'claude.cmd')).find(existsSync);
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+export const OWN = /hosted-compute|^Default$/i, MACHINE = /hosted-compute|^Default$|wsl\.exe$/i; // a tab, and the window, of the test machine itself
 let failures = 0;
 // Asks again and again until the answer will do, and takes a picture when it never does. → that answer
 export async function until(what, test, seconds = 20) {
@@ -141,8 +142,9 @@ export async function stage() {
     spawn(process.execPath, [path.join(TOOLS, 'api.mjs'), '4599'], { detached: true, stdio: 'ignore', windowsHide: true, cwd: TOOLS }).unref();
     await until('the made-up API', () => portOpen(4599));
   }
-  await ask('screen', { width: 1920 });
-  for (const w of await ask('windows')) if (/hosted-compute|wsl\.exe$/i.test(w.title)) await ask('show', { window: w.window, how: 6 }); // of the test machine itself
+  await ask('screen', { width: 1920 }); if (/^Windows\.UI\.Core/.test((await front()).class)) await keys('{ESC}'); // a fresh Windows opens its Start menu by itself
+  if (CLAUDE === NATIVE && !process.env.PATH.includes(path.dirname(NATIVE))) process.env.PATH = `${path.dirname(NATIVE)};${process.env.PATH}`; // a tab opened with wt.exe gets the variables of who opens it
+  for (const w of await ask('windows')) if (MACHINE.test(w.title)) await ask('show', { window: w.window, how: 6 });
 }
 
 const tab = (window, dir, ...more) => run('wt.exe', ['-w', window, 'new-tab', ...(more[0] === '--title' ? more.splice(0, 3) : []), '-d', at(dir), ...more]);
@@ -169,9 +171,9 @@ export async function busy() {
 }
 // Ends what runs in every tab, except the one of the test machine itself.
 export async function closeAll() {
-  const panes = (await json('tty')).filter((t) => !/hosted-compute|^Default$/i.test(t.title));
+  const panes = (await json('tty')).filter((t) => !OWN.test(t.title));
   if (panes.length) await run(path.join(programs()[0], 'fiindz.exe'), ['close', ...panes.map((t) => t.tty.replace('pane', ''))]);
-  await ask('drop', { not: 'hosted-compute|^Default$' }); // and those where everything has ended already
+  await ask('drop', { not: OWN.source }); // and those where everything has ended already
 }
 // From here on `claude` is an npm install of a program that has artifacts without an account (claude.mjs).
 export const NPM = path.join(TOOLS, 'npm');
@@ -179,7 +181,11 @@ export function standIn() {
   const dir = NPM; forget(dir, path.join(HOME, '.stand-in.json'), path.join(CACHE, 'artifacts'), path.join(HOME, '.config', 'fiindz', 'artifact-groups.json'));
   execFileSync(process.execPath, [path.join(HERE, 'claude.mjs'), '--shim', dir, CLAUDE]);
   process.env.PATH = `${dir};${process.env.PATH}`;
+  // the panel and the tabs it opens have the variables that are set in Windows
+  execFileSync('powershell.exe', ['-NoProfile', '-Command', `$p = [Environment]::GetEnvironmentVariable('PATH', 'Machine'); if (-not $p.StartsWith('${dir};')) { [Environment]::SetEnvironmentVariable('PATH', '${dir};' + $p, 'Machine') }`]);
 }
+// a program in a tab of its own, as the Start menu or Win+R opens it
+export const fromStart = (file, args, dir) => run('powershell.exe', ['-NoProfile', '-Command', `(New-Object -ComObject Shell.Application).ShellExecute('${file}', '${args}', '${dir}', 'open', 1)`]);
 // the folders with the program fiindz has made here
 export const programs = () => { const dir = path.join(CACHE, 'windows'); return !existsSync(dir) ? [] : readdirSync(dir).filter((n) => existsSync(path.join(dir, n, 'fiindz.exe'))).map((n) => path.join(dir, n)); };
 export const forget = (...files) => files.forEach((f) => rmSync(f, { recursive: true, force: true, maxRetries: 5 }));

@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { before, test } from 'node:test';
-import { ask, at, BIN, CONFIG, fiindz, forget, front, inFront, json, keys, named, panel, plain, portOpen, programs, serve, sessions, shot, sleep, stage, standIn, terminals, TOOLS, type, until } from './stage.mjs';
+import { ask, at, BIN, CONFIG, fiindz, forget, front, inFront, json, keys, MACHINE, named, OWN, panel, plain, portOpen, programs, serve, sessions, shot, sleep, stage, standIn, terminals, TOOLS, type, until } from './stage.mjs';
 
 const KEY = '%+z', titles = (p) => p.rows.map((r) => r.name.split(', ')[0]), on = (p) => p.rows.findIndex((r) => /highlighted/.test(r.status)), marked = (p) => p.rows.filter((r) => /marked/.test(r.status)).map((r) => r.name.split(', ')[0]);
 const see = (what, test, seconds = 15) => until(`the panel: ${what}`, async () => { const p = await panel(); return p && test(p) && p; }, seconds);
@@ -33,7 +33,7 @@ test('--panel on starts it, now and at every sign-in', async () => {
 });
 test('the key opens it over any program, and Esc gives the keyboard back', async () => {
   const p = await open();
-  assert.equal(p.list, 'Open tabs'); assert.deepEqual(new Set(titles(p)), new Set(['Draft the roadmap', 'Müller café menu', 'Export invoices as PDF', 'Fix checkout bug', 'Claude Code', 'Administrator: cmd.exe']));
+  assert.equal(p.list, 'Open tabs'); assert.deepEqual(new Set(titles(p).filter((t) => !OWN.test(t))), new Set(['Draft the roadmap', 'Müller café menu', 'Export invoices as PDF', 'Fix checkout bug', 'Claude Code', 'Administrator: cmd.exe']));
   await shot('panel-open');
   await type('abc'); assert.equal((await panel()).text, 'abc'); assert.equal(await ask('otherText'), '');
   await keys('{ESC}'); assert.equal((await panel()).text, ''); await keys('{ESC}'); await gone();
@@ -82,14 +82,14 @@ test('Tab marks, and Ctrl+Enter moves the marked tabs into a window that is a gr
   await keys('{TAB}'); await see('two marks', (x) => marked(x).length === 2 && x.keys.some((k) => /group 2 as “invoice”/.test(k))); await shot('panel-marked');
   await keys('^{ENTER}'); await gone();
   await until('a window with the two', async () => (await terminals()).some((w) => w.tabs?.length === 2 && w.tabs.map(plain).sort().join() === 'Draft the roadmap,Export invoices as PDF'), 40); await shot('panel-grouped');
-  assert.ok((await json('group')).some((g) => g.name === 'invoice' && g.tabs.length === 2), 'and it is a group');
+  await until('and it is a group', async () => (await json('group')).some((g) => g.name === 'invoice' && g.tabs.length === 2));
 });
 test('the groups: Enter shows that window and minimizes the others', async () => {
   await open(); const p = await list('Groups'); assert.ok(titles(p).includes('invoice')); await shot('panel-groups');
   await type('invoice'); await see('found', (x) => titles(x)[0] === 'invoice' && /match$/.test(x.note)); await keys('{ENTER}'); await gone();
-  await until('only that window', async () => { const w = (await terminals()).filter((x) => x.title !== 'Default' && !/hosted-compute|wsl\.exe/.test(x.title)), shown = w.filter((x) => !x.minimized); return w.length > 1 && shown.length === 1 && shown[0].tabs.map(plain).includes('Draft the roadmap'); });
+  await until('only that window', async () => { const w = (await terminals()).filter((x) => !MACHINE.test(x.title)), shown = w.filter((x) => !x.minimized); return w.length > 1 && shown.length === 1 && shown[0].tabs.map(plain).includes('Draft the roadmap'); });
   await shot('panel-group-shown');
-  for (const w of await terminals()) if (w.minimized && w.title !== 'Default' && !/hosted-compute|wsl\.exe/.test(w.title)) await ask('show', { window: w.window, how: 9 });
+  for (const w of await terminals()) if (w.minimized && !MACHINE.test(w.title)) await ask('show', { window: w.window, how: 9 });
 });
 test('Ctrl+Backspace closes tabs, after it has asked', async () => {
   await open(); await type('cmd'); await see('the cmd tab', (p) => titles(p)[0] === 'Administrator: cmd.exe' && /match$/.test(p.note));
