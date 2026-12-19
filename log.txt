@@ -1,0 +1,88 @@
+┌───┬────────────────────────┬────────────────────────┬───────────┬─────────────────────────────────────────────────────────────────┐
+│ # │ Tab                    │ Folder                 │ Last used │ Now                                                             │
+├───┼────────────────────────┼────────────────────────┼───────────┼─────────────────────────────────────────────────────────────────┤
+│ 1 │ Draft the roadmap      │ C:\made up\Müller café │ 7s ago    │ A first roadmap with four quarters is in roadmap.md.            │
+│ 2 │ Müller café menu       │ C:\made up\Müller café │ 10s ago   │ The menu page shows 北 and ü correctly now.                     │
+│ 3 │ Export invoices as PDF │ C:\made up\billing     │ 19s ago   │ Invoices now export as PDF, one file per month.                 │
+│ 4 │ Fix checkout bug       │ C:\made up\shop        │ 24s ago   │ The cart total was rounded twice. Fixed in cart.js, tests pass. │
+│ 5 │ Administrator: cmd     │ C:\made up\shop        │ —         │ cmd                                                             │
+│ 6 │ Claude Code            │ C:\made up\twins       │ —         │ nothing asked yet                                               │
+│ 7 │ Claude Code            │ C:\made up\twins       │ —         │ nothing asked yet                                               │
+└───┴────────────────────────┴────────────────────────┴───────────┴─────────────────────────────────────────────────────────────────┘
+7 tabs open
+
+=== Ctrl+G in the list
+┌───┬─────────┬──────────────────────┬───────────┬────────────────────────────────────────────┐
+│ # │ Group   │ Window               │ Last used │ Tabs                                       │
+├───┼─────────┼──────────────────────┼───────────┼────────────────────────────────────────────┤
+│ 1 │ invoice │ 2 tabs · this window │ 27s ago   │ Draft the roadmap · Export invoices as PDF │
+└───┴─────────┴──────────────────────┴───────────┴────────────────────────────────────────────┘
+
+=== show only one group
+→ 2 tabs in their own window, group "web work"
+in front: ✳ Fix checkout bug
+[
+  {
+    "n": 1,
+    "fits": false,
+    "match": null,
+    "name": "invoice",
+    "minimized": true,
+    "front": false,
+    "lastUsed": "2026-12-19T12:41:30.584Z",
+    "tabs": [
+      {
+        "title": "Draft the roadmap",
+        "folder": "C:\\made up\\Müller café",
+        "tty": "pane1892"
+      },
+      {
+        "title": "Export invoices as PDF",
+        "folder": "C:\\made up\\billing",
+        "tty": "pane7376"
+      }
+    ]
+  },
+  {
+    "n": 2,
+    "fits": false,
+    "match": null,
+    "name": "web work",
+    "minimized": false,
+    "front": true,
+    "lastUsed": "2026-12-19T12:41:27.508Z",
+    "tabs": [
+      {
+        "title": "Müller café menu",
+        "folder": "C:\\made up\\Müller café",
+        "tty": "pane3260"
+      },
+      {
+        "title": "Fix checkout bug",
+        "folder": "C:\\made up\\shop",
+        "tty": "pane8464"
+      }
+    ]
+  }
+]
+
+=== kill with a question
+┌────┬───────┬─────────┬────────┬──────┬────────────────────────────────┐
+│ #  │ Port  │ Project │ Path   │ PID  │ Process                        │
+├────┼───────┼─────────┼────────┼──────┼────────────────────────────────┤
+│ #1 │ :4599 │ Job     │ C:\job │ 1748 │ node mock-api.mjs 4599 api.log │
+└────┴───────┴─────────┴────────┴──────┴────────────────────────────────┘
+1 running · open: fiindz -o 1 · kill: fiindz -k 1  (with #, quote it: '#1')
+
+=== busy
+┌───┬────────────────────────┬─────────────────┬──────────┬─────────────┐
+│ # │ Session                │ Folder          │ Where    │ Working for │
+├───┼────────────────────────┼─────────────────┼──────────┼─────────────┤
+│ 1 │ Export invoices as PDF │ C:\made up\shop │ pane3904 │ 8s          │
+└───┴────────────────────────┴─────────────────┴──────────┴─────────────┘
+1 of 7 open Claude sessions working
+
+=== open
+↗ :4310 Shop  http://localhost:4310/
+
+[exit 0]
