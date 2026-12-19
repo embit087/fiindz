@@ -47,13 +47,14 @@ const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz', uuid =
 const link = (n) => { let left = BigInt(`0x${uuid(n).replaceAll('-', '')}`), id = ''; for (; left; left /= 58n) id = B58[left % 58n] + id; return `https://claude.ai/artifact/${id}`; };
 const write = (file, text) => { const to = path.join(home, file); mkdirSync(path.dirname(to), { recursive: true }); writeFileSync(to, text, { mode: 0o755 }); return to; };
 const talk = (name, title, ...calls) => {
-  const row = (m, role, content) => ({ type: role, cwd: shop, entrypoint: 'cli', timestamp: new Date(Date.UTC(2026, 10, 3, 9, m)).toISOString(), message: { role, content } });
+  const row = (m, role, content) => ({ type: role, cwd: shop, entrypoint: 'cli', timestamp: new Date(Date.UTC(2026, 10, 3, 9 + 'abcd'.indexOf(name[0]), m)).toISOString(), message: { role, content } });
   const rows = calls.flatMap(([tool, input, answer, is_error], i) => [row(2 * i + 1, 'assistant', [{ type: 'tool_use', id: `toolu_${name[0]}${i}`, name: tool, input }]), row(2 * i + 2, 'user', [{ tool_use_id: `toolu_${name[0]}${i}`, type: 'tool_result', content: [{ type: 'text', text: answer }], is_error }])]);
   write(`.claude/projects/${shop.replace(/[^A-Za-z0-9]/g, '-')}/${name}.jsonl`, [...(title ? [row(0, 'user', title)] : []), ...rows].map((x) => `${JSON.stringify(x)}\n`).join(''));
 };
 const makeUp = () => {
   talk(uuid('a'), 'Plan the spring roadmap', ['Artifact', { file_path: 'x.html', url: link(4) }, `That did not work: ${link(4)}`, true], ['Artifact', { file_path: 'x.html' }, `Published x.html at ${link(1)}`], ['Artifact', { action: 'list' }, `1. ${link(4)}`]);
   talk(uuid('b'), 'Change the roadmap', ['mcp__claude-artifacts__edit_version', { slug: uuid(1) }, `{"url":"${link(1)}"}`], ['mcp__claude_ai_Claude_Docs__update', { ref: {} }, `saved https://claude.ai/code/artifact/${uuid(3)}`]);
+  talk(uuid('d'), 'Correct the roadmap', ['mcp__claude-artifacts__edit_version', { slug: uuid(1) }, `{"url":"${link(1)}"}`]);
   talk(uuid('c'), 'Explain how the invoices are numbered');
   talk(`${uuid('c')}/subagents/agent-1`, '', ['mcp__claude-artifacts__publish_version', { title: 'Billing' }, `{"url":"${link(2)}"}`]); // made by an agent this session has started
   const items = [[4, 'Not from here'], [1, 'Roadmap'], [2, 'Billing'], [3, 'Notes']].map(([n, title], i) => ({ id: link(n).split('/').pop(), title, url: link(n), kind: 'web page', updatedAt: `2026-11-0${9 - i}T09:00:00Z` }));
@@ -62,7 +63,7 @@ const makeUp = () => {
 test('an artifact leads back to the session that made it', async () => {
   makeUp();
   const by = async (...args) => { const r = await run(...args); return [r.code, JSON.parse(r.out).map((x) => [x.title, x.made, x.folder])]; };
-  assert.deepEqual(await by('past', link(1), '--json'), [0, [['Plan the spring roadmap', true, shop], ['Change the roadmap', false, shop]]]);
+  assert.deepEqual(await by('past', link(1), '--json'), [0, [['Plan the spring roadmap', true, shop], ['Correct the roadmap', false, shop], ['Change the roadmap', false, shop]]], 'the one that made it, then the latest change first');
   assert.deepEqual(await by('--json', `https://claude.ai/code/artifact/${uuid(2)}`), [0, [['Explain how the invoices are numbered', true, shop]]], 'the link alone, and an agent made it');
   assert.equal((await run('--path', link(1))).out.trim(), shop);
   assert.match((await run(link(1))).out, /the first one made this artifact, the others changed it/);
@@ -74,18 +75,19 @@ test('an artifact leads back to the session that made it', async () => {
   assert.ok(all[1].session.resume.endsWith(`claude --resume ${uuid('a')}`), all[1].session.resume);
   assert.equal(JSON.parse((await run('artifacts', link(2), '--json')).out)[0].title, 'Billing');
 });
-test('Ctrl-R in the artifacts goes on with that session', { skip: WINDOWS && 'done in Windows Terminal, test/windows', timeout: 60000 }, async () => {
+test('Ctrl-R in the artifacts goes on with that session', { skip: WINDOWS && 'done in Windows Terminal, test/windows', timeout: 60000 }, async (t) => {
   makeUp(); write('stubs/claude', '#!/bin/sh\necho "claude in $PWD: $*"\n');
   const start = `"${process.execPath}" "${bin}" artifacts`, terminal = process.platform === 'darwin' ? `script -q /dev/null ${start}` : `script -qec '${start}' /dev/null`; // a terminal nobody sees
-  const child = spawn('/bin/sh', ['-c', `cat | ${terminal}`], { env: { ...env, TERM: 'xterm', PATH: `${home}/stubs:${env.PATH}` } }); let out = '';
+  const child = spawn('/bin/sh', ['-c', `cat | ${terminal}`], { detached: true, env: { ...env, TERM: 'xterm', PATH: `${home}/stubs:${env.PATH}` } }); let out = '';
+  t.after(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* it has ended */ } });
   const steps = [[/Ctrl-R its session/, '\x12'], [/no session on this computer made this artifact/, '\x1b[B\x12'], [/claude in/]];
   child.stdout.on('data', (d) => { out += d; if (!steps[0]?.[0].test(out)) return; const [, keys] = steps.shift(); if (keys) child.stdin.write(keys); else child.stdin.end(); });
   await new Promise((done) => child.on('close', done));
   assert.ok(out.includes(`claude in ${realpathSync(shop)}: --resume ${uuid('a')}`) || out.includes(`claude in ${shop}: --resume ${uuid('a')}`), out);
 });
-test('the panel goes on with that session in a new tab', { skip: process.platform !== 'darwin' && 'macOS: what Windows does is in test/windows', timeout: 60000 }, async () => {
+test('the panel goes on with that session in a new tab', { skip: process.platform !== 'darwin' && 'macOS: what Windows does is in test/windows', timeout: 60000 }, async (t) => {
   makeUp(); write('stubs/osascript', '#!/bin/sh\ncase "$4" in *NSPerformService*) printf "%s\\n" "$5" "$6" > "$HOME/tab.txt"; echo tab;; *) echo null;; esac\n');
-  const child = spawn(process.execPath, [bin, 'tty', '--serve'], { env: { ...env, PATH: `${home}/stubs:${env.PATH}` } }), said = []; let rest = '', more = () => {};
+  const child = spawn(process.execPath, [bin, 'tty', '--serve'], { env: { ...env, PATH: `${home}/stubs:${env.PATH}` } }), said = []; let rest = '', more = () => {}; t.after(() => child.kill());
   child.stdout.on('data', (d) => { const lines = (rest + d).split('\n'); rest = lines.pop(); said.push(...lines.map((l) => JSON.parse(l))); more(); });
   const until = (what) => new Promise((done) => { more = () => { const hit = said.find(what); if (hit) done(hit); }; more(); }), send = (m) => child.stdin.write(`${JSON.stringify(m)}\n`);
   send({ id: 1, q: '', mode: 'artifacts' });

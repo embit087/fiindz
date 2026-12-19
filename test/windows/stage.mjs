@@ -142,7 +142,8 @@ export async function stage() {
   const known = Object.fromEntries(['shop', 'billing', 'Müller café', '北 garden', 'twins'].flatMap((n) => [at(n), at(n).replaceAll('\\', '/')]).map((p) => [p, { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true, allowedTools: [], ...(/billing$/.test(p) && publishes) }]));
   const file = path.join(HOME, '.claude.json'), before = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
   if (!before.projects?.[at('北 garden')]) writeFileSync(file, JSON.stringify({ ...before, hasCompletedOnboarding: true, lastOnboardingVersion: '99.0.0', theme: 'dark', numStartups: 5, bypassPermissionsModeAccepted: true, customApiKeyResponses: { approved: [ENV.ANTHROPIC_API_KEY.slice(-20)], rejected: [] }, projects: { ...before.projects, ...known } }));
-  if (!existsSync(path.join(HOME, '.claude', 'settings.json'))) put(path.join(HOME, '.claude', 'settings.json'), JSON.stringify({ theme: 'dark', skipDangerousModePermissionPrompt: true, permissions: { allow: ['mcp__claude-artifacts__publish_version'] } }));
+  const settings = path.join(HOME, '.claude', 'settings.json'), own = existsSync(settings) ? JSON.parse(readFileSync(settings, 'utf8')) : {}; // its installer leaves one
+  put(settings, JSON.stringify({ ...own, theme: 'dark', skipDangerousModePermissionPrompt: true, permissions: { allow: ['mcp__claude-artifacts__publish_version'] } }));
   for (const [k, v] of Object.entries(ENV)) { process.env[k] = v; execFileSync('reg', ['add', 'HKCU\\Environment', '/v', k, '/d', v, '/f'], { stdio: 'ignore' }); } // where Windows Terminal takes it from
   mkdirSync(TOOLS, { recursive: true }); for (const f of ['api.mjs', 'mcp.mjs']) copyFileSync(path.join(HERE, f), path.join(TOOLS, f));
   if (!(await portOpen(4599))) {
@@ -163,10 +164,11 @@ export async function sessions() {
   if (want.every((t) => have.filter((h) => h === t).length === want.filter((w) => w === t).length)) return;
   await closeAll();
   // an artifact has one maker: the session of an earlier test that made the same one is not there any more
-  const earlier = path.join(HOME, '.claude', 'projects', at('billing').replace(/[^a-zA-Z0-9]/g, '-')); await until('its sessions to be gone', () => { forget(earlier); return !existsSync(earlier); });
+  const billing = path.join(HOME, '.claude', 'projects', at('billing').replace(/[^a-zA-Z0-9]/g, '-')); await until('its sessions to be gone', () => { forget(billing); return !existsSync(billing); });
   const shows = (t, n = 1) => until(`a tab called ${t}`, async () => (await named()).filter((x) => x === t).length >= n, 60);
   await tab('made-up', 'shop', CLAUDE, 'Please fix the checkout bug'); await shows('Fix checkout bug');
   await tab('made-up', 'billing', 'cmd.exe', '/k', CLAUDE, 'Export the invoice list'); await shows('Export invoices as PDF');
+  await until('the artifact it publishes', () => readdirSync(billing).some((n) => n.endsWith('.jsonl') && /"tool_result"[^\n]*claude\.ai\/artifact/.test(readFileSync(path.join(billing, n), 'utf8'))), 40);
   await tab('made-up', 'twins', 'powershell.exe', '-NoLogo', '-NoExit', '-Command', 'claude'); await shows('Claude Code');
   await tab('made-up', '北 garden', 'powershell.exe', '-NoLogo', '-NoExit', '-Command', 'claude'); await shows('Claude Code', 2);
   await tab('made-up', 'shop', 'cmd.exe');

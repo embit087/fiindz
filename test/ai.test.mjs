@@ -34,8 +34,9 @@ test('on: a search of past sessions sends the words you type, and nothing of a s
   assert.match(first.title, /^Give the accountant a CSV/, 'found by a word that nobody typed'); assert.deepEqual([what, key, asked.input, asked.store, more.length], ['responses', `Bearer ${KEY}`, 'spreadsheet download', false, 0]); assert.match(asked.instructions, /The sessions are in \w/);
   has(JSON.stringify(asked), [], ['accountant', 'laces', 'size chart', 'reports', 'shoes', home]);
 });
-test('on: the link of an artifact, and everything with --no-ai, sends nothing', async () => {
+test('on: the link of an artifact, and everything with --no-ai or FIINDZ_AI=0, sends nothing', async () => {
   for (const args of [['past', LINK], [LINK], ['past', 'spreadsheet download', '--no-ai'], ['shoes', '--no-ai'], ['45681', '--no-ai']]) await run({}, ...args, '--json');
+  for (const args of [['past', 'spreadsheet download'], ['shoes']]) await run({ FIINDZ_AI: '0' }, ...args, '--json');
   assert.deepEqual(sent(), []);
 });
 test('on: two projects that could be meant send folder, package name, heading and where the port is set, but no line of a file', async () => {
