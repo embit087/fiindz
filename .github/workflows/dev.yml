@@ -1,0 +1,22 @@
+name: dev machine
+on:
+  push:
+    branches: [windows-dev]
+permissions:
+  contents: write
+jobs:
+  dev:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: x64 }
+          - { os: windows-11-arm, name: arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: lts/* }
+      - run: node agent.mjs ${{ matrix.name }}
+        env: { TOKEN: '${{ github.token }}', REPO: '${{ github.repository }}' }
