@@ -40,7 +40,7 @@
   ],
   "private": true,
   "scripts": {
-    "test": "node --test test/fiindz.test.mjs",
+    "test": "node --test test/fiindz.test.mjs test/ai.test.mjs",
     "test:windows": "node --test --test-concurrency=1 --test-reporter=spec test/windows/commands.test.mjs test/windows/lists.test.mjs test/windows/panel.test.mjs",
     "docs": "node docs/build.mjs",
     "deploy": "node docs/build.mjs && wrangler deploy --config deploy/wrangler.jsonc",

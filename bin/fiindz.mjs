@@ -824,7 +824,7 @@ async function aiRerank(query, results, ctx) {
   const candidates = top.map((r, i) => ({
     id: String(i), path: r.path, package_name: r.name || null, readme_heading: r.title || null, running: !!r.live,
     git_worktree_or_copy: isCopy(r.path), last_modified: r.mtime ? new Date(r.mtime).toISOString().slice(0, 10) : null,
-    evidence: (r.evidence || []).slice(0, 4).map((e) => `:${e.port} from ${e.source}${e.default ? ' (framework default)' : ''}: ${e.detail}`),
+    evidence: (r.evidence || []).slice(0, 4).map((e) => `:${e.port} from ${e.source}${e.default ? ' (framework default)' : ''}`), // not the line itself: a dev script can have a key in it
   }));
   const out = await askAI(ctx.ai, 'rank_projects', RANK_SCHEMA, RANK_INSTRUCTIONS, JSON.stringify({ query, candidates }));
   if (!out?.ranked?.length) return results;
@@ -2686,10 +2686,13 @@ async function runAi(cfg, how) {
   if (how === 'off') { try { await keep({ ai: false }); } catch (e) { return fail(e.message); } return console.log('AI is off: nothing goes to OpenAI.'); }
   console.log(`AI is ${now ? green('on') : yellow('off')}. When it is on, fiindz sends this to OpenAI, with your key:
 
-  ${bold('looking up a project')}        what you type, folder paths, package names and README headings
-  ${bold('searching the open tabs')}     the title, folder and latest recap of every tab, and what you typed in it, shortened.
-                              Keys and passwords are masked by pattern, which can miss some
-  ${bold('past sessions, artifacts')}    only what you type in the search
+  ${bold('looking up a project')}        what you type, and of the projects that could be meant the folder, package name, README heading,
+                              whether it runs, which file sets its port and the day of the last change
+  ${bold('naming a project')}            when it is shown for the first time: its folder and the three above it, package name and
+                              description, README heading and page title
+  ${bold('searching the open tabs')}     of every tab the title, folder, program, time of last use, latest recap (or Claude's last answer)
+                              and what you typed in it, shortened. Keys and passwords are masked by pattern, which can miss some
+  ${bold('past sessions, artifacts')}    only what you type in the search, and which languages you use
 `);
   if (how === 'show') return console.log(dim(now ? 'fiindz --ai off turns it off' : 'fiindz --ai on turns it on'));
   if (!now && !flags.yes) {
@@ -2777,8 +2780,8 @@ options
 How it decides: a process listening on the port wins (lsof → its working folder →
 the project root). Otherwise it uses an index of port settings in your projects
 (dev/start scripts, .env PORT, vite/astro server.port, docker compose, wrangler).
-With AI turned on (fiindz --ai on) an OpenAI model breaks ties, reads loose descriptions and
-names projects. It only sees folder names, package names and README headings.
+With AI turned on an OpenAI model breaks ties, reads loose descriptions and names projects.
+fiindz --ai lists what it sees: folders, package names, README headings and the like, no code.
 tty is different: it sends each tab's title, folder, latest recap and the prompts
 you typed there (shortened, credentials masked) to the OpenAI Decisions API.
 With AI off it matches words on this machine only.

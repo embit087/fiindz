@@ -30,7 +30,7 @@ How to install it is in the [README](../README.md).
 | Deleting a past session | macOS 15 or later, for its `trash` command, and Windows |
 | Better search | Your own OpenAI API key, with AI turned on |
 
-Every push is tested on macOS, Ubuntu, Windows Server 2025 and Windows 11, with Node 20 and the current LTS. On Windows the tests use a real Windows Terminal and press the real keys. Artifacts are the exception: a test machine has no claude.ai account, so there a stand-in with made-up pages answers in the place of Claude Code. Not tested at all: Windows 10.
+Every push is tested on macOS, Ubuntu, Windows Server 2025 and Windows 11, with Node 20 and the current LTS. On Windows the tests use a real Windows Terminal and press the real keys. What fiindz would send to OpenAI is tested as well, against [the list below](#what-leaves-your-computer). Artifacts are the exception: a test machine has no claude.ai account, so there a stand-in with made-up pages answers in the place of Claude Code. Not tested at all: Windows 10.
 
 ## What leaves your computer
 
@@ -38,9 +38,10 @@ AI is off until you run `fiindz --ai on`, also when `OPENAI_API_KEY` is set. Wit
 
 | With AI on, when you | OpenAI gets |
 | --- | --- |
-| look up a project and the exact answer is unsure | what you typed, folder paths, package names, README headings |
-| search the open tabs or groups | the title, folder and latest recap of every tab and what you typed in it, shortened. Credentials are masked by pattern, which can miss some, such as a password typed as plain words |
-| search past sessions or artifacts | only the words you type |
+| look up a project and the exact answer is unsure | what you typed, and of the projects that could be meant the folder path, package name, README heading, whether it runs, which file sets its port and the day of the last change |
+| see a project for the first time | its folder and the three above it, package name and description, README heading and page title, to give it a readable name |
+| search the open tabs or groups | of every tab the title, folder, program, time of last use, latest recap (Claude's last answer when there is none) and what you typed in it, shortened. Credentials are masked by pattern, which can miss some, such as a password typed as plain words |
+| search past sessions or artifacts | only the words you type, and which languages you use |
 
 The list of artifacts and their pages come from claude.ai through your own Claude Code. Previews load scripts, styles and fonts from public hosts, as the page itself does. Everything fiindz keeps is on your computer, see [Files](#files).
 
@@ -350,7 +351,7 @@ open: fiindz -o 4,5 · kill: fiindz -k 4,5  (with #, quote it: '#4,#5')
 
 1. **Running process (exact).** `lsof` finds the PID listening on the port; on Linux `/proc` does, and on Windows the program in `windows/`. Only your own processes are seen. Its working folder, walked up to the nearest `package.json`, `.git`, `pyproject.toml` or similar, gives the project root. Docker ports are resolved through the compose `working_dir` label.
 2. **Config index (exact).** Every project under `roots` is indexed with the ports its files set: dev/start scripts (`-p`, `--port`, `PORT=`), `.env` `PORT`, vite/astro/nuxt `server.port`, docker compose, wrangler, and Procfile. Framework defaults (Next 3000, Vite 5173, wrangler 8787 and so on) rank last. Git worktrees (`.git` is a file) and archive/backup copies rank below the main checkout.
-3. **OpenAI model (fallback only, with AI on).** It runs on gpt-5.4-mini with Structured Outputs, so the reply is fixed JSON. It is called only when the exact ranking is unsure: two different projects scoring about the same, a typo match, or a 4+ word description. Its reason is printed under the table. It also names projects (`nl-shop-next` → "Northern Lights"). Naming runs in a detached background process and is cached, so it never adds wait time. The model sees folder paths, package names, README headings and your query, nothing else.
+3. **OpenAI model (fallback only, with AI on).** It runs on gpt-5.4-mini with Structured Outputs, so the reply is fixed JSON. It is called only when the exact ranking is unsure: two different projects scoring about the same, a typo match, or a 4+ word description. Its reason is printed under the table. It also names projects (`nl-shop-next` → "Northern Lights"). Naming runs in a detached background process and is cached, so it never adds wait time. What it sees is under [What leaves your computer](#what-leaves-your-computer): no code and no settings.
 
 An index of 3,000 projects takes about 3 to 4s to build. It is refreshed in the background once a day, and re-scanned on a miss if it is older than 5 minutes.
 

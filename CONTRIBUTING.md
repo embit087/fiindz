@@ -5,7 +5,7 @@ Bug reports, small fixes and "it broke on my machine" are all welcome. For anyth
 ```sh
 git clone https://github.com/embit087/fiindz && cd fiindz
 npm link        # `fiindz` now runs this folder
-npm test        # about three seconds
+npm test        # about ten seconds
 ```
 
 That is the whole setup. There is no build step and there are no dependencies, and both are meant to stay that way. If something needs a package, it probably needs to be smaller.
@@ -28,7 +28,7 @@ The Windows part is C# 5, because that is what the compiler in every Windows spe
 
 ## Tests
 
-`npm test` runs on macOS, Linux and Windows: an empty home folder, a made-up project, a real server.
+`npm test` runs on macOS, Linux and Windows: an empty home folder, made-up projects and sessions, a real server, and a stand-in for OpenAI that writes down what it is sent. If your change sends something new, `test/ai.test.mjs` and the table in the manual have to know about it.
 
 `npm run test:windows` is the big one. It opens Windows Terminal with made-up Claude Code sessions, presses the real keys, and saves a picture of every step in `C:\shots`. It takes the screen, the keyboard and parts of the machine's settings, and it closes every tab it finds. Run it in a virtual machine you do not love, or let GitHub do it: both run on every push, on macOS, Ubuntu, Windows Server 2025 and Windows 11, with Node 20 and the current LTS. The pictures are attached to each run.
 
