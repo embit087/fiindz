@@ -104,5 +104,5 @@ test('-k asks, and y stops the server', async () => {
 });
 test('the prompt of fiindz itself, and the question before AI is turned on', async () => {
   await t.list('fiindz', /:ls|paste/); await type('4310'); await keys('{ENTER}'); await until('the project', async () => /made up\\shop/.test(await t.text())); await type(':ls'); await keys('{ENTER}'); await until('the list', async () => /\d running · open/.test(await t.text())); await shot('prompt'); await type(':q'); await keys('{ENTER}'); await until('the prompt of PowerShell', async () => /PS [^>]*>$/.test(await t.text()));
-  await t.list('fiindz --ai on', /\[y\/N\]/); await shot('ai-asks'); await type('n'); await keys('{ENTER}'); await sleep(600); assert.match((await fiindz('--doctor')).out, /AI +off/);
+  await t.list('fiindz --ai on', /\[y\/N\]/); await shot('ai-asks'); assert.match(await t.text(), /README\s+heading, whether/, 'lines are broken between words'); await type('n'); await keys('{ENTER}'); await sleep(600); assert.match((await fiindz('--doctor')).out, /AI +off/);
 });

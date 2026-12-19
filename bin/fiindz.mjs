@@ -162,6 +162,24 @@ function charWidth(cp) {
   return 1;
 }
 function strWidth(s) { let w = 0; for (const ch of String(s).replace(ANSI, '')) w += charWidth(ch.codePointAt(0)); return w; }
+// Lines that are wider than the window, broken between words; the rest goes under the words, not under the command before them.
+function fitted(text, width = process.stdout.columns) {
+  if (!width) return text;
+  const lines = text.split('\n'), out = [];
+  while (lines.length) {
+    const line = lines.shift();
+    if (strWidth(line) < width) { out.push(line); continue; }
+    let [, row, words] = line.match(/^(\s*\S.*?\s{2,}|\s*)(\S.*)$/), under = strWidth(row), fresh = true;
+    while (lines[0]?.startsWith(' '.repeat(under)) && /^[^\sA-Z]/.test(lines[0].slice(under))) words += ` ${lines.shift().slice(under)}`; // the same sentence goes on there
+    if (width - under < 30 && row.trim()) { [, row, words] = (row + words).match(/^(\s*)(.*)$/); under = row ? row.length + 4 : 0; } // too little room beside the command
+    for (const word of words.split(' ')) {
+      const more = fresh ? row + word : `${row} ${word}`;
+      if (fresh || strWidth(more) < width) { row = more; fresh = false; } else { out.push(row); row = ' '.repeat(under) + word; fresh = !word; }
+    }
+    out.push(row);
+  }
+  return out.join('\n');
+}
 function truncate(s, max) {
   s = String(s);
   if (strWidth(s) <= max) return s;
@@ -1230,7 +1248,7 @@ async function runLs(ctx, opts = flags) {
   if (!rows.length) return console.log(dim(opts.all ? 'nothing is listening on TCP.' : 'no dev servers running inside a project folder. (--all shows every listener)'));
   let out = runningTable(rows);
   if (opts.why) out += evidenceLines(rows);
-  out += `\n${dim(`${rows.length} running · ${killHint(rows.map((r) => r.n))}`)}`;
+  out += `\n${fitted(dim(`${rows.length} running · ${killHint(rows.map((r) => r.n))}`))}`;
   console.log(out);
 }
 
@@ -1255,7 +1273,7 @@ async function runDev(ctx, opts = flags) {
   if (!rows.length) return console.log(dim(`no dev servers listening on ${lo}-${hi}.${opts.all ? '' : ' (--all also shows listeners outside any project)'}`));
   let out = runningTable(rows);
   const projects = new Set(rows.filter((r) => r.isProject).map((r) => r.path)).size;
-  out += `\n${dim(`${rows.length} listening port${rows.length === 1 ? '' : 's'} on ${lo}-${hi} · ${projects} codebase${projects === 1 ? '' : 's'}${opts.all ? '' : ' · --all adds non-project listeners'} · ${killHint(rows.map((r) => r.n))}`)}`;
+  out += `\n${fitted(dim(`${rows.length} listening port${rows.length === 1 ? '' : 's'} on ${lo}-${hi} · ${projects} codebase${projects === 1 ? '' : 's'}${opts.all ? '' : ' · --all adds non-project listeners'} · ${killHint(rows.map((r) => r.n))}`))}`;
   console.log(out);
 }
 
@@ -1777,12 +1795,12 @@ async function runActive(ctx, opts = flags, args = positional) {
   }
   if (folders.length) {
     const shown = folders.slice(0, 8).map((g) => `${g.label} ${g.files.toLocaleString()}`);
-    out.push(dim(`outside any codebase: ${shown.join(' · ')}${folders.length > 8 ? ` · +${folders.length - 8} more` : ''}`));
+    out.push(fitted(dim(`outside any codebase: ${shown.join(' · ')}${folders.length > 8 ? ` · +${folders.length - 8} more` : ''}`)));
   }
-  for (const e of bursts) out.push(dim(`set aside ${e.files.toLocaleString()} files that git rewrote at ${stamp(e.at)} (${e.what})`));
-  if (rewriteOnly.size) out.push(dim(`${rewriteOnly.size} more codebase${rewriteOnly.size === 1 ? ' was' : 's were'} touched only by that, so ${rewriteOnly.size === 1 ? 'it is' : 'they are'} not listed`));
-  if (!opts.all) out.push(dim(`data folders (data/, public/, logs/ …) not scanned; --all includes them`));
-  if (running) out.push(dim(killHint(rows.filter((r) => r.liveList.length).map((r) => r.n))));
+  for (const e of bursts) out.push(fitted(dim(`set aside ${e.files.toLocaleString()} files that git rewrote at ${stamp(e.at)} (${e.what})`)));
+  if (rewriteOnly.size) out.push(fitted(dim(`${rewriteOnly.size} more codebase${rewriteOnly.size === 1 ? ' was' : 's were'} touched only by that, so ${rewriteOnly.size === 1 ? 'it is' : 'they are'} not listed`)));
+  if (!opts.all) out.push(fitted(dim(`data folders (data/, public/, logs/ …) not scanned; --all includes them`)));
+  if (running) out.push(fitted(dim(killHint(rows.filter((r) => r.liveList.length).map((r) => r.n)))));
   console.log(out.join('\n'));
 }
 
@@ -2702,17 +2720,13 @@ async function setHotkey(keys) {
 async function runAi(cfg, how) {
   const now = cfg.ai === true;
   if (how === 'off') { try { await keep({ ai: false }); } catch (e) { return fail(e.message); } return console.log('AI is off: nothing goes to OpenAI.'); }
-  console.log(`AI is ${now ? green('on') : yellow('off')}. When it is on, fiindz sends this to OpenAI, with your key:
-
-  ${bold('looking up a project')}        what you type, and of the projects that could be meant the folder, package name, README heading,
-                              whether it runs or is a copy, which file sets its port and the day of the last change
-  ${bold('naming a project')}            when it is shown for the first time: its folder and the three above it, package name and
-                              description, README heading and page title
-  ${bold('searching the open tabs')}     what you type, the time, and of every tab the title, folder, program, time of last use, latest
-                              recap (or Claude's last answer) and what you typed in it, shortened. Keys and passwords are
-                              masked by pattern, which can miss some
-  ${bold('past sessions, artifacts')}    only what you type in the search, and which languages you use
-`);
+  const sent = [
+    ['looking up a project', 'what you type, and of the projects that could be meant the folder, package name, README heading, whether it runs or is a copy, which file sets its port and the day of the last change'],
+    ['naming a project', 'when it is shown for the first time: its folder and the three above it, package name and description, README heading and page title'],
+    ['searching the open tabs', "what you type, the time, and of every tab the title, folder, program, time of last use, latest recap (or Claude's last answer) and what you typed in it, shortened. Keys and passwords are masked by pattern, which can miss some"],
+    ['past sessions, artifacts', 'only what you type in the search, and which languages you use'],
+  ];
+  console.log(fitted(`AI is ${now ? green('on') : yellow('off')}. When it is on, fiindz sends this to OpenAI, with your key:\n\n${sent.map(([what, words]) => `  ${bold(what)}${' '.repeat(28 - what.length)}${words}`).join('\n')}\n`, Math.min(process.stdout.columns || 120, 120)));
   if (how === 'show') return console.log(dim(now ? 'fiindz --ai off turns it off' : 'fiindz --ai on turns it on'));
   if (!now && !flags.yes) {
     if (!process.stdin.isTTY || !process.stdout.isTTY) return fail('run fiindz --ai on in a terminal, or add --yes');
@@ -2876,7 +2890,7 @@ async function interactive(ctx) {
       else if (/^:?reindex$/i.test(line) || (lf.reindex && !line)) {
         const idx = await ctx.rebuild();
         console.log(dim(`Indexed ${idx.entries.length.toLocaleString()} projects in ${(idx.ms / 1000).toFixed(1)}s.`));
-      } else if (/^(:?help|\?)$/i.test(line)) console.log(HELP);
+      } else if (/^(:?help|\?)$/i.test(line)) console.log(fitted(HELP));
       else if (artifactIn(line)) await runPast(ctx, line, lf);
       else if (line) await runOnce(line, ctx, lf);
     } catch (e) {
@@ -2893,7 +2907,7 @@ async function main() {
     const { log } = console;
     console.log = (s) => log(String(s).replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`));
   }
-  if (flags.help) return console.log(HELP);
+  if (flags.help) return console.log(fitted(HELP));
   if (flags.version) return console.log(VERSION);
   const cfg = loadConfig();
   if (flags.alias) return setAlias(cfg, positional);
