@@ -76,6 +76,7 @@ class Proc {
   public uint pid, ppid, host, pane; // host: its console; pane: the same when that is in Windows Terminal, else 0
   public long start;
   public string name, user, cmd, path;
+  public bool raised; // runs as administrator
   public Dictionary<string, object> Row(bool withFolder) {
     var r = new Dictionary<string, object> { { "pid", pid }, { "ppid", ppid }, { "name", name }, { "user", user }, { "cmd", cmd ?? name }, { "pane", pane } };
     if (withFolder) r["cwd"] = Processes.Folder(pid);
@@ -94,6 +95,7 @@ static class Processes {
   [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageNameW(IntPtr h, uint flags, StringBuilder s, ref uint n);
   [DllImport("kernel32")] static extern bool ReadProcessMemory(IntPtr h, IntPtr at, byte[] to, IntPtr n, out IntPtr read);
   [DllImport("advapi32")] static extern bool OpenProcessToken(IntPtr h, uint access, out IntPtr token);
+  [DllImport("advapi32")] static extern bool GetTokenInformation(IntPtr token, int what, out int answer, int size, out int needed);
   [DllImport("ntdll")] static extern int NtQueryInformationProcess(IntPtr h, int what, IntPtr into, int size, out int got);
   const uint LIMITED = 0x1000, VM_READ = 0x10;
 
@@ -114,7 +116,7 @@ static class Processes {
     try {
       long a, b, c; GetProcessTimes(h, out p.start, out a, out b, out c);
       IntPtr token;
-      if (OpenProcessToken(h, 8, out token)) { try { using (var who = new WindowsIdentity(token)) p.user = who.User.Value; } catch { } CloseHandle(token); }
+      if (OpenProcessToken(h, 8, out token)) { try { using (var who = new WindowsIdentity(token)) p.user = who.User.Value; } catch { } int yes, n4; p.raised = GetTokenInformation(token, 20, out yes, 4, out n4) && yes != 0; CloseHandle(token); }
       var n = 1024u; var s = new StringBuilder(1024); if (QueryFullProcessImageNameW(h, 0, s, ref n)) p.path = s.ToString();
       p.cmd = CommandLine(h);
       var m = Marshal.AllocHGlobal(8); int got; // 49: the console host
@@ -232,14 +234,19 @@ static class Terminal {
 
   // ── what is there ──
   static readonly Condition IsTab = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem);
-  public static List<Window> Windows() {
+  public static List<Window> Windows(bool read = true) {
     var list = new List<Window>(); var front = InFront();
     EnumWindows((h, l) => { // from front to back
       if (IsTerminal(h) && IsWindowVisible(h)) { var t = new StringBuilder(1024); GetWindowTextW(h, t, 1024); list.Add(new Window { handle = h, order = list.Count, title = t.ToString(), minimized = IsIconic(h), front = h == front }); }
       return true;
     }, IntPtr.Zero);
-    foreach (var w in list) { try { Read(w); } catch (ElementNotAvailableException) { } }
+    if (read) foreach (var w in list) { try { Read(w); } catch (ElementNotAvailableException) { } }
     return list;
+  }
+  // A Windows Terminal that runs as administrator keeps its consoles from everything that does not: how many of its windows there are
+  public static int Above(List<Window> windows, Dictionary<uint, Proc> all) {
+    Proc it; using (var me = Process.GetCurrentProcess()) if (all.TryGetValue((uint)me.Id, out it) && it.raised) return 0;
+    return windows.Count(w => { uint pid; GetWindowThreadProcessId(w.handle, out pid); return all.TryGetValue(pid, out it) && (it.raised || it.user == null); });
   }
   static bool IsTerminal(IntPtr h) { var s = new StringBuilder(64); GetClassNameW(h, s, 64); return s.ToString() == "CASCADIA_HOSTING_WINDOW_CLASS"; }
   static void Read(Window w) {
@@ -566,13 +573,12 @@ static class Program {
     return list;
   }
   static object Tabs(uint me, bool look) {
-    var all = Processes.All(); var panes = Terminal.Panes(all); var windows = look ? Terminal.Windows() : new List<Window>(); if (look) Terminal.Match(windows, panes); Proc self; all.TryGetValue(me, out self);
+    var all = Processes.All(); var panes = Terminal.Panes(all); var windows = Terminal.Windows(look); if (look) Terminal.Match(windows, panes); Proc self; all.TryGetValue(me, out self);
     return new Dictionary<string, object> {
       { "linuxes", Linuxes() }, { "terminal", all.Values.Where(Terminal.IsTerminal).Select(p => p.path ?? "").FirstOrDefault() },
-      // a terminal run as administrator hides its consoles from everything that is not, and also who runs it
-      { "hidden", windows.Count > 0 && panes.Count == 0 && all.Values.Where(Terminal.IsTerminal).All(p => p.user == null) },
+      { "hidden", Terminal.Above(windows, all) }, { "raised", self != null && self.raised }, // raised: who asks, when the panel answers
       { "panes", panes.Select(p => {
-        var t = p.tab; var w = t != null ? t.window : windows.FirstOrDefault(x => x.handle == p.window); var wsl = p.procs.FirstOrDefault(x => x.name.Equals("wsl.exe", StringComparison.OrdinalIgnoreCase));
+        var t = p.tab; var w = t != null ? t.window : look ? windows.FirstOrDefault(x => x.handle == p.window) : null; var wsl = p.procs.FirstOrDefault(x => x.name.Equals("wsl.exe", StringComparison.OrdinalIgnoreCase));
         return new Dictionary<string, object> {
           { "pane", p.host }, { "start", p.start }, { "title", p.title }, { "self", self != null && self.host == p.host }, { "procs", p.procs.Select(x => x.Row(true)) }, { "wt", wsl == null ? null : Processes.Variable(wsl.pid, "WT_SESSION") },
           { "window", w == null ? (object)null : w.handle }, { "order", w == null ? 999 : w.order }, { "selected", t != null && t.selected }, { "minimized", w != null && w.minimized }, { "front", w != null && w.front },
@@ -603,7 +609,7 @@ static class Program {
     switch (a[0]) {
       case "ports": return Listening(a.Length > 1 ? uint.Parse(a[1]) : 0);
       case "ps": { var all = Processes.All(); if (a.Length < 2) return all.Values.Select(p => p.Row(false)); Proc q; return a[1].Split(',').Select(uint.Parse).Where(all.ContainsKey).Select(p => { all.TryGetValue(p, out q); return q.Row(true); }); }
-      case "panes": return Tabs(0, false);
+      case "panes": return Tabs(a.Length > 1 ? uint.Parse(a[1]) : 0, false);
       case "tabs": return Tabs(uint.Parse(a[1]), true);
       case "focus": return Done(Terminal.Focus(a[1]));
       case "close": return Terminal.Close(a.Skip(1));

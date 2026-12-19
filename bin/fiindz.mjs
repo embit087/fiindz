@@ -1985,6 +1985,7 @@ function pickRow(rows, ranked, note, what = 'Tab', enter = 'go', marks = null, b
 }
 
 // fiindz tty 'what it was about' → the closest open tabs; choose one with the arrow keys or its number.
+const many = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
 async function runTty(ctx, topic, opts = flags) {
   if (process.platform !== 'darwin' && !WINDOWS) return fail('tty works with Terminal.app on macOS only');
   let query = topic.trim();
@@ -2028,15 +2029,16 @@ async function runTty(ctx, topic, opts = flags) {
       })), null, 2));
       return;
     }
-    const searched = `${tabs.filter((t) => !t.self).length} tabs searched · ${by || 'word match'}`;
+    const without = WINDOWS && win.above ? ' · not those of a Windows Terminal that runs as administrator' : '', open = `${many(tabs.length, 'tab')} open${without}`;
+    const searched = `${tabs.filter((t) => !t.self).length} tabs searched · ${by || 'word match'}${without}`;
     if (query && !by && !rows.some((r) => r.top)) console.log(`${yellow('no open tab mentions')} "${query}"`);
     else if (weak) console.log(yellow(`nothing matches "${query}" well; the closest tabs are:`));
     if (!process.stdin.isTTY || !process.stdout.isTTY) {
       if (rows.length) { const { head, items, tail } = ttyLines(rows, !!query); console.log([...head, ...items.flat(), ...tail].join('\n')); }
-      console.log(dim(query ? searched : `${tabs.length} tabs open`));
+      console.log(dim(query ? searched : open));
       return;
     }
-    const picked = await pickRow(rows, !!query, query ? `"${query}" · ${searched}` : `${tabs.length} tabs open`, 'Tab', 'go', marks);
+    const picked = await pickRow(rows, !!query, query ? `"${query}" · ${searched}` : open, 'Tab', 'go', marks);
     if (!picked) return;
     if (picked.split) return split(tabs, marks);
     if (picked.remove) { await removeAndTell('tabs', picked.remove); marks.clear(); name = ''; continue; }
@@ -2403,9 +2405,9 @@ async function serveTty(ctx) {
   const from = (tab) => { const m = sessions && makers(sessions, artifactIn(tab.url))[0]; return m && { title: m.session.title || '(no title)', open: !!m.session.open, blocked: why(m.session) }; };
   const inGroups = () => groups.flatMap((g) => g.tabs), howMany = () => `${groups.length} group${groups.length > 1 ? 's' : ''}`;
   const synonyms = new Map(); // search → other words for it
+  const everyTab = (id) => emit({ type: 'rows', id, final: true, count: tabs.length, ...(WINDOWS && win.above ? { note: `${many(tabs.length, 'tab')} open, not those run as administrator` } : {}), rows: recentFirst(tabs.filter((x) => !x.front)).map(row) });
   const ready = listTabs(TTY_FILE).then((t) => {
-    tabs = t;
-    emit({ type: 'rows', id: 0, final: true, count: tabs.length, rows: recentFirst(tabs.filter((x) => !x.front)).map(row) });
+    tabs = t; everyTab(0);
   }).catch((e) => { emit({ type: 'error', note: e.message }); process.exit(1); });
 
   const stopped = new AbortController(); // the runs of claude end with the panel
@@ -2579,7 +2581,7 @@ async function serveTty(ctx) {
     if (mode === 'groups' && !groups.length) { emit({ type: 'rows', id: m.id, final: true, note: `${NO_GROUPS}: search the open tabs, then ${GROUP_KEY}`, rows: [] }); continue; }
     if (mode === 'groups' && !q) { emit({ type: 'rows', id: m.id, final: true, note: howMany(), rows: currentLast(groups).map(row) }); continue; }
     if (mode === 'past' && !q) { const rows = closedFirst(past()); emit({ type: 'rows', id: m.id, final: true, note: past().length ? `${rows.length} past sessions` : 'there are no Claude Code sessions on this computer', rows: rows.map(row) }); continue; }
-    if (!q) { emit({ type: 'rows', id: m.id, final: true, count: tabs.length, rows: recentFirst(tabs.filter((x) => !x.front)).map(row) }); continue; }
+    if (!q) { everyTab(m.id); continue; }
     if (artifactIn(q)) { emit({ type: 'rows', id: m.id, final: true, plain: true, ...matched(mode, q) }); continue; } // no model is asked about a link
     if (!m.now) emit({ type: 'rows', id: m.id, final: false, ...matched(mode, q) });
     timer = setTimeout(search, m.now ? 0 : SERVE_PAUSE, m.id, q, mode);

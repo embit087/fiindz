@@ -30,7 +30,7 @@ How to install it is in the [README](../README.md).
 | Deleting a past session | macOS 15 or later, for its `trash` command, and Windows |
 | Better search | Your own OpenAI API key, with AI turned on |
 
-Every push is tested on macOS, Ubuntu, Windows Server 2025 and Windows 11, with Node 20 and the current LTS. On Windows the tests use a real Windows Terminal and press the real keys. What fiindz would send to OpenAI is tested as well, against [the list below](#what-leaves-your-computer). Artifacts are the exception: a test machine has no claude.ai account, so there a stand-in with made-up pages answers in the place of Claude Code. Not tested at all: Windows 10.
+Every push is tested on macOS, Ubuntu, Windows Server 2025 and Windows 11, with Node 20 and the current LTS. On Windows the tests use a real Windows Terminal and press the real keys. What fiindz would send to OpenAI is tested as well, against [the list below](#what-leaves-your-computer). Artifacts are the exception: a test machine has no claude.ai account, so there a stand-in with made-up pages answers in the place of Claude Code. A Windows Terminal that runs as administrator beside one that does not is tested by hand, because on a test machine everything does. Not tested at all: Windows 10.
 
 ## What leaves your computer
 
@@ -105,7 +105,7 @@ A Linux that is running counts as part of the computer. Its servers, projects an
 
 - A PowerShell tab without Claude in it shows the folder it was opened in, because PowerShell tells nobody where it went.
 - Two panes in one tab can be gone to but not closed, because Windows Terminal closes the whole tab.
-- A Windows Terminal that runs as administrator is only seen by a fiindz that does too.
+- The tabs of a Windows Terminal that runs as administrator are only seen by a fiindz that does too. Others say that there is one.
 - A console window outside Windows Terminal is not in the list.
 - There is no gentle way to end a program of somebody else, so `--kill` ends it at once and `--force` adds nothing.
 - Files in WSL have no Recycle Bin, so fiindz leaves past sessions there alone.
