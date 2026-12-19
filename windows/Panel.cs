@@ -572,7 +572,7 @@ namespace Fiindz {
       app.DispatcherUnhandledException += (s, e) => { try { File.AppendAllText(Path.Combine(Here, "errors.txt"), DateTime.Now.ToString("s") + " " + e.Exception + "\r\n"); } catch (IOException) { } e.Handled = true; };
       search.hotkey = hotkey.name; search.close = () => Hide(false); search.reopen = Show; search.resize = Place; search.changed = Draw; search.hold = Hold;
       search.serve = (reply, end) => new Service(File.Exists(node) ? node : "node.exe", script, reply, end);
-      Build(); Answer();
+      Build(); Terminal.InFront = () => { var front = Win32.GetForegroundWindow(); return front == handle ? before : front; }; Answer();
 
       var ears = new HwndSource(new HwndSourceParameters(Name + "|" + hotkey.name + "|") { WindowStyle = 0, Width = 0, Height = 0 }); // never shown
       Func<bool> listen = () => Win32.RegisterHotKey(ears.Handle, 1, hotkey.mods, hotkey.key);

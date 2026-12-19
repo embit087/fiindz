@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>fiindz</title>
-<meta name="claude:search" content="The home page and manual of fiindz, a free panel over Terminal on macOS to manage Claude Code sessions and artifacts across every window. One screen in a restrained developer tool style: a headline, the install command, a recording of the panel that any key takes over, and a row of keys. The manual has a search and 22 pages. Also: landing page, product page, documentation, session manager, keyboard shortcuts.">
-<meta name="description" content="One panel over Terminal on macOS. Find, group and close your Claude Code sessions and artifacts, or start a new session from any of them.">
+<meta name="claude:search" content="The home page and manual of fiindz, a free panel over Terminal on macOS and Windows Terminal on Windows 11 to manage Claude Code sessions and artifacts across every window. One screen in a restrained developer tool style: a headline, the install command for macOS, Windows or Linux, a recording of the panel that any key takes over, and a row of keys. The manual has a search and 23 pages. Also: landing page, product page, documentation, session manager, keyboard shortcuts.">
+<meta name="description" content="One panel for every Claude Code session and artifact, on macOS and Windows. Find, group and close them, or start a new session from any of them.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9ebed">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101216">
@@ -27,8 +27,12 @@
 
 <main>
   <div class="lead">
-    <h1>Manage Claude Code sessions and artifacts across every window</h1>
-    <div class="cmd"><code>npm install -g --allow-git=all github:embit087/fiindz</code><button type="button" id="copy">Copy</button></div>
+    <div><h1>Manage Claude Code sessions and artifacts across every window</h1>
+      <p class="for"><span>Type what it was about, and you are back in it. </span><a href="docs/what-is-fiindz.html#who-it-is-for">Who needs that, and why not find?</a></p></div>
+    <div class="install">
+      <div class="systems" role="group" aria-label="Your system"><button type="button" data-system-is="mac" aria-label="macOS"><span class="long">macOS</span><span class="short">Mac</span></button><button type="button" data-system-is="windows">Windows</button><button type="button" data-system-is="linux">Linux</button><span id="needs" role="status"></span></div>
+      <div class="cmd"><code>npm install -g --allow-git=all github:embit087/fiindz</code><button type="button" id="copy">Copy</button></div>
+    </div>
   </div>
 
   <div class="stage" id="stage">
@@ -36,7 +40,7 @@
     <div class="strip" id="strip" aria-hidden="true"></div>
     <div class="body" id="body" aria-live="polite"></div>
     <div class="web" id="web" hidden></div>
-    <button type="button" class="again" id="again" hidden><kbd>⌥F</kbd> open the panel</button>
+    <button type="button" class="again" id="again" hidden><kbd data-keys="⌥F">⌥F</kbd> open the panel</button>
     <form class="panel" id="panel" autocomplete="off">
       <div class="ask">
         <span aria-hidden="true">›</span>
@@ -56,19 +60,20 @@
   </div>
 
   <div class="keys" role="group" aria-label="How to get around. Each one plays its part of the recording.">
-    <button type="button" data-step="open"><kbd>⌥ F</kbd>Open</button>
+    <button type="button" data-step="open"><kbd data-keys="⌥ F">⌥ F</kbd>Open</button>
     <button type="button" data-step="type"><kbd>abc</kbd>Search</button>
     <button type="button" data-step="lists"><kbd>← →</kbd>Switch list</button>
     <button type="button" data-step="choose"><kbd>↑ ↓</kbd>Choose</button>
-    <button type="button" data-step="go"><kbd class="low">↩&#xFE0E;</kbd>Go there</button>
-    <button type="button" data-step="combine"><kbd>⌘ S</kbd>Combine</button>
-    <button type="button" data-step="gather"><kbd>⌘ <span class="low">↩&#xFE0E;</span></kbd>Group</button>
-    <button type="button" data-step="remove"><kbd>⌘ ⌫</kbd>Delete</button>
+    <button type="button" data-step="go"><kbd class="low" data-keys="↩">↩&#xFE0E;</kbd>Go there</button>
+    <button type="button" data-step="combine"><kbd data-keys="⌘ S">⌘ S</kbd>Combine</button>
+    <button type="button" data-step="gather"><kbd data-keys="⌘ ↩">⌘ ↩&#xFE0E;</kbd>Group</button>
+    <button type="button" data-step="remove"><kbd data-keys="⌘ ⌫">⌘ ⌫</kbd>Delete</button>
   </div>
 </main>
 
-<footer><p><button type="button" id="pause">Pause</button> <span id="say">Press any key to take over.</span></p><p class="by"><span class="free">Free, for macOS. </span>By <a href="https://hochienwu.com">Hochien Wu</a>. <span class="aff">Not affiliated with Anthropic.</span></p><button type="button" id="send">Send to your Mac</button></footer>
+<footer><p><button type="button" id="pause">Pause</button> <span id="say">Press any key to take over.</span></p><p class="by"><span class="free">Free, for macOS and Windows. </span>By <a href="https://hochienwu.com">Hochien Wu</a>. <span class="aff">Not affiliated with Anthropic.</span></p><button type="button" id="send">Send to your Mac</button></footer>
 
+<script src="system.js"></script>
 <script src="data.js"></script>
 <script src="pages.js"></script>
 <script src="chapters.js"></script>

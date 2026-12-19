@@ -225,6 +225,7 @@ static class Terminal {
   delegate bool Each(IntPtr h, IntPtr l);
   [DllImport("user32")] static extern bool EnumWindows(Each each, IntPtr l);
 
+  public static Func<IntPtr> InFront = GetForegroundWindow; // the panel says which window it was opened over
   public static string Cache; // which tab was matched to which pane, so that the same titles need not be told apart again
 
   static bool Until(int ms, Func<bool> done) { var end = Stopwatch.StartNew(); for (;;) { if (done()) return true; if (end.ElapsedMilliseconds > ms) return false; Thread.Sleep(15); } }
@@ -232,7 +233,7 @@ static class Terminal {
   // ── what is there ──
   static readonly Condition IsTab = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem);
   public static List<Window> Windows() {
-    var list = new List<Window>(); var front = GetForegroundWindow();
+    var list = new List<Window>(); var front = InFront();
     EnumWindows((h, l) => { // from front to back
       if (IsTerminal(h) && IsWindowVisible(h)) { var t = new StringBuilder(1024); GetWindowTextW(h, t, 1024); list.Add(new Window { handle = h, order = list.Count, title = t.ToString(), minimized = IsIconic(h), front = h == front }); }
       return true;

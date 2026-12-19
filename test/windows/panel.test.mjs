@@ -4,12 +4,12 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { before, test } from 'node:test';
-import { ask, at, BIN, CONFIG, fiindz, forget, front, inFront, json, keys, MACHINE, named, OWN, panel, plain, portOpen, programs, serve, sessions, shot, sleep, stage, standIn, terminals, TOOLS, type, until } from './stage.mjs';
+import { ask, at, BIN, CONFIG, fiindz, forget, front, inFront, json, keys, MACHINE, named, otherProgram, OWN, panel, plain, portOpen, programs, serve, sessions, shot, sleep, stage, standIn, terminals, TOOLS, type, until } from './stage.mjs';
 
 const KEY = '%+z', titles = (p) => p.rows.map((r) => r.name.split(', ')[0]), on = (p) => p.rows.findIndex((r) => /highlighted/.test(r.status)), marked = (p) => p.rows.filter((r) => /marked/.test(r.status)).map((r) => r.name.split(', ')[0]);
 const see = (what, test, seconds = 15) => until(`the panel: ${what}`, async () => { const p = await panel(); return p && test(p) && p; }, seconds);
 const gone = () => until('the panel to close', async () => !(await panel()), 10);
-const open = async (key = KEY) => { if (await panel()) { await keys('{ESC}', '{ESC}', '{ESC}', '{ESC}'); await gone(); } await ask('other'); await keys(key); return see('open with its rows', (p) => p.rows.length && p.typing && !/…$/.test(p.note)); }; // at first it shows those of the last time
+const open = async (key = KEY) => { if (await panel()) { await keys('{ESC}', '{ESC}', '{ESC}', '{ESC}'); await gone(); } await otherProgram(); await keys(key); return see('open with its rows', (p) => p.rows.length && p.typing && !/…$/.test(p.note)); }; // at first it shows those of the last time
 const list = async (name) => { for (let i = 0; i < 5 && (await panel()).list !== name; i++) await keys('{RIGHT}'); return see(`the list ${name}`, (p) => p.list === name && !/…$/.test(p.note)); };
 const search = async (words, first) => { await type(words); return see(`${first} first`, (p) => titles(p)[0] === first && /match$/.test(p.note)); };
 
@@ -47,6 +47,12 @@ test('the search', async () => {
   await keys('{ESC}'); await search('rounded', 'Fix checkout bug'); // what Claude said last is searched too
   await keys('{ESC}'); await type('zebra'); await see('no match', (p) => p.note === 'no tab mentions this'); await shot('panel-no-match');
   await keys('{ESC}'); await type('北'); await see('a Chinese word', (p) => titles(p)[0] === 'Müller café menu' && /match$/.test(p.note));
+});
+test('over Windows Terminal it opens in the middle of that window, and Esc goes back to it', async () => {
+  await open(); await search('checkout', 'Fix checkout bug'); await keys('{ENTER}'); await gone(); await inFront('the terminal', (x) => plain(x.tab) === 'Fix checkout bug');
+  const w = await front(); await keys(KEY); const p = await see('open with its rows', (x) => x.rows.length && x.typing && !/…$/.test(x.note)), middle = ({ at: [x, y, wide, high] }) => [x + wide / 2, y + high / 2];
+  middle(w).forEach((v, i) => assert.ok(Math.abs(v - middle(p)[i]) < 12, `${middle(w)} and ${middle(p)}`)); assert.ok(!titles(p).includes('Fix checkout bug'), 'without a search the tab you are in is not in the list');
+  await search('menu', 'Müller café menu'); await shot('panel-over-terminal'); await keys('{ESC}', '{ESC}'); await gone(); assert.equal((await front()).window, w.window);
 });
 test('the arrows', async () => {
   const { rows } = await open(), n = rows.length;
@@ -120,9 +126,9 @@ test('the codebases: Enter opens a tab in the folder, Ctrl+C copies its path', a
 });
 test('the artifacts: the page beside the list, its link, a group, and delete', async () => {
   await open(); await list('Artifacts'); let p = await see('the list and the first page', (x) => titles(x)[0] === 'Invoice exports' && x.pagetitle === 'Invoice exports' && !x.waitnote, 40); await sleep(1500); await shot('panel-artifact');
-  await keys('{DOWN}'); await see('the next page', (x) => x.pagetitle === 'System architecture' && !x.waitnote); await sleep(1200); await shot('panel-artifact-2'); await keys('^{DOWN}'); await sleep(900); await shot('panel-artifact-scrolled');
+  await keys('{DOWN}'); await see('the next page', (x) => x.pagetitle === 'System architecture' && !x.waitnote); await sleep(1200); await shot('panel-artifact-2');
   await type('handbook'); await see('a Doc', (x) => x.pagetitle === 'Team handbook' && !x.waitnote && x.pagenote === 'text only', 40); await sleep(900); await shot('panel-artifact-doc'); await keys('{ESC}');
-  await type('strange'); await see('a page with files of its own', (x) => x.pagetitle.startsWith('Strange page') && !x.waitnote, 40); await sleep(2500); await shot('panel-artifact-strange'); assert.equal((await panel()).typing, true, 'the page did not take the keyboard'); await keys('{ESC}');
+  await type('strange'); await see('a page with files of its own', (x) => x.pagetitle.startsWith('Strange page') && !x.waitnote, 40); await sleep(2500); await shot('panel-artifact-strange'); assert.equal((await panel()).typing, true, 'the page did not take the keyboard'); await keys('^{DOWN}'); await sleep(900); await shot('panel-artifact-scrolled'); await keys('{ESC}');
   await type('quarter'); await see('one that cannot be shown', (x) => x.pagetitle === 'Quarter review' && /its content is kept in claude\.ai/.test(x.waitnote)); await keys('{ESC}');
   await ask('clipboard', { text: 'before' }); await type('reliability'); await see('reliability', (x) => titles(x)[0] === 'Reliability'); await keys('^c'); await gone(); assert.match(await ask('clipboard'), /^https:\/\/claude\.ai\/artifact\/7/);
   // a group of artifacts
@@ -148,7 +154,7 @@ const language = (...tags) => execFileSync('powershell.exe', ['-NoProfile', '-Co
 test('typing Chinese: a word is searched when it is finished, and the arrows are free', async (t) => {
   t.after(async () => { language('en-US'); await sleep(1500); });
   const press = async (...names) => { for (const k of names) { await ask('press', { keys: [k] }); await sleep(120); } };
-  language('en-US', 'zh-TW'); await sleep(2000); await ask('other'); for (let i = 0; i < 4 && (await ask('layout')) !== 0x4040404; i++) { await ask('press', { keys: ['lalt', 'shift'] }); await sleep(1200); }
+  language('en-US', 'zh-TW'); await sleep(2000); await otherProgram(); for (let i = 0; i < 4 && (await ask('layout')) !== 0x4040404; i++) { await ask('press', { keys: ['lalt', 'shift'] }); await sleep(1200); }
   await press('1', 'o', '3', 'enter'); if (await ask('otherText') !== '北') return t.skip('the language package with Bopomofo is not installed here');
   await open(); assert.equal(await ask('layout'), 0x4040404);
   await press('down', 'down'); await see('two rows down', (p) => on(p) === 2); await press('up', 'up'); await see('and up', (p) => on(p) === 0);
@@ -158,7 +164,7 @@ test('typing Chinese: a word is searched when it is finished, and the arrows are
 });
 test('another key: --hotkey', async () => {
   const r = await fiindz('--hotkey', 'ctrl+alt+k'); assert.equal(r.code, 0, r.err); assert.match(r.out, /press Ctrl\+Alt\+K/); assert.match((await fiindz('--doctor')).out, /panel +on · Ctrl\+Alt\+K/);
-  await ask('other'); await keys(KEY); await sleep(800); assert.equal(await panel(), null, 'the old key is free'); await open('^%k'); await keys('{ESC}'); await gone();
+  await otherProgram(); await keys(KEY); await sleep(800); assert.equal(await panel(), null, 'the old key is free'); await open('^%k'); await keys('{ESC}'); await gone();
   await fiindz('--hotkey', 'alt+shift+z');
 });
 test('after an update the panel goes on with the new program, and a second fiindz leaves it alone', async () => {
@@ -168,7 +174,7 @@ test('after an update the panel goes on with the new program, and a second fiind
   its('--panel', 'on'); const old = used(), cs = path.join(copy, 'windows', 'Panel.cs'); writeFileSync(cs, `${readFileSync(cs, 'utf8')}\r\n// newer\r\n`); // as npm does it: the same place, other files
   its('tty'); const now = used(); assert.notEqual(now, old); await open(); await shot('panel-updated'); await keys('{ESC}'); await gone();
   await fiindz('tty'); assert.equal(used(), now); await open(); await keys('{ESC}'); await gone(); // this one has a program of its own
-  writeFileSync(cs, `${readFileSync(cs, 'utf8')}// newer still\r\n`); await ask('other'); await keys(KEY); // updated, and the panel is the first to see it
+  writeFileSync(cs, `${readFileSync(cs, 'utf8')}// newer still\r\n`); await otherProgram(); await keys(KEY); // updated, and the panel is the first to see it
   await until('the newest program', () => used() !== now); await see('open again with its rows', (p) => p.rows.length && p.typing); await keys('{ESC}'); await gone();
   await fiindz('--panel', 'on'); assert.equal(used(), old); await open(); await keys('{ESC}'); await gone();
 });

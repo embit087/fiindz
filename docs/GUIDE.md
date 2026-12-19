@@ -1,13 +1,27 @@
-<!-- The guide on fiindz.com/docs. Each `# title` is a page; the comment before it says `group · address`. `npm run docs` builds it, with MANUAL.md as the reference part. -->
+<!-- The guide on fiindz.com/docs. Each `# title` is a page; the comment before it says `group · address`. `npm run docs` builds it, with MANUAL.md as the reference part. The keys are those of a Mac: the site writes them for the system of the reader (site/system.js). -->
 
 <!-- Start · what-is-fiindz -->
 # What is fiindz
 
-fiindz is a panel over Terminal on macOS. It holds every Claude Code session and every claude.ai artifact you have, across all your windows, and takes you to the right one after a few words.
+fiindz is a panel over your terminal, on macOS and Windows. It holds every Claude Code session and every claude.ai artifact you have, across all your windows, and takes you to the right one after a few words.
 
-Press **Option+F** in any Terminal tab, type what you remember, press return.
+Press **Option+F**, type what you remember, press return.
 
 ![The panel over a Terminal window, with the open tabs of three windows](img/open.jpg)
+
+## Who it is for
+
+Anyone with more Claude Code sessions than they can keep in their head. Three is enough.
+
+On Tuesday you and Claude fix the checkout. On Friday the same bug is back, and the tab is gone. You could open a new one and explain the whole shop again. Or you press the key, type `rounded twice`, press return, and Tuesday goes on where it stopped: same folder, same conversation, same conclusions.
+
+It is also for the afternoon with forty tabs, when one of them has been waiting for your answer since lunch. And for the dev server on port 3000 that nobody admits to having started.
+
+## Why not just find
+
+Because you are not looking for a file. You are looking for a conversation, one tab of forty, a server, or a page on claude.ai, and `find` has not met any of them. fiindz searches what was said in them and then takes you there: the window comes to the front, the session goes on, the page opens.
+
+For files, stay with `find`. It has one i and fifty years of experience.
 
 ## What it does
 
@@ -23,19 +37,23 @@ Press **Option+F** in any Terminal tab, type what you remember, press return.
 
 ## How it is built
 
-One Node command without dependencies and one Swift file for the panel. It reads what Claude Code already keeps on your disk, so there is no account, no server and nothing to sync.
+One Node command without dependencies, and a panel that is made on your own computer: from one Swift file on a Mac, from a little C# on Windows. It reads what Claude Code already keeps on your disk, so there is no account, no server and nothing to sync.
 
 Nothing goes to an AI model until you turn that on. See [What leaves your computer](#what-leaves-your-computer).
 
 ## What you need
 
-- **The panel:** macOS 14 or later, with Apple's Terminal app.
-- **The command:** Node 20 or later, on macOS or Linux.
+- **The panel:** macOS 14 or later with Apple's Terminal app, or Windows 11 with Windows Terminal.
+- **The command:** Node 20 or later, on macOS, Windows or Linux.
 
 Next: [Install](#install).
 
 <!-- Start · install -->
 # Install
+
+There is no `.env` file to prepare and no key to set. `fiindz --doctor` shows what it found.
+
+## On a Mac
 
 ```sh
 npm install -g --allow-git=all github:embit087/fiindz
@@ -46,21 +64,46 @@ The first line installs the command. The second builds the panel and starts it a
 
 macOS asks once whether the panel may control Terminal, and a second time when you first group tabs. Both answers survive an update.
 
-**Nothing to configure.** There is no `.env` file to prepare and no key to set. `fiindz --doctor` shows what it found.
-
 **The panel does not build?** It needs Apple's command line tools: `xcode-select --install`.
 
-**Why the flag?** npm 12 refuses packages from GitHub unless you allow them. Older versions ignore it.
+## On Windows
+
+In PowerShell or cmd:
+
+```sh
+npm.cmd install -g --allow-remote=all https://github.com/embit087/fiindz/tarball/main
+fiindz.cmd --panel on
+```
+
+Press Alt+Shift+Z, in any program. For another key: `fiindz --hotkey ctrl+alt+k`.
+
+![The panel over Windows Terminal on Windows 11: a search for menu finds the session about the menu of the café](img/windows.jpg)
+
+The first run takes a few seconds, because fiindz makes its Windows part on your computer with the C# compiler that Windows has on board. Nothing else is downloaded, and Git is not needed.
+
+**Why `.cmd`?** A fresh Windows does not let PowerShell run scripts, and npm puts one in front of every command it installs. The `.cmd` next to it always works. To leave it out, allow scripts for yourself: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+
+**Work in WSL?** Install fiindz on Windows. It sees the sessions, servers and folders of a Linux that is running.
+
+What is different from a Mac, and what Windows does not let fiindz do, is under [Windows](#windows).
 
 ## On Linux
 
-The panel is for macOS. The command works on Linux without it: which project is behind a port, what is running, stopping servers, finding and continuing past sessions.
+```sh
+npm install -g --allow-git=all github:embit087/fiindz
+```
+
+The panel is for macOS and Windows. The command works on Linux without it: which project is behind a port, what is running, stopping servers, finding and continuing past sessions.
 
 ![fiindz on a fresh Ubuntu 24.04](img/linux-install.png)
 
-Tested on clean machines with Debian 12 and Ubuntu 24.04 and with Node 20, 24 and 26. `lsof` and `ps` do not have to be there.
+`lsof` and `ps` do not have to be there.
 
 ![Which project is behind port 3000, and what else runs](img/linux-port.png)
+
+## Why the flag
+
+npm 12 refuses packages from outside its registry unless you allow them. Older versions ignore it.
 
 ## From source
 
@@ -74,10 +117,9 @@ npm test
 
 ## Better search, with your own key
 
-Word search works as it is. With an OpenAI key fiindz also understands descriptions:
+Word search works as it is. With an OpenAI key in `OPENAI_API_KEY` fiindz also understands descriptions:
 
 ```sh
-export OPENAI_API_KEY=…
 fiindz --ai on
 ```
 
@@ -90,7 +132,7 @@ Run the install line again to update. To remove it: `fiindz --panel off`, then `
 <!-- Start · around-the-panel -->
 # Around the panel
 
-Your hands stay on the keyboard. Seven keys do everything.
+Your hands stay on the keyboard. Eight keys do everything.
 
 | Key | What it does |
 | --- | --- |
@@ -114,7 +156,7 @@ The line at the bottom always says what the keys do for the row you are on.
 | Artifacts | opens it in the browser |
 | Open tabs | goes to the tab |
 | Past sessions | continues it in its own folder |
-| Codebases | opens a Terminal tab there |
+| Codebases | opens a terminal tab there |
 | Groups | shows that window, minimizes the others |
 
 ## Getting out

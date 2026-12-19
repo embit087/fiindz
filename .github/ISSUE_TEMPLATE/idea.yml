@@ -1,0 +1,20 @@
+name: It should also do this
+description: An idea, or something that is missing
+labels: [idea]
+body:
+  - type: textarea
+    id: moment
+    attributes:
+      label: When did you miss it?
+      description: The moment is worth more than the solution. What were you trying to find, open, stop or start?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should it do?
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [macOS, Windows, Linux, all of them]

@@ -4,7 +4,7 @@ Everything, at length. The short version is the [guide](https://fiindz.com/docs/
 
 Every Claude Code session, terminal tab and claude.ai artifact from one panel, and the codebase behind a dev URL, a port or a loose project name.
 
-The keys and names here are those of a Mac. On Windows everything works the same with other keys: `⌘` is Ctrl, `↩` is Enter, `⇥` is Tab, Option+F is Alt+Shift+Z, Terminal is Windows Terminal and the Trash is the Recycle Bin. What is really different is under [Windows](#windows).
+The keys and names here are those of a Mac. On Windows everything works the same with other keys: ⌘ is Ctrl, ↩ is Enter, ⇥ is Tab, Option+F is Alt+Shift+Z, Terminal is Windows Terminal and the Trash is the Recycle Bin. What is really different is under [Windows](#windows).
 
 ```
 $ fiindz localhost:3072

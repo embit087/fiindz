@@ -18,6 +18,8 @@ ul, ol { margin: 0; padding: 0; }
 
 header { display: flex; align-items: center; justify-content: space-between; max-width: 1600px; margin: 0 auto; padding-block: clamp(0.8rem, 2vh, 1.3rem); }
 .logo svg { display: block; width: 106px; aspect-ratio: 3995 / 1128; }
+.systems { display: flex; gap: 0.2rem; margin-left: auto; padding-right: 1.4rem; font-size: 0.95rem; }
+.systems button { padding: 0.35rem 0.65rem; border: 0; border-radius: 6px; background: none; color: var(--soft); font: inherit; font-weight: 500; cursor: pointer; } .systems button:hover { background: var(--match); color: var(--on-match); } .systems [aria-pressed="true"] { background: var(--t2); color: var(--ink); }
 header nav { display: flex; gap: 0.3rem; margin-right: -0.7rem; font-size: 1rem; font-weight: 500; }
 header nav a { padding: 0.45rem 0.7rem; border-radius: 6px; text-decoration: none; }
 header nav a:hover { background: var(--match); color: var(--on-match); }
@@ -53,6 +55,7 @@ main ul, main ol { margin: 0 0 1.2rem; padding-left: 1.3rem; } main li { margin-
 main code { padding: 0.1em 0.35em; border-radius: 4px; background: var(--t2); font: 0.86em var(--mono); overflow-wrap: anywhere; }
 main .one { white-space: nowrap; overflow-wrap: normal; }
 main pre { margin: 0 0 1.3rem; padding: 1rem 1.2rem; overflow-x: auto; border-radius: 10px; background: var(--term); color: var(--term-ink); font: 0.84rem/1.6 var(--mono); } main pre code { padding: 0; background: none; font-size: inherit; overflow-wrap: normal; }
+main .sh { white-space: pre-wrap; } main .sh code { overflow-wrap: anywhere; } /* a command is read to its end */
 main img { display: block; width: 100%; height: auto; margin: 0.4rem 0 1.5rem; border-radius: 10px; background: var(--term); }
 .table { margin: 0 0 1.4rem; overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: 0.98rem; line-height: 1.5; }
 th { padding: 0.4rem 0.8rem; color: var(--soft); font-size: 0.88rem; font-weight: 500; text-align: left; } td { padding: 0.6rem 0.8rem; vertical-align: top; } tbody tr:nth-child(odd) { background: var(--t1); }
@@ -62,6 +65,7 @@ td:first-child { border-radius: 6px 0 0 6px; } td:last-child { border-radius: 0 
 
 @media (max-width: 1180px) { .frame { grid-template-columns: 15.5rem minmax(0, 42rem); justify-content: start; } }
 @media (max-width: 800px) {
+  .systems { padding-right: 0.3rem; gap: 0; font-size: 0.88rem; } .systems button { padding: 0.35rem 0.5rem; } header nav a[aria-current] { display: none; }
   .frame { grid-template-columns: minmax(0, 1fr); gap: 1.6rem; padding-top: 0.4rem; } aside { position: static; max-height: none; padding-block: 0; } .find kbd { display: none; }
   .toc summary { display: list-item; margin-top: 0.6rem; padding: 0.6rem 0.7rem; border-radius: 8px; background: var(--t1); font-weight: 500; cursor: pointer; }
   .toc a { padding-block: 0.55rem; } .toc li li a { padding-block: 0.45rem; } main pre { font-size: 0.78rem; } td:first-child code { white-space: normal; }

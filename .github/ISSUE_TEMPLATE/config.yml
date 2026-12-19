@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: The manual
+    url: https://fiindz.com/docs/what-is-fiindz
+    about: Everything fiindz does, and what Windows does not let it do. It has a search.
