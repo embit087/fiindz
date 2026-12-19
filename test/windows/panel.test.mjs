@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { before, test } from 'node:test';
-import { ask, at, BIN, CONFIG, fiindz, forget, front, inFront, json, keys, MACHINE, named, otherProgram, OWN, panel, plain, portOpen, programs, serve, sessions, shot, sleep, stage, standIn, terminals, TOOLS, type, until } from './stage.mjs';
+import { ask, at, BIN, CONFIG, fiindz, forget, front, inFront, json, keys, MACHINE, named, otherProgram, OWN, panel, plain, portOpen, programs, serve, sessions, shot, sleep, stage, standIn, terminals, TOOLS, type, typing, until } from './stage.mjs';
 
 const KEY = '%+z', titles = (p) => p.rows.map((r) => r.name.split(', ')[0]), on = (p) => p.rows.findIndex((r) => /highlighted/.test(r.status)), marked = (p) => p.rows.filter((r) => /marked/.test(r.status)).map((r) => r.name.split(', ')[0]);
 const see = (what, test, seconds = 15) => until(`the panel: ${what}`, async () => { const p = await panel(); return p && test(p) && p; }, seconds);
@@ -52,7 +52,7 @@ test('over Windows Terminal it opens in the middle of that window, and Esc goes 
   await open(); await search('checkout', 'Fix checkout bug'); await keys('{ENTER}'); await gone(); await inFront('the terminal', (x) => plain(x.tab) === 'Fix checkout bug');
   const w = await front(); await keys(KEY); const p = await see('open with its rows', (x) => x.rows.length && x.typing && !/…$/.test(x.note)), middle = ({ at: [x, y, wide, high] }) => [x + wide / 2, y + high / 2];
   middle(w).forEach((v, i) => assert.ok(Math.abs(v - middle(p)[i]) < 12, `${middle(w)} and ${middle(p)}`)); assert.ok(!titles(p).includes('Fix checkout bug'), 'without a search the tab you are in is not in the list');
-  await search('menu', 'Müller café menu'); await shot('panel-over-terminal'); await keys('{ESC}', '{ESC}'); await gone(); assert.equal((await front()).window, w.window);
+  await search('menu', 'Müller café menu'); await shot('panel-over-terminal'); await keys('{ESC}', '{ESC}'); await gone(); assert.equal((await front()).window, w.window); await typing('after Esc');
 });
 test('the arrows', async () => {
   const { rows } = await open(), n = rows.length;
@@ -66,11 +66,12 @@ test('the arrows', async () => {
 });
 test('Enter goes to the tab: by its title, one renamed by hand, and one of two with the same title', async () => {
   for (const [words, title, shows] of [['checkout', 'Fix checkout bug', /Please fix the checkout bug/], ['menu', 'Müller café menu', /Is the menu of the café/], ['roadmap', 'Draft the roadmap', /Write the roadmap/]]) {
-    await open(); await search(words, title); await keys('{ENTER}'); await gone(); await inFront(title, (w) => shows.test(w.text));
+    await open(); await search(words, title); await keys('{ENTER}'); await gone(); await inFront(title, (w) => shows.test(w.text)); await typing(`in ${title}`);
+    await open(); await search(words, title); await keys('{ENTER}'); await gone(); await inFront(`${title} again, which is the tab that shows in its window`, (w) => shows.test(w.text)); await typing(`in ${title}, again`);
   }
   for (const folder of ['twins', '北 garden']) {
     const p = await open(), i = p.rows.findIndex((r) => r.name.startsWith(`Claude Code, ${at(folder)}`)); assert.ok(i >= 0, folder);
-    await keys(...Array(i).fill('{DOWN}')); await see(folder, (x) => on(x) === i); await keys('{ENTER}'); await gone(); await inFront(folder, (w) => w.text.includes(at(folder)));
+    await keys(...Array(i).fill('{DOWN}')); await see(folder, (x) => on(x) === i); await keys('{ENTER}'); await gone(); await inFront(folder, (w) => w.text.includes(at(folder))); await typing(`in ${folder}`);
   }
   await shot('panel-went');
 });
@@ -94,7 +95,7 @@ test('the groups: Enter shows that window and minimizes the others', async () =>
   await open(); const p = await list('Groups'); assert.ok(titles(p).includes('invoice')); await shot('panel-groups');
   await type('invoice'); await see('found', (x) => titles(x)[0] === 'invoice' && /match$/.test(x.note)); await keys('{ENTER}'); await gone();
   await until('only that window', async () => { const w = (await terminals()).filter((x) => !MACHINE.test(x.title)), shown = w.filter((x) => !x.minimized); return w.length > 1 && shown.length === 1 && shown[0].tabs.map(plain).includes('Draft the roadmap'); });
-  await shot('panel-group-shown');
+  await shot('panel-group-shown'); await typing('in the group');
   for (const w of await terminals()) if (w.minimized && !MACHINE.test(w.title)) await ask('show', { window: w.window, how: 9 });
 });
 test('Ctrl+Backspace closes tabs, after it has asked', async () => {

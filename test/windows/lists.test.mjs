@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { ask, at, busy, CONFIG, fiindz, forget, inFront, json, keys, MACHINE, named, NPM, plain, portOpen, serve, sessions, shell, shells, shot, sleep, stage, standIn, fromStart, terminals, TOOLS, type, until } from './stage.mjs';
+import { ask, at, busy, CONFIG, fiindz, forget, inFront, json, keys, MACHINE, named, NPM, plain, portOpen, serve, sessions, shell, shells, shot, sleep, stage, standIn, fromStart, terminals, TOOLS, type, typing, until } from './stage.mjs';
 
 const seen = path.join(TOOLS, 'browser.txt'), others = (w) => MACHINE.test(w.title);
 const everyWindow = async () => { for (const w of await terminals()) if (w.minimized && !others(w)) await ask('show', { window: w.window, how: 9 }); };
@@ -21,7 +21,7 @@ after(async () => { if (config) writeFileSync(CONFIG, config); await t?.close();
 test('tty: search, arrows, Enter goes to the tab', async () => {
   await t.list('fiindz tty checkout', /❯ 1 .*Fix checkout bug[\s\S]*Enter/); await shot('list-tty');
   await keys('{DOWN}'); assert.match(await t.text(), /❯ 2 /); await keys('{UP}', '{ENTER}');
-  await inFront('that tab', (w) => plain(w.tab) === 'Fix checkout bug'); await shot('list-tty-went');
+  await inFront('that tab', (w) => plain(w.tab) === 'Fix checkout bug'); await shot('list-tty-went'); await typing('in that tab');
 });
 test('tty: without words every tab, a number, another search, Esc', async () => {
   await t.list('fiindz tty', /❯ 1 [\s\S]*Enter/); await type('3'); await until('row 3', async () => /❯ 3 /.test(await t.text()));
@@ -33,7 +33,8 @@ test('tty: the right tab of a minimized window comes back', async () => {
 });
 test('tty: a tab from the Start menu, which Windows hands to Windows Terminal', async () => {
   await fromStart('cmd.exe', '', at('billing')); await until('its tab', async () => (await named()).some((n) => /System32\\cmd\.exe$/i.test(n))); await sleep(500);
-  await t.list('fiindz tty system32', /❯ 1 .*Administrator: C:.*billing[\s\S]*Enter/i); await shot('list-from-the-start-menu'); await keys('{ENTER}'); await inFront('that one', (w) => /System32\\cmd/i.test(w.tab) && /billing>/.test(w.text)); await type('exit'); await keys('{ENTER}');
+  await t.list('fiindz tty system32', /❯ 1 .*Administrator: C:.*billing[\s\S]*Enter/i); await shot('list-from-the-start-menu'); await keys('{ENTER}'); await inFront('that one', (w) => /System32\\cmd/i.test(w.tab) && /billing>/.test(w.text)); await typing('in it');
+  await type('exit'); await keys('{ENTER}'); await until('it is gone', async () => !(await named()).some((n) => /System32\\cmd\.exe$/i.test(n)));
 });
 test('tty: Tab marks, Ctrl+G moves the marked tabs into a window that is a group', async () => {
   await t.list('fiindz tty invoice', /❯ 1 .*Export invoices as PDF[\s\S]*Enter/); await keys('{TAB}'); await type('roadmap'); await keys('{ENTER}'); await until('the other search', async () => /❯ 1 .*Draft the roadmap/.test(await t.text())); await keys('{TAB}'); await sleep(400); await shot('list-marked');

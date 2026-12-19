@@ -568,10 +568,11 @@ namespace Fiindz {
 
     public static void Run(string node, string script, string keys) {
       if (Running() != IntPtr.Zero) return;
+      if (!File.Exists(script)) { using (var k = Registry.CurrentUser.OpenSubKey(SignIn, true)) if (k != null) k.DeleteValue(Name, false); return; } // fiindz has been removed, and this was left
       var hotkey = new Hotkey(keys); var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
       app.DispatcherUnhandledException += (s, e) => { try { File.AppendAllText(Path.Combine(Here, "errors.txt"), DateTime.Now.ToString("s") + " " + e.Exception + "\r\n"); } catch (IOException) { } e.Handled = true; };
       search.hotkey = hotkey.name; search.close = () => Hide(false); search.reopen = Show; search.resize = Place; search.changed = Draw; search.hold = Hold;
-      search.serve = (reply, end) => new Service(File.Exists(node) ? node : "node.exe", script, reply, end);
+      search.serve = (reply, end) => { if (!File.Exists(script)) throw new FileNotFoundException(script); return new Service(File.Exists(node) ? node : "node.exe", script, reply, end); };
       Build(); Terminal.InFront = () => { var front = Win32.GetForegroundWindow(); return front == handle ? before : front; }; Answer();
 
       var ears = new HwndSource(new HwndSourceParameters(Name + "|" + hotkey.name + "|") { WindowStyle = 0, Width = 0, Height = 0 }); // never shown

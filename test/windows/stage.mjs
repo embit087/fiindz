@@ -75,18 +75,17 @@ async function start() {
 export const keys = (...k) => ask('keys', { keys: k });
 export const type = (text) => keys(text.replace(/[+^%~(){}[\]]/g, '{$&}'));
 export const front = () => ask('front');
-export const otherProgram = async () => { await noOffer(); await ask('other'); };
+export const otherProgram = () => ask('other');
 export const panel = () => ask('panel');
 export const terminals = (text) => ask('terminals', text ? { text: true } : {});
 export const shot = async (name) => { await sleep(250); await ask('picture', { file: path.join(SHOTS, `${name}.png`) }); };
-// A machine without Linux shows an offer to install it at some point: wsl.exe, in a window of its own, with the keyboard.
-const noOffer = async () => {
-  if (process.arch !== 'arm64' || !(await ask('windows')).some((w) => /\\wsl\.exe$/i.test(w.title))) return;
-  console.log(execFileSync('powershell.exe', ['-NoProfile', '-Command', `$all = @{}; Get-CimInstance Win32_Process | % { $all[[int]$_.ProcessId] = $_ }; foreach ($p in $all.Values | ? { $_.Name -eq 'wsl.exe' }) { $s = 'closed an offer to install WSL:'; for ($x = $p; $x; $x = $all[[int]$x.ParentProcessId]) { $s += " $($x.Name) [$($x.CommandLine)] <-"; if ($x.ProcessId -eq $x.ParentProcessId) { break } }; $s; Stop-Process -Id $p.ProcessId -Force }`], { encoding: 'utf8' }));
-  await sleep(500);
-};
 // Waits until the tab on screen in the window in front is the one that is wanted.
 export const inFront = (what, test, seconds = 40) => until(what, async () => { const f = await front(), w = (await terminals(true)).find((x) => x.window === f.window); return w && await test(w) && w; }, seconds);
+// What is typed now arrives at the prompt on screen, every letter of it.
+export async function typing(what) {
+  await type('typed at once'); await until(`what is typed ${what}`, async () => { const f = await front(), w = (await terminals(true)).find((x) => x.window === f.window); return w && /[❯>] ?typed at once/.test(w.text); }, 10);
+  await keys(...Array(13).fill('{BACKSPACE}')); await sleep(200);
+}
 export const plain = (title) => String(title || '').replace(/^[^\p{L}\p{N}]+/u, ''); // without the sign Claude Code puts before it
 
 // ───────────────────────── Windows Terminal ─────────────────────────
@@ -100,7 +99,7 @@ export async function shell(dir, program = ['powershell.exe', '-NoLogo']) {
   const here = () => terminals(true).then((all) => all.find((w) => w.text !== undefined && w.window === own.window));
   let own = null;
   own = await until('a new window with a prompt', async () => { const f = await front(), w = (await terminals(true)).find((x) => x.window === f.window); return w && PROMPT.test(w.text.trimEnd().split('\n').pop()) && w; }, 40);
-  const raise = async () => { await noOffer(); if ((await front()).window !== own.window) { await run('wt.exe', ['-w', name, 'focus-tab', '-t', '0']); await until('the window in front', async () => (await front()).window === own.window, 5); } };
+  const raise = async () => { if ((await front()).window !== own.window) { await run('wt.exe', ['-w', name, 'focus-tab', '-t', '0']); await until('the window in front', async () => (await front()).window === own.window, 5); } };
   const text = async () => (await here())?.text.replace(/[ \t]+$/gm, '').trimEnd() ?? '';
   return {
     window: own.window, text, raise,
@@ -149,7 +148,7 @@ export async function stage() {
     spawn(process.execPath, [path.join(TOOLS, 'api.mjs'), '4599'], { detached: true, stdio: 'ignore', windowsHide: true, cwd: TOOLS }).unref();
     await until('the made-up API', () => portOpen(4599));
   }
-  await noOffer(); await ask('screen', { width: 1920 }); if (/^Windows\.UI\.Core/.test((await front()).class)) await keys('{ESC}'); // a fresh Windows opens its Start menu by itself
+  await ask('screen', { width: 1920 }); if (/^Windows\.UI\.Core/.test((await front()).class)) await keys('{ESC}'); // a fresh Windows opens its Start menu by itself
   if (CLAUDE === NATIVE && !process.env.PATH.includes(path.dirname(NATIVE))) process.env.PATH = `${path.dirname(NATIVE)};${process.env.PATH}`; // a tab opened with wt.exe gets the variables of who opens it
   for (const w of await ask('windows')) if (MACHINE.test(w.title)) await ask('show', { window: w.window, how: 6 });
 }

@@ -1,8 +1,10 @@
 // The commands, as typed in PowerShell and in cmd.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { before, describe, test } from 'node:test';
-import { at, fiindz, MADE, portOpen, serve, sessions, shell, shells, shot, stage } from './stage.mjs';
+import { at, fiindz, MADE, portOpen, programs, serve, sessions, shell, shells, shot, stage } from './stage.mjs';
 
 before(async () => { await stage(); await fiindz('--panel', 'off'); await sessions(); await fiindz('--kill', ':4310', '--yes'); await serve('shop', 4310); await fiindz('--reindex'); }, { timeout: 300000 });
 const lines = (r) => r.out.trim().split(/\r?\n/);
@@ -46,6 +48,11 @@ for (const [name, sh] of Object.entries(shells)) describe(name, () => {
 test('--doctor', async () => {
   const { out } = await fiindz('--doctor');
   for (const part of [/windows +Windows/, /tabs +Windows Terminal \d/, /claude +.*claude\.(exe|cmd)/, /panel +off/]) assert.match(out, part);
+});
+test('a program that Windows does not let run is said in one sentence', async () => {
+  const exe = path.join(programs()[0], 'fiindz.exe'), program = readFileSync(exe); writeFileSync(exe, 'not a program');
+  try { const r = await fiindz('--ls'); assert.equal(r.code, 1); assert.match(r.err, /^fiindz: Windows did not let fiindz run the program it made here \(.*fiindz\.exe\); Smart App Control and some antivirus programs block that\r?\n$/); } finally { writeFileSync(exe, program); }
+  assert.equal((await fiindz('--ls')).code, 0);
 });
 test('typed in Windows Terminal, with a picture of each', { timeout: 240000 }, async () => {
   const t = await shell(at('shop'));

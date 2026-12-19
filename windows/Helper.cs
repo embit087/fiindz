@@ -364,7 +364,18 @@ static class Terminal {
     return GetForegroundWindow() == h;
   }
   static Pane Find(List<Pane> panes, string id) { uint host; return uint.TryParse(id, out host) ? panes.FirstOrDefault(p => p.host == host) : null; }
-  static void Select(Tab t) { if (t.item != null) ((SelectionItemPattern)t.item.GetCurrentPattern(SelectionItemPattern.Pattern)).Select(); }
+  static void Select(Tab t) { if (t.item == null) return; var p = (SelectionItemPattern)t.item.GetCurrentPattern(SelectionItemPattern.Pattern); if (!p.Current.IsSelected) p.Select(); }
+  // Selecting the tab that shows already leaves the keyboard on its name, and what is typed next would be lost. So this looks
+  // where the keyboard is, and puts it into the terminal.
+  static void Keyboard(IntPtr h) {
+    Until(700, () => {
+      try {
+        var on = AutomationElement.FocusedElement; if (on != null && on.Current.ClassName == "TermControl") return true;
+        var pane = AutomationElement.FromHandle(h).FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ClassNameProperty, "TermControl")); if (pane != null) pane.SetFocus();
+      } catch (ElementNotAvailableException) { } catch (InvalidOperationException) { } catch (COMException) { }
+      return false;
+    });
+  }
 
   // The matched panes, and one of them by its id. A tab that cannot be told is a reason to stop, not to guess.
   static List<Pane> Look(out List<Window> windows) { var panes = Panes(Processes.All()); windows = Windows(); Match(windows, panes); return panes; }
@@ -374,7 +385,7 @@ static class Terminal {
     for (var here = false; ; here = true) {
       List<Window> windows; var p = Find(Look(out windows), id); if (p == null || p.tab == null && p.window == IntPtr.Zero) return Lost(p);
       var sure = p.tab != null && p.tab.item != null; if (sure) Select(p.tab);
-      Front(sure ? p.tab.window.handle : p.window == IntPtr.Zero ? p.tab.window.handle : p.window);
+      var h = sure ? p.tab.window.handle : p.window == IntPtr.Zero ? p.tab.window.handle : p.window; if (Front(h) && (sure || here)) Keyboard(h);
       if (sure || here) return null;
       Thread.Sleep(200); // a minimized window may tell its tabs only when it is there
     }
@@ -408,7 +419,7 @@ static class Terminal {
   public static void Only(IntPtr keep, IEnumerable<IntPtr> others) {
     if (!IsWindow(keep)) throw new Problem("gone");
     foreach (var h in others) if (IsWindow(h) && !IsIconic(h)) ShowWindow(h, 6);
-    if (!Front(keep)) ShowWindow(keep, 9);
+    if (Front(keep)) Keyboard(keep); else ShowWindow(keep, 9);
   }
 
   // Windows Terminal has an action that moves a tab into a window with a name, but no way to call it from outside. It does read
