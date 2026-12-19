@@ -28,6 +28,13 @@ test('AI is off, also when a key is there, until it is turned on', async () => {
   await run('--ai', 'off');
   assert.equal(JSON.parse(readFileSync(path.join(home, '.config/fiindz/config.json'), 'utf8')).ai, false);
 });
+test('settings with a mistake in them are said, and not written over', async () => {
+  const file = path.join(home, '.config/fiindz/config.json'), before = readFileSync(file, 'utf8'), bad = `${before.trim().slice(0, -1)}, }`; writeFileSync(file, bad);
+  const found = await run('--json', '45671'); assert.equal(JSON.parse(found.out)[0].path, shop); assert.match(found.err, /config\.json cannot be read: .*\. fiindz goes on without it/);
+  for (const args of [['--ai', 'on', '--yes'], ['--ai', 'off'], ['--alias', shop, 'The shop']]) { const r = await run(...args); assert.equal(r.code, 2, args.join(' ')); assert.match(r.err, /Nothing is changed in it/); assert.equal(readFileSync(file, 'utf8'), bad); }
+  writeFileSync(file, before); assert.equal((await run('--alias', shop, 'The shop')).code, 0); assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { ...JSON.parse(before), aliases: { [shop]: 'The shop' } });
+  await run('--alias', shop); assert.equal(readFileSync(file, 'utf8'), before);
+});
 test('without Claude Code it says so', async () => {
   const past = await run('past', 'anything');
   assert.equal(past.code, 1); assert.match(past.out, /no Claude Code sessions/);

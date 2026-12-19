@@ -87,7 +87,7 @@ namespace Fiindz {
     }
     System.Threading.Tasks.Task last = System.Threading.Tasks.Task.FromResult(0);
     // It ends by itself when there is no more to read, after what was confirmed is done.
-    public void Stop() { lock (process) last = last.ContinueWith(_ => { try { input.Close(); } catch (Exception) { } if (!ended && !process.WaitForExit(60000)) try { process.Kill(); } catch (Exception) { } }); }
+    public void Stop() { lock (process) last = last.ContinueWith(_ => { try { input.Close(); } catch (Exception) { } if (!ended && !process.WaitForExit(600000)) try { process.Kill(); } catch (Exception) { } }); }
     public void StopIn(int seconds) { var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) }; t.Tick += (s, e) => { t.Stop(); Stop(); }; t.Start(); }
   }
 
@@ -218,7 +218,7 @@ namespace Fiindz {
             goWhenReady = false;
             // Enter was pressed before the answer came: go only when it is clear which tab is meant
             double top = fresh.Count > 0 ? fresh[0].match ?? 0 : 0, next = fresh.Count > 1 ? fresh[1].match ?? 0 : 0; var hit = fresh.Count > 0 && fresh[0].top;
-            if (ranked && !Yes(r, "weak") && top >= 0.6 && top - next >= 0.3) Go(fresh[0]);
+            if (ranked && !Yes(r, "weak") && top >= 0.6 && top - next >= 0.3 || hit && Yes(r, "plain") && (mode == Mode.tabs || mode == Mode.groups)) Go(fresh[0]);
             else if (mode == Mode.past && hit) note = "Enter again continues the highlighted one";
             else if ((mode == Mode.code || mode == Mode.artifacts) && hit) note = "Enter again opens the highlighted one";
           }
@@ -469,6 +469,7 @@ namespace Fiindz {
     [DllImport("user32")] public static extern int SetWindowLongW(IntPtr h, int what, int value);
     public delegate bool Each(IntPtr h, IntPtr l);
     [DllImport("user32")] public static extern bool EnumWindows(Each each, IntPtr l);
+    [DllImport("advapi32")] public static extern bool GetTokenInformation(IntPtr token, int what, out int answer, int size, out int needed);
     public static string Class(IntPtr h) { var s = new StringBuilder(64); GetClassNameW(h, s, 64); return s.ToString(); }
     public static string Title(IntPtr h) { var s = new StringBuilder(512); GetWindowTextW(h, s, 512); return s.ToString(); }
   }
@@ -502,18 +503,24 @@ namespace Fiindz {
       if (!Win32.RegisterHotKey(IntPtr.Zero, 1, k.mods, k.key)) throw new Problem(k.Taken);
       Win32.UnregisterHotKey(IntPtr.Zero, 1); return k;
     }
+    // Started by someone who can do without: then everything the panel opens would run as administrator too.
+    static bool Raised() { int kind, size; using (var me = WindowsIdentity.GetCurrent()) return Win32.GetTokenInformation(me.Token, 18, out kind, 4, out size) && kind == 2; }
+    // Windows starts nothing at sign-in whose line is longer than 260 letters, so what the panel needs to know is in a file beside it.
+    static string Notes(string dir) { return Path.Combine(dir, "start.txt"); }
     static void Start(string node, string script, string keys) {
-      var words = new[] { Me, "panel", node, script, Free(keys).name }.Select(w => "\"" + w + "\""); Stop();
-      using (var k = Registry.CurrentUser.CreateSubKey(SignIn)) k.SetValue(Name, string.Join(" ", words));
+      if (Raised()) throw new Problem("the panel would run as administrator, and so would all it opens; type this in a PowerShell that does not");
+      var key = Free(keys).name; Stop();
+      File.WriteAllLines(Notes(Here), new[] { node, script, key });
+      using (var k = Registry.CurrentUser.CreateSubKey(SignIn)) k.SetValue(Name, "\"" + Me + "\" panel");
       Fresh.Use(); // and not what is set in the tab where this was typed
-      using (Process.Start(new ProcessStartInfo(Me, string.Join(" ", words.Skip(1))) { UseShellExecute = true, WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })) { }
+      using (Process.Start(new ProcessStartInfo(Me, "panel") { UseShellExecute = true, WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })) { }
       for (var i = 0; Running() == IntPtr.Zero; i++) { if (i > 150) throw new Problem("the panel did not start"); Thread.Sleep(100); }
     }
     static bool Stop() { // → was it on screen?
       var at = Running(); if (at == IntPtr.Zero) return false;
       uint pid; Win32.GetWindowThreadProcessId(at, out pid); var open = false; Win32.EnumWindows((h, l) => { uint its; Win32.GetWindowThreadProcessId(h, out its); open |= its == pid && Win32.IsWindowVisible(h); return !open; }, IntPtr.Zero);
       Win32.PostMessageW(at, 0x10, IntPtr.Zero, IntPtr.Zero);
-      try { using (var p = Process.GetProcessById((int)pid)) if (!p.WaitForExit(3000)) p.Kill(); } catch (ArgumentException) { }
+      try { using (var p = Process.GetProcessById((int)pid)) if (!p.WaitForExit(3000)) p.Kill(); } catch (ArgumentException) { } catch (System.ComponentModel.Win32Exception) { throw new Problem("the panel runs as administrator, so only a window that also does can stop it"); }
       return open;
     }
 
@@ -527,10 +534,10 @@ namespace Fiindz {
           if (Directory.Exists(Terminal.Extension)) Directory.Delete(Terminal.Extension, true);
           return null;
         case "panel-renew": { // only the panel that this same fiindz has started: another install has its own. → the folder of the program the panel is
-          string line; using (var k = Registry.CurrentUser.OpenSubKey(SignIn)) line = k == null ? null : k.GetValue(Name) as string;
-          var was = line == null ? null : line.Trim('"').Split(new[] { "\" \"" }, StringSplitOptions.None); if (was == null || was.Length != 5) return null;
-          if (was[0].Equals(Me, StringComparison.OrdinalIgnoreCase) || !was[3].Equals(a[1], StringComparison.OrdinalIgnoreCase)) return Path.GetDirectoryName(was[0]);
-          var open = Stop(); Start(was[2], was[3], was[4]); if (open) Win32.PostMessageW(Running(), 0x312, IntPtr.Zero, IntPtr.Zero);
+          string line; using (var k = Registry.CurrentUser.OpenSubKey(SignIn)) line = k == null ? null : k.GetValue(Name) as string; if (line == null) return null;
+          var dir = Path.GetDirectoryName(line.Split('"')[1]); string[] was; try { was = File.ReadAllLines(Notes(dir)); } catch (IOException) { return null; } if (was.Length != 3) return null;
+          if (dir.Equals(Here, StringComparison.OrdinalIgnoreCase) || !was[1].Equals(a[1], StringComparison.OrdinalIgnoreCase) || Raised()) return dir;
+          var open = Stop(); Start(was[0], was[1], was[2]); if (open) Win32.PostMessageW(Running(), 0x312, IntPtr.Zero, IntPtr.Zero);
           return Here;
         }
         default: throw new Problem("unknown command " + a[0]);
@@ -566,9 +573,11 @@ namespace Fiindz {
     static T Part<T>(string name) where T : class { return (T)window.FindName(name); }
     static TextBox field; static ListBox list; static bool composing; static string known = ""; static object shown; static string lit, failed;
 
-    public static void Run(string node, string script, string keys) {
+    public static void Run(string[] said) {
       if (Running() != IntPtr.Zero) return;
-      if (!File.Exists(script)) { using (var k = Registry.CurrentUser.OpenSubKey(SignIn, true)) if (k != null) k.DeleteValue(Name, false); return; } // fiindz has been removed, and this was left
+      if (said.Length == 0) said = File.ReadAllLines(Notes(Here)); string node = said[0], script = said[1], keys = said[2];
+      for (var i = 0; i < 120 && !Directory.Exists(Path.GetPathRoot(script)); i++) Thread.Sleep(1000); // a drive that needs a moment after the sign-in
+      if (!File.Exists(script)) { if (Directory.Exists(Path.GetPathRoot(script))) using (var k = Registry.CurrentUser.OpenSubKey(SignIn, true)) if (k != null) k.DeleteValue(Name, false); return; } // fiindz has been removed, and this was left
       var hotkey = new Hotkey(keys); var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
       app.DispatcherUnhandledException += (s, e) => { try { File.AppendAllText(Path.Combine(Here, "errors.txt"), DateTime.Now.ToString("s") + " " + e.Exception + "\r\n"); } catch (IOException) { } e.Handled = true; };
       search.hotkey = hotkey.name; search.close = () => Hide(false); search.reopen = Show; search.resize = Place; search.changed = Draw; search.hold = Hold;
@@ -576,7 +585,7 @@ namespace Fiindz {
       Build(); Terminal.InFront = () => { var front = Win32.GetForegroundWindow(); return front == handle ? before : front; }; Answer();
 
       var ears = new HwndSource(new HwndSourceParameters(Name + "|" + hotkey.name + "|") { WindowStyle = 0, Width = 0, Height = 0 }); // never shown
-      Func<bool> listen = () => Win32.RegisterHotKey(ears.Handle, 1, hotkey.mods, hotkey.key);
+      Func<bool> listen = () => Win32.RegisterHotKey(ears.Handle, 1, hotkey.mods | 0x4000, hotkey.key); // once, also when it is held
       if (!listen()) { // it may be free later, when the program that has it is closed
         Win32.SetWindowTextW(ears.Handle, Name + "|" + hotkey.name + "|" + hotkey.Taken);
         var again = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) }; again.Tick += (s, e) => { if (!listen()) return; again.Stop(); Win32.SetWindowTextW(ears.Handle, Name + "|" + hotkey.name + "|"); }; again.Start();

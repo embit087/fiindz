@@ -44,6 +44,7 @@ fetch('https://example.com/').then(() => say('network', 'REACHED'), () => say('n
 fetch('../../list.json').then((r) => say('file outside', r.status), () => say('file outside', 'blocked'));
 const i = new Image(); i.onload = () => say('picture from the network', 'REACHED'); i.onerror = () => say('picture from the network', 'blocked'); i.src = 'https://www.google.com/favicon.ico';
 window.claude.use('db').then((x) => say('claude', x)); say('popup', window.open('https://example.com/') ? 'OPENED' : 'blocked'); document.querySelector('a').focus();
+const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['not wanted'])); a.download = 'fiindz-not-wanted.txt'; document.body.append(a); a.click();
 setTimeout(() => { location.href = 'https://example.com/'; }, 300);` } });
   items.push({ title: 'Team handbook', url: url(10), updatedAt: day(12), kind: 'Docs' }, { title: 'Quarter review', url: url(11), updatedAt: day(14), kind: 'Slides' });
 

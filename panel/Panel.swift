@@ -129,7 +129,7 @@ struct Pick: Equatable { let id: String, mode: Mode, title: String, group: Bool 
 struct Reply: Decodable {
   let type: String
   let id: Int?, count: Int?
-  let final: Bool?, ranked: Bool?, weak: Bool?
+  let final: Bool?, ranked: Bool?, weak: Bool?, plain: Bool? // plain: no model was asked, so these rows were on screen already
   let note: String?
   let rows: [Row]?
   let page: String?, state: String?, dir: String?, rev: Double? // the copy of an artifact's page
@@ -311,7 +311,7 @@ final class Search: ObservableObject {
         goWhenReady = false
         // Enter was pressed before the answer came: go only when it is clear which tab is meant
         let top = fresh.first?.match ?? 0, next = fresh.dropFirst().first?.match ?? 0
-        if ranked, r.weak != true, top >= 0.6, top - next >= 0.3 { go(fresh.first) }
+        if ranked && r.weak != true && top >= 0.6 && top - next >= 0.3 || r.plain == true && fresh.first?.top == true && (mode == .tabs || mode == .groups) { go(fresh.first) }
         else if mode == .past, fresh.first?.top == true { note = "↩ again continues the highlighted one" }
         else if mode == .code || mode == .artifacts, fresh.first?.top == true { note = "↩ again opens the highlighted one" }
       }

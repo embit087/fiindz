@@ -4,7 +4,7 @@
 //
 // The copy is shown under the rules the page has on claude.ai: scripts, styles and fonts from the same public hosts and
 // nothing else from the network. It gets an address of its own (https://<id>.fiindz.invalid, which exists nowhere), reads only
-// its own folder and keeps nothing.
+// its own folder, keeps nothing and cannot save a file.
 namespace Fiindz {
   using System;
   using System.Collections.Generic;
@@ -74,7 +74,7 @@ namespace Fiindz {
       { ".html", "text/html; charset=utf-8" }, { ".htm", "text/html; charset=utf-8" }, { ".css", "text/css; charset=utf-8" }, { ".js", "text/javascript; charset=utf-8" }, { ".mjs", "text/javascript; charset=utf-8" }, { ".json", "application/json" }, { ".svg", "image/svg+xml" },
       { ".png", "image/png" }, { ".jpg", "image/jpeg" }, { ".jpeg", "image/jpeg" }, { ".gif", "image/gif" }, { ".webp", "image/webp" }, { ".avif", "image/avif" }, { ".ico", "image/x-icon" }, { ".woff", "font/woff" }, { ".woff2", "font/woff2" }, { ".ttf", "font/ttf" }, { ".otf", "font/otf" },
       { ".mp4", "video/mp4" }, { ".webm", "video/webm" }, { ".mp3", "audio/mpeg" }, { ".wav", "audio/wav" }, { ".pdf", "application/pdf" }, { ".txt", "text/plain; charset=utf-8" }, { ".md", "text/plain; charset=utf-8" }, { ".csv", "text/csv; charset=utf-8" }, { ".xml", "text/xml; charset=utf-8" }, { ".wasm", "application/wasm" } };
-    static readonly string Rules = "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: {0}; style-src 'self' 'unsafe-inline' data: blob: {0}; font-src 'self' data: blob: {0}; form-action 'none'".Replace("{0}", string.Join(" ", Hosts.Select(h => "https://" + h)));
+    static readonly string Rules = "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: {0}; style-src 'self' 'unsafe-inline' data: blob: {0}; font-src 'self' data: blob: {0}; form-action 'none'; sandbox allow-scripts allow-same-origin allow-forms allow-popups".Replace("{0}", string.Join(" ", Hosts.Select(h => "https://" + h)));
     const string Own = ".fiindz.invalid";
 
     [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(int ex, string type, string name, int style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr data);

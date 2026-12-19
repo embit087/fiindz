@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), HOME = os.homedir();
 export const BIN = process.env.FIINDZ_BIN || path.join(HERE, '../../bin/fiindz.mjs'), SHOTS = process.env.SHOTS || 'C:\\shots', TOOLS = 'C:\\test tools';
-export const MADE = 'C:\\made up', at = (...p) => path.join(MADE, ...p), CACHE = path.join(HOME, '.cache', 'fiindz'), CONFIG = path.join(HOME, '.config', 'fiindz', 'config.json');
+export const MADE = 'C:\\made up', at = (...p) => path.join(MADE, ...p), CACHE = path.join(process.env.XDG_CACHE_HOME || path.join(HOME, '.cache'), 'fiindz'), CONFIG = path.join(process.env.XDG_CONFIG_HOME || path.join(HOME, '.config'), 'fiindz', 'config.json');
 // Claude Code, as its own installer leaves it or as npm does
 export const NATIVE = path.join(HOME, '.local', 'bin', 'claude.exe'), CLAUDE = existsSync(NATIVE) ? NATIVE : process.env.PATH.split(';').map((d) => path.join(d, 'claude.cmd')).find(existsSync);
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -184,7 +184,7 @@ export async function closeAll() {
 // From here on `claude` is an npm install of a program that has artifacts without an account (claude.mjs).
 export const NPM = path.join(TOOLS, 'npm');
 export function standIn() {
-  const dir = NPM; forget(dir, path.join(HOME, '.stand-in.json'), path.join(CACHE, 'artifacts'), path.join(HOME, '.config', 'fiindz', 'artifact-groups.json'));
+  const dir = NPM; forget(dir, path.join(HOME, '.stand-in.json'), path.join(CACHE, 'artifacts'), path.join(path.dirname(CONFIG), 'artifact-groups.json'));
   execFileSync(process.execPath, [path.join(HERE, 'claude.mjs'), '--shim', dir, CLAUDE]);
   process.env.PATH = `${dir};${process.env.PATH}`;
   // the panel and the tabs it opens have the variables that are set in Windows

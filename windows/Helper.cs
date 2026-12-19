@@ -308,6 +308,7 @@ static class Terminal {
   static void Match(List<Tab> tabs, List<Pane> panes, Dictionary<string, string[]> known) {
     Func<List<Tab>> freeTabs = () => tabs.Where(t => !panes.Any(p => p.tab == t)).ToList();
     Func<List<Pane>> freePanes = () => panes.Where(p => p.tab == null).ToList();
+    foreach (var t in tabs) { var p = freePanes().FirstOrDefault(x => t.name == Sign(x)); if (p != null) Join(t, p); } // it got this a moment ago, and Windows Terminal shows the next title a little later
     Action<Func<Tab, Pane, string, bool>> asBefore = same => { foreach (var t in freeTabs()) { string[] was; Pane p; if (known.TryGetValue(t.id, out was) && (p = freePanes().FirstOrDefault(x => x.host.ToString() == was[0])) != null && same(t, p, was[1])) Join(t, p); } };
     asBefore((t, p, name) => Plain(p.title) == Plain(t.name));
 
@@ -326,18 +327,19 @@ static class Terminal {
     if (tabs.Count == 1 && tabs[0].item != null) foreach (var p in freePanes()) if (p.window == tabs[0].window.handle) Join(tabs[0], p); // panes beside each other in the only tab
   }
   // each of these panes gets a title of its own for a moment
+  static string Sign(Pane p) { return "fiindz " + p.host; }
   static void Signs(List<Tab> tabs, List<Pane> panes) {
     try {
-      foreach (var p in panes) In(p, () => { p.title = Title(); SetConsoleTitleW("fiindz " + p.host); });
+      foreach (var p in panes) In(p, () => { p.title = Title(); SetConsoleTitleW(Sign(p)); });
       Until(900, () => {
         foreach (var t in tabs) {
           if (t.item == null || panes.Any(p => p.tab == t)) continue;
           string now; try { now = t.item.Current.Name; } catch (ElementNotAvailableException) { continue; }
-          var hit = panes.FirstOrDefault(p => p.tab == null && now == "fiindz " + p.host); if (hit != null) Join(t, hit);
+          var hit = panes.FirstOrDefault(p => p.tab == null && now == Sign(p)); if (hit != null) Join(t, hit);
         }
         return panes.All(p => p.tab != null);
       });
-    } finally { foreach (var p in panes) In(p, () => { if (Title() == "fiindz " + p.host) SetConsoleTitleW(p.title); }); }
+    } finally { foreach (var p in panes) In(p, () => { if (Title() == Sign(p)) SetConsoleTitleW(p.title); }); }
   }
   static void Rings(List<Tab> tabs, Pane p) {
     tabs = tabs.Where(t => !t.Ring).ToList(); if (tabs.Count == 0) return; // it has one already: something reports its progress there
@@ -366,38 +368,64 @@ static class Terminal {
   static Pane Find(List<Pane> panes, string id) { uint host; return uint.TryParse(id, out host) ? panes.FirstOrDefault(p => p.host == host) : null; }
   static void Select(Tab t) { if (t.item == null) return; var p = (SelectionItemPattern)t.item.GetCurrentPattern(SelectionItemPattern.Pattern); if (!p.Current.IsSelected) p.Select(); }
   // Selecting the tab that shows already leaves the keyboard on its name, and what is typed next would be lost. So this looks
-  // where the keyboard is, and puts it into the terminal.
-  static void Keyboard(IntPtr h) {
+  // where the keyboard is, and puts it into the terminal: into this half, when the tab has more than one.
+  static void Keyboard(IntPtr h, AutomationElement half) {
     Until(700, () => {
       try {
-        var on = AutomationElement.FocusedElement; if (on != null && on.Current.ClassName == "TermControl") return true;
-        var pane = AutomationElement.FromHandle(h).FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ClassNameProperty, "TermControl")); if (pane != null) pane.SetFocus();
+        var on = half ?? AutomationElement.FocusedElement; if (on != null && on.Current.ClassName == "TermControl" && on.Current.HasKeyboardFocus) return true;
+        var pane = half ?? AutomationElement.FromHandle(h).FindFirst(TreeScope.Descendants, Panels); if (pane != null) pane.SetFocus();
       } catch (ElementNotAvailableException) { } catch (InvalidOperationException) { } catch (COMException) { }
       return false;
     });
   }
+  static readonly Condition Panels = new PropertyCondition(AutomationElement.ClassNameProperty, "TermControl");
 
-  // The matched panes, and one of them by its id. A tab that cannot be told is a reason to stop, not to guess.
-  static List<Pane> Look(out List<Window> windows) { var panes = Panes(Processes.All()); windows = Windows(); Match(windows, panes); return panes; }
+  // Of the panes in one tab, the one that was meant. Each says the title of its console as its help text, so this console gets
+  // one of its own for a moment.
+  static AutomationElement Half(IntPtr h, Pane p) {
+    string was = null, sign = Sign(p); AutomationElement half = null;
+    try {
+      In(p, () => { was = Title(); SetConsoleTitleW(sign); });
+      Until(700, () => {
+        try { half = AutomationElement.FromHandle(h).FindAll(TreeScope.Descendants, Panels).Cast<AutomationElement>().FirstOrDefault(c => c.Current.HelpText == sign); if (half != null) half.SetFocus(); }
+        catch (ElementNotAvailableException) { } catch (InvalidOperationException) { } catch (COMException) { }
+        return half != null;
+      });
+    } finally { In(p, () => { if (Title() == sign) SetConsoleTitleW(was); }); }
+    return half;
+  }
+
+  // All panes, and the tabs of these ones; with neighbours also of those in the same windows. Of two panes in one tab only the
+  // one used last gives it its name, but the tab shows the progress of both. A tab that cannot be told is a reason to stop,
+  // not to guess.
+  static List<Pane> Look(out List<Window> windows, IEnumerable<string> ids, bool neighbours) {
+    var panes = Panes(Processes.All()); var all = windows = Windows(); Match(all, panes); var these = ids.Select(i => Find(panes, i)).Where(p => p != null).ToList();
+    foreach (var p in panes.Where(x => x.tab == null && (these.Contains(x) || neighbours && these.Any(t => t.window == x.window))).ToList()) foreach (var w in all) if (w.handle == p.window) Rings(w.tabs.Where(t => t.item != null).ToList(), p);
+    return panes;
+  }
   static string Lost(Pane p) { return p == null ? "gone" : "Windows Terminal does not say which tab it is in; focus mode hides the tabs"; }
 
   public static string Focus(string id) {
     for (var here = false; ; here = true) {
-      List<Window> windows; var p = Find(Look(out windows), id); if (p == null || p.tab == null && p.window == IntPtr.Zero) return Lost(p);
+      List<Window> windows; var panes = Look(out windows, new[] { id }, false); var p = Find(panes, id); if (p == null || p.tab == null && p.window == IntPtr.Zero) return Lost(p);
       var sure = p.tab != null && p.tab.item != null; if (sure) Select(p.tab);
-      var h = sure ? p.tab.window.handle : p.window == IntPtr.Zero ? p.tab.window.handle : p.window; if (Front(h) && (sure || here)) Keyboard(h);
+      var h = sure ? p.tab.window.handle : p.window == IntPtr.Zero ? p.tab.window.handle : p.window;
+      // before the window comes to the front: what is typed from then on belongs to the pane that was meant
+      var half = sure && panes.Any(x => x != p && (x.tab == p.tab || x.tab == null && x.window == p.window)) ? Half(h, p) : null;
+      if (Front(h) && (sure || here)) Keyboard(h, half);
       if (sure || here) return null;
       Thread.Sleep(200); // a minimized window may tell its tabs only when it is there
     }
   }
 
   public static List<object> Close(IEnumerable<string> ids) {
-    List<Window> windows; var panes = Look(out windows); var front = GetForegroundWindow();
+    List<Window> windows; var panes = Look(out windows, ids, true); var front = GetForegroundWindow();
     var said = ids.Select(id => {
       var p = Find(panes, id); string why = null;
       if (p == null) return (object)new Dictionary<string, object>(); // closed already
       if (p.tab == null) why = Lost(p);
       else if (panes.Any(x => x != p && x.tab == p.tab)) why = "it shares its tab with another pane; close it there";
+      else if (p.tab.item != null && panes.Any(x => x.tab == null && x.window == p.window && Alive(x.host))) why = "another pane may be in the same tab; close it there";
       else {
         var t = p.tab; AutomationElement x = null;
         try {
@@ -419,7 +447,7 @@ static class Terminal {
   public static void Only(IntPtr keep, IEnumerable<IntPtr> others) {
     if (!IsWindow(keep)) throw new Problem("gone");
     foreach (var h in others) if (IsWindow(h) && !IsIconic(h)) ShowWindow(h, 6);
-    if (Front(keep)) Keyboard(keep); else ShowWindow(keep, 9);
+    if (Front(keep)) Keyboard(keep, null); else ShowWindow(keep, 9);
   }
 
   // Windows Terminal has an action that moves a tab into a window with a name, but no way to call it from outside. It does read
@@ -458,14 +486,14 @@ static class Terminal {
     var fresh = Extend(); if (fresh) { Reload(); Thread.Sleep(1500); }
     List<Window> windows; var count = Cache + ".moves"; int slot = 0; // a window keeps its name as long as it is open, so each group takes the next one
     try { slot = int.Parse(File.ReadAllText(count)) % SLOTS; } catch { }
-    File.WriteAllText(count, (++slot).ToString());
+    File.WriteAllText(count, (++slot).ToString()); var there = new HashSet<uint>(); // the panes that are in the new window
     foreach (var id in ids) {
       for (var tries = 0; ; tries++) {
-        var p = Find(Look(out windows), id); if (p == null || p.tab == null) throw new Problem(p == null ? "one of the tabs has been closed" : Lost(p));
+        var panes = Look(out windows, new[] { id }, true); var p = Find(panes, id); if (p != null && there.Contains(p.host)) break; if (p == null || p.tab == null) throw new Problem(p == null ? "one of the tabs has been closed" : Lost(p));
         if (p.tab.item == null) throw new Problem(Lost(p));
-        var from = p.tab.window; Select(p.tab);
+        var from = p.tab.window; var both = panes.Where(x => x.tab == p.tab).Select(x => x.host); Select(p.tab);
         if (!Front(from.handle)) throw new Problem("Windows did not let fiindz bring Windows Terminal to the front");
-        if (Choose(from, ActionName(slot))) { var tab = p.tab.id; if (Until(5000, () => { if (!IsWindow(from.handle)) return true; try { Read(from); } catch (ElementNotAvailableException) { return true; } return from.tabs.All(t => t.id != tab); })) break; throw new Problem("Windows Terminal did not move a tab to a new window"); }
+        if (Choose(from, ActionName(slot))) { var tab = p.tab.id; if (Until(5000, () => { if (!IsWindow(from.handle)) return true; try { Read(from); } catch (ElementNotAvailableException) { return true; } return from.tabs.All(t => t.id != tab); })) { there.UnionWith(both); break; } throw new Problem("Windows Terminal did not move a tab to a new window"); }
         if (tries > 3) throw new Problem("Windows Terminal does not show the action that fiindz added for moving a tab; close all its windows once, or update it");
         Reload(); Thread.Sleep(2000);
       }
@@ -504,12 +532,22 @@ static class Files {
   [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Op { public IntPtr window; public uint what; public string from, to; public ushort flags; public bool stopped; public IntPtr map; public string title; }
   [DllImport("shell32", CharSet = CharSet.Unicode)] static extern int SHFileOperationW(ref Op op);
   [DllImport("shell32", CharSet = CharSet.Unicode)] static extern int SHQueryRecycleBinW(string root, IntPtr info);
+  [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern bool GetVolumeNameForVolumeMountPointW(string root, StringBuilder name, uint size);
+  static bool Off(string root) {
+    const string Explorer = @"Software\Microsoft\Windows\CurrentVersion\"; var name = new StringBuilder(64); // \\?\Volume{…}\
+    foreach (var all in new[] { Registry.CurrentUser, Registry.LocalMachine }) using (var k = all.OpenSubKey(Explorer + @"Policies\Explorer")) if (k != null && 1.Equals(k.GetValue("NoRecycleFiles"))) return true;
+    if (!GetVolumeNameForVolumeMountPointW(root, name, 64)) return false;
+    using (var k = Registry.CurrentUser.OpenSubKey(Explorer + @"Explorer\BitBucket\Volume\" + name.ToString().Substring(10).TrimEnd('\\'))) return k != null && 1.Equals(k.GetValue("NukeOnDelete"));
+  }
   public static void Trash(List<string> files) {
-    // where there is no Recycle Bin (a network drive, a folder of WSL) Windows would delete for good, without a word
-    foreach (var f in files) { var root = Path.GetPathRoot(f); if (root.StartsWith(@"\\") || new DriveInfo(root).DriveType == DriveType.Network) throw new Problem("there is no Recycle Bin on " + root); }
-    var op = new Op { what = 3, from = string.Join("\0", files) + "\0\0", flags = 0x40 | 0x10 | 0x4 | 0x400 }; // can be undone, no questions, no window
+    // where there is no Recycle Bin (a network drive, a folder of WSL) or it is turned off, Windows would delete for good, without a word
+    foreach (var f in files) {
+      var root = Path.GetPathRoot(f); if (root.StartsWith(@"\\") || new DriveInfo(root).DriveType == DriveType.Network) throw new Problem("there is no Recycle Bin on " + root);
+      if (Off(root)) throw new Problem("the Recycle Bin is turned off for " + root + ", so nothing is deleted");
+    }
+    var op = new Op { what = 3, from = string.Join("\0", files) + "\0\0", flags = 0x40 | 0x10 | 0x4 | 0x400 | 0x4000 }; // can be undone, no questions, no window; but Windows does ask about a file that is too large for the bin
     var code = SHFileOperationW(ref op);
-    if (code != 0 || op.stopped || files.Any(f => File.Exists(f) || Directory.Exists(f))) throw new Problem("Windows did not move it to the Recycle Bin" + (code != 0 ? " (error " + code + ")" : ""));
+    if (code != 0 || op.stopped || files.Any(f => File.Exists(f) || Directory.Exists(f))) throw new Problem(code == 1223 ? "it does not fit into the Recycle Bin, and stays" : "Windows did not move it to the Recycle Bin" + (code != 0 ? " (error " + code + ")" : ""));
   }
 }
 
@@ -572,12 +610,12 @@ static class Program {
       case "move": Terminal.Move(a.Skip(1).ToList()); return Done(null);
       case "only": Terminal.Only((IntPtr)long.Parse(a[1]), a.Skip(2).Select(x => (IntPtr)long.Parse(x))); return Done(null);
       case "trash": Files.Trash(Input()); return Done(null);
-      case "open": foreach (var url in Input()) { using (Process.Start(a.Length > 1 ? new ProcessStartInfo(a[1], "\"" + url + "\"") { UseShellExecute = true } : new ProcessStartInfo(url) { UseShellExecute = true })) { } Thread.Sleep(80); } return Done(null);
+      case "open": foreach (var url in Input()) { using (Process.Start(a.Length > 1 ? new ProcessStartInfo(a[1], "\"" + url.Replace("\"", "%22") + "\"") { UseShellExecute = true } : new ProcessStartInfo(url) { UseShellExecute = true })) { } Thread.Sleep(80); } return Done(null);
       case "linuxes": return Linuxes();
       case "environment": return Fresh.Variables();
       case "encode": return Encode(uint.Parse(a[1]), Input());
       case "languages": using (var k = Registry.CurrentUser.OpenSubKey(@"Control Panel\International\User Profile")) return (k == null ? null : k.GetValue("Languages") as string[]) ?? new[] { CultureInfo.CurrentUICulture.Name };
-      case "panel": Fiindz.App.Run(a[1], a[2], a[3]); return null;
+      case "panel": Fiindz.App.Run(a.Skip(1).ToArray()); return null;
       default: return Fiindz.App.Command(a);
     }
   }

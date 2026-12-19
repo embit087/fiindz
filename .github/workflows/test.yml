@@ -66,7 +66,7 @@ jobs:
         env: { SHOTS: 'C:\shots' }
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: 'windows-${{ matrix.os }}-${{ matrix.label }}', path: 'C:\shots', if-no-files-found: ignore }
+        with: { name: 'windows-${{ matrix.os }}-${{ matrix.label }}', path: 'C:\shots', if-no-files-found: ignore, retention-days: 7 }
 
   # projects and sessions inside Linux
   wsl:
@@ -84,4 +84,4 @@ jobs:
         env: { SHOTS: 'C:\shots' }
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: windows-wsl, path: 'C:\shots', if-no-files-found: ignore }
+        with: { name: windows-wsl, path: 'C:\shots', if-no-files-found: ignore, retention-days: 7 }

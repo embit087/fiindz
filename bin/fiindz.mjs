@@ -194,6 +194,7 @@ function ago(ms) {
 
 const execFileP = promisify(execFile);
 async function sh(cmd, args, opts = {}) {
+  if (WINDOWS && !(cmd = win.onPath(cmd))) return ''; // Windows would also take one from the folder you are in
   try { return (await execFileP(cmd, args, { maxBuffer: 256 << 20, ...opts })).stdout; }
   catch (e) { return typeof e.stdout === 'string' ? e.stdout : ''; } // lsof/find exit non-zero on partial results
 }
@@ -228,8 +229,23 @@ function loadConfig() {
     try { mkdirSync(CONFIG_DIR, { recursive: true }); writeFileSync(CONFIG_FILE, JSON.stringify(def, null, 2) + '\n'); } catch {}
     return { ...def };
   }
-  const c = readJSON(CONFIG_FILE, {});
+  const { c, wrong } = settings();
+  if (wrong) warn(`${wrong}. fiindz goes on without it`);
   return { ...def, ...c, aliases: { ...(c.aliases || {}) } };
+}
+// What is in the file. wrong: why it cannot be read
+function settings() {
+  try {
+    const c = existsSync(CONFIG_FILE) ? JSON.parse(noMark(readFileSync(CONFIG_FILE, 'utf8')).trim() || '{}') : {};
+    if (!c || typeof c !== 'object' || Array.isArray(c)) throw new Error('it has to be one { }');
+    return { c };
+  } catch (e) { return { c: {}, wrong: `${tilde(CONFIG_FILE)} cannot be read: ${e.message}${/escape/i.test(e.message) ? '; every \\ in a path is written twice' : ''}` }; }
+}
+// Changes some of it. A file that cannot be read stays as it is.
+async function keep(change) {
+  const { c, wrong } = settings();
+  if (wrong) throw new Error(`${wrong}. Nothing is changed in it`);
+  await writeJSONAtomic(CONFIG_FILE, `${JSON.stringify({ ...c, ...change }, null, 2)}\n`);
 }
 
 // Nothing goes to OpenAI until the person has turned it on (fiindz --ai on), also when a key is there.
@@ -1278,6 +1294,7 @@ function ancestorsOf(pid, procs) {
 
 const exeName = (cmd) => (WINDOWS ? win.bare(win.argsOf(cmd)[0]) : path.basename(String(cmd).split(/\s+/)[0] || '').replace(/^-/, ''));
 const LAUNCHER = /^(node|nodejs|npm|npx|pnpm|pnpx|yarn|bun|bunx|deno|tsx|ts-node|nodemon|vite|next|next-server|wrangler|workerd|esbuild|turbo|concurrently|python[\d.]*|uv|uvicorn|gunicorn|flask|ruby|rails|puma|air)$/i;
+const SHELL_RUN = WINDOWS ? [/^(sh|bash|dash|zsh|cmd)$/i, /\s[-/]c\s/i] : [/^(sh|bash|dash|zsh)$/, /\s-c\s/]; // a shell that was started for one command
 const AGENTISH = /\b(claude|codex|cursor|copilot|code-server|vscode|electron)\b/i;
 
 // A dev server is a small tree (npm run dev → node next dev → next-server). Stopping only the
@@ -1293,7 +1310,7 @@ function serverTree(pid, procs, mine) {
     // npm runs a script with && in it through `sh -c "…"` (on Windows every script, through `cmd /d /s /c …`): step over that
     // shell, only when a launcher started it
     const grand = parent && procs.get(parent.ppid);
-    if (parent && /^(sh|bash|dash|zsh|cmd)$/i.test(exeName(parent.cmd)) && /\s[-/]c\s/i.test(parent.cmd) && !mine.has(parent.pid) && climbable(grand, top)) { top = grand; continue; }
+    if (parent && SHELL_RUN[0].test(exeName(parent.cmd)) && SHELL_RUN[1].test(parent.cmd) && !mine.has(parent.pid) && climbable(grand, top)) { top = grand; continue; }
     break;
   }
   const kids = new Map();
@@ -1427,7 +1444,7 @@ async function runKill(ctx, spec, opts = flags, ask = askLine) {
 
   for (const t of act) {
     if (t.container) {
-      try { await execFileP('docker', ['stop', t.container], { timeout: 60000 }); }
+      try { await execFileP((WINDOWS && win.onPath('docker')) || 'docker', ['stop', t.container], { timeout: 60000 }); }
       catch (e) { t.error = String(e.stderr || e.message).trim().split('\n')[0]; }
       continue;
     }
@@ -2391,7 +2408,7 @@ async function serveTty(ctx) {
     }
     const key = decisionsKey(ctx.cfg, ctx.ai), until = AbortSignal.any([signal, AbortSignal.timeout(byWords(mode) ? 6000 : 15000)]);
     try {
-      if (!key && aiOff(ctx.cfg)) { emit({ type: 'rows', id, final: true, ...matched(mode, q) }); return; }
+      if (!key && aiOff(ctx.cfg)) { emit({ type: 'rows', id, final: true, plain: true, ...matched(mode, q) }); return; }
       if (!key) throw new Error('word match only: no OpenAI key');
       if (byWords(mode)) {
         if (!synonyms.has(q)) synonyms.set(q, await otherWords(q, key, await languages(ctx.cfg), until));
@@ -2596,8 +2613,7 @@ async function setHotkey(keys) {
   if (!WINDOWS) return fail('the key of the panel can be changed on Windows only; here it is Option+F');
   try {
     const name = await win.checkHotkey(keys);
-    mkdirSync(CONFIG_DIR, { recursive: true });
-    await writeJSONAtomic(CONFIG_FILE, { ...readJSON(CONFIG_FILE, {}), hotkey: name });
+    await keep({ hotkey: name });
     if (await win.panelRuns()) return panelOnWindows('on');
     console.log(`the key is ${name}; fiindz --panel on starts the panel`);
   } catch (e) { clearStatus(); fail(e.message); }
@@ -2605,8 +2621,8 @@ async function setHotkey(keys) {
 
 // fiindz --ai [on|off]: whether anything may go to OpenAI. Turning it on first says what that is, and asks.
 async function runAi(cfg, how) {
-  const now = cfg.ai === true, keep = () => { mkdirSync(CONFIG_DIR, { recursive: true }); writeJSONAtomic(CONFIG_FILE, { ...readJSON(CONFIG_FILE, {}), ai: how === 'on' }); };
-  if (how === 'off') { keep(); return console.log('AI is off: nothing goes to OpenAI.'); }
+  const now = cfg.ai === true;
+  if (how === 'off') { try { await keep({ ai: false }); } catch (e) { return fail(e.message); } return console.log('AI is off: nothing goes to OpenAI.'); }
   console.log(`AI is ${now ? green('on') : yellow('off')}. When it is on, fiindz sends this to OpenAI, with your key:
 
   ${bold('looking up a project')}        what you type, folder paths, package names and README headings
@@ -2619,20 +2635,19 @@ async function runAi(cfg, how) {
     if (!process.stdin.isTTY || !process.stdout.isTTY) return fail('run fiindz --ai on in a terminal, or add --yes');
     if (!/^y(es)?$/i.test((await askLine(`turn it on? ${dim('[y/N]')} `)).trim())) return console.log(dim('it stays off.'));
   }
-  keep();
+  try { await keep({ ai: true }); } catch (e) { return fail(e.message); }
   const ai = aiSettings({ ...cfg, ai: true });
   console.log(ai.enabled ? `${green('AI is on')} · key from ${ai.source}` : `${green('AI is on')}, but there is ${ai.why}`);
 }
 
-function setAlias(cfg, args) {
+async function setAlias(cfg, args) {
   const [target, ...nameParts] = args;
   if (!target) { console.error('usage: fiindz --alias <path> <name>   (omit <name> to clear)'); process.exitCode = 2; return; }
   const abs = fullPath(target);
   const root = findRoot(abs) || abs;
   const name = nameParts.join(' ').trim();
   if (name) cfg.aliases[root] = name; else delete cfg.aliases[root];
-  mkdirSync(CONFIG_DIR, { recursive: true });
-  writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2) + '\n');
+  try { await keep({ aliases: cfg.aliases }); } catch (e) { return fail(e.message); }
   console.log(name ? `${bold(name)} ${dim('→')} ${root}` : `alias cleared for ${root}`);
 }
 

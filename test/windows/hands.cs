@@ -46,6 +46,12 @@ static class Hands {
     foreach (var n in names) one(n, 0); foreach (var n in names.Reverse()) one(n, 2);
   }
 
+  // Alt+Shift+Z held down, as the keyboard repeats it
+  static void Hold(int times) {
+    keybd_event(0xA4, 0x38, 0, IntPtr.Zero); keybd_event(0xA0, 0x2A, 0, IntPtr.Zero); for (var i = 0; i < times; i++) { keybd_event(0x5A, 0x2C, 0, IntPtr.Zero); Thread.Sleep(i == 0 ? 300 : 35); }
+    keybd_event(0x5A, 0x2C, 2, IntPtr.Zero); keybd_event(0xA0, 0x2A, 2, IntPtr.Zero); keybd_event(0xA4, 0x38, 2, IntPtr.Zero);
+  }
+
   static string Title(IntPtr h) { var s = new StringBuilder(512); GetWindowTextW(h, s, 512); return s.ToString(); }
   static string Class(IntPtr h) { var s = new StringBuilder(128); GetClassNameW(h, s, 128); return s.ToString(); }
   static List<IntPtr> Windows() { var all = new List<IntPtr>(); EnumWindows((h, l) => { if (IsWindowVisible(h)) all.Add(h); return true; }, IntPtr.Zero); return all; }
@@ -98,6 +104,7 @@ static class Hands {
     switch (what) {
       case "keys": foreach (string k in (object[])m["keys"]) { SendKeys.SendWait(k); Thread.Sleep(m.ContainsKey("wait") ? (int)m["wait"] : 150); } return null;
       case "press": Press(((object[])m["keys"]).Cast<string>().ToArray()); return null;
+      case "hold": Hold((int)m["times"]); return null;
       case "front": return About(GetForegroundWindow());
       case "windows": return Windows().Select(About).Where(w => (string)w["title"] != "").ToArray();
       case "panel": for (var i = 0; ; i++) try { return Panel(); } catch (Exception e) { if (i > 8) throw; GC.KeepAlive(e); Thread.Sleep(60); } // it was drawing a new list

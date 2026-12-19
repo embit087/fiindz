@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { before, test } from 'node:test';
-import { ask, at, BIN, CONFIG, fiindz, forget, front, inFront, json, keys, MACHINE, named, otherProgram, OWN, panel, plain, portOpen, programs, serve, sessions, shot, sleep, stage, standIn, terminals, TOOLS, type, typing, until } from './stage.mjs';
+import { ask, at, BIN, CONFIG, fiindz, forget, front, inFront, json, keys, MACHINE, named, otherProgram, OWN, panel, plain, portOpen, programs, run, serve, sessions, shot, sleep, stage, standIn, terminals, TOOLS, type, typing, until } from './stage.mjs';
 
 const KEY = '%+z', titles = (p) => p.rows.map((r) => r.name.split(', ')[0]), on = (p) => p.rows.findIndex((r) => /highlighted/.test(r.status)), marked = (p) => p.rows.filter((r) => /marked/.test(r.status)).map((r) => r.name.split(', ')[0]);
 const see = (what, test, seconds = 15) => until(`the panel: ${what}`, async () => { const p = await panel(); return p && test(p) && p; }, seconds);
@@ -28,8 +29,13 @@ test('a key that another program has is refused, and says so', async () => {
 test('--panel on starts it, now and at every sign-in', async () => {
   const r = await fiindz('--panel', 'on');
   assert.equal(r.code, 0, r.err); assert.match(r.out, /press Alt\+Shift\+Z, in any program/);
-  assert.match(execFileSync('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'fiindz panel'], { encoding: 'utf8' }), /fiindz\.exe" "panel"/);
+  assert.match(execFileSync('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'fiindz panel'], { encoding: 'utf8' }), /REG_SZ\s+".*\\fiindz\.exe" panel\r/);
   assert.match((await fiindz('--doctor')).out, /panel +on · Alt\+Shift\+Z/);
+});
+test('the line that Windows keeps for the sign-in starts it', async () => {
+  const line = execFileSync('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'fiindz panel'], { encoding: 'utf8' }).match(/REG_SZ\s+(".*)\r/)[1], on = async () => /panel +on ·/.test((await fiindz('--doctor')).out);
+  assert.ok(line.length < 260, 'Windows leaves out longer ones'); execFileSync('taskkill', ['/f', '/im', 'fiindz.exe'], { stdio: 'ignore' }); await until('it to be gone', async () => !(await on()));
+  execFileSync(process.env.ComSpec, ['/d', '/s', '/c', `"start "" ${line}"`], { cwd: 'C:\\', windowsVerbatimArguments: true, stdio: 'ignore' }); await until('the panel', on); await open(); await keys('{ESC}'); await gone();
 });
 test('the key opens it over any program, and Esc gives the keyboard back', async () => {
   const p = await open();
@@ -39,6 +45,7 @@ test('the key opens it over any program, and Esc gives the keyboard back', async
   await keys('{ESC}'); assert.equal((await panel()).text, ''); await keys('{ESC}'); await gone();
   assert.equal((await front()).title, 'Another program'); await type('back'); assert.equal(await ask('otherText'), 'back');
   await open(); await keys(KEY); await gone(); assert.equal((await front()).title, 'Another program', 'the same key closes it');
+  for (const times of [12, 13]) { await otherProgram(); await ask('hold', { times }); await sleep(600); assert.ok(await panel(), `held, with ${times} repeats, it opens once`); await keys('{ESC}', '{ESC}'); await gone(); }
 });
 test('the search', async () => {
   await open();
@@ -69,6 +76,7 @@ test('Enter goes to the tab: by its title, one renamed by hand, and one of two w
     await open(); await search(words, title); await keys('{ENTER}'); await gone(); await inFront(title, (w) => shows.test(w.text)); await typing(`in ${title}`);
     await open(); await search(words, title); await keys('{ENTER}'); await gone(); await inFront(`${title} again, which is the tab that shows in its window`, (w) => shows.test(w.text)); await typing(`in ${title}, again`);
   }
+  await open(); await keys('checkout{ENTER}'); await gone(); await inFront('Enter at once, before the list has settled', (w) => /Please fix the checkout bug/.test(w.text)); await typing('after a quick Enter');
   for (const folder of ['twins', '北 garden']) {
     const p = await open(), i = p.rows.findIndex((r) => r.name.startsWith(`Claude Code, ${at(folder)}`)); assert.ok(i >= 0, folder);
     await keys(...Array(i).fill('{DOWN}')); await see(folder, (x) => on(x) === i); await keys('{ENTER}'); await gone(); await inFront(folder, (w) => w.text.includes(at(folder))); await typing(`in ${folder}`);
@@ -98,6 +106,21 @@ test('the groups: Enter shows that window and minimizes the others', async () =>
   await shot('panel-group-shown'); await typing('in the group');
   for (const w of await terminals()) if (w.minimized && !MACHINE.test(w.title)) await ask('show', { window: w.window, how: 9 });
 });
+test('two panes in one tab: Enter goes to the one that was meant, and neither can take the other with it', async () => {
+  const half = path.join(TOOLS, 'half.txt'), program = path.join(programs()[0], 'fiindz.exe'), cmd = (title, name) => ['cmd.exe', '/k', `title ${title}& set half=${name}`];
+  for (const [left, right] of [['left half', 'right half'], ['twin half', 'twin half']]) {
+    await run('wt.exe', ['-w', 'halves', 'new-tab', '-d', at('shop'), ...cmd(left, 'left'), ';', 'split-pane', '-V', '-d', at('billing'), ...cmd(right, 'right'), ';', 'new-tab', '-d', at('shop'), 'cmd.exe', '/k', 'title whole tab']);
+    const ours = async () => (await json('tty')).filter((x) => / half$/.test(x.title)), both = await until('both panes', async () => { const all = await ours(); return all.length === 2 && all; }), id = (folder) => both.find((x) => x.folder === at(folder)).tty.replace('pane', '');
+    for (const [folder, name] of [['shop', 'left'], ['billing', 'right'], ['billing', 'right'], ['shop', 'left']]) {
+      forget(half); execFileSync(program, ['focus', id(folder)]); await type(`echo %half%> "${half}"`); await keys('{ENTER}');
+      assert.equal((await until(`an answer from the ${name} half`, () => existsSync(half) && readFileSync(half, 'utf8').trim())), name);
+    }
+    for (const folder of ['shop', 'billing']) { const [said] = JSON.parse(execFileSync(program, ['close', id(folder)], { encoding: 'utf8' })); assert.match(said.why, /another pane/); assert.equal((await ours()).length, 2, 'both are still there'); }
+    await open(); await type('half'); await see('both', (p) => titles(p).filter((x) => / half$/.test(x)).length === 2); await keys('{ENTER}'); await gone(); await inFront('a half', (w) => / half$/.test(w.title)); forget(half); await type(`echo %half%> "${half}"`); await keys('{ENTER}'); await until('one of them', () => existsSync(half));
+    await type('exit'); await keys('{ENTER}'); const [rest] = await until('the other one alone', async () => { const all = await ours(); return all.length === 1 && all; }); execFileSync(program, ['close', rest.tty.replace('pane', '')]); await until('no halves', async () => !(await ours()).length);
+    execFileSync(program, ['close', (await json('tty')).find((x) => /whole tab$/.test(x.title)).tty.replace('pane', '')]);
+  }
+});
 test('Ctrl+Backspace closes tabs, after it has asked', async () => {
   await open(); await type('cmd'); await see('the cmd tab', (p) => titles(p)[0] === 'Administrator: cmd.exe' && /match$/.test(p.note));
   await keys('^{BACKSPACE}'); const p = await see('a question', (x) => /to remove/.test(x.rows[0].status)); assert.ok(p.keys.includes('Enter close “Administrator: cmd.exe”'), p.keys.join()); assert.equal(p.note, 'what runs there stops'); await shot('panel-close-asks');
@@ -112,12 +135,22 @@ test('a past session goes on in a new tab', async () => {
   await inFront('the same conversation', (w) => /Please fix the checkout bug/.test(w.text) && /rounded twice/.test(w.text)); await shot('panel-continued');
   await until('the same session', async () => (await json('tty', 'checkout')).some((t) => t.sessionId === sessionId));
 });
+test('a shell that goes to another folder when it starts: the session is still in its own', async (t) => {
+  const its = ['WindowsPowerShell', 'PowerShell'].map((n) => path.join(os.homedir(), 'Documents', n, 'profile.ps1')); t.after(() => forget(...its));
+  for (const f of its) { mkdirSync(path.dirname(f), { recursive: true }); writeFileSync(f, 'Set-Location C:\\Windows\r\n'); }
+  const [{ tty }] = (await json('tty', 'checkout')).filter((x) => x.title === 'Fix checkout bug'); execFileSync(path.join(programs()[0], 'fiindz.exe'), ['close', tty.replace('pane', '')]); await until('its tab to be gone', async () => !(await named()).includes('Fix checkout bug'));
+  await open(); await list('Past sessions'); await search('checkout', 'Fix checkout bug'); await keys('{ENTER}'); await gone(); await inFront('the same conversation', (w) => /Please fix the checkout bug/.test(w.text) && /rounded twice/.test(w.text));
+  await until('its folder', async () => (await json('tty', 'checkout')).find((x) => x.title === 'Fix checkout bug')?.folder === at('shop'));
+});
 test('a past session is deleted into the Recycle Bin', async () => {
   const bin = () => execFileSync('powershell.exe', ['-NoProfile', '-Command', '(New-Object -ComObject Shell.Application).Namespace(10).Items() | % Name'], { encoding: 'utf8' });
   const [{ tty, sessionId }] = (await json('tty', 'menu')).filter((t) => t.title === 'Müller café menu'); // the one renamed by hand
   execFileSync(path.join(programs()[0], 'fiindz.exe'), ['close', tty.replace('pane', '')]); await until('its tab to be gone', async () => !(await named()).includes('My own name'));
   await open(); await list('Past sessions'); await search('menu', 'Müller café menu');
   await keys('^{BACKSPACE}'); const p = await see('a question', (x) => /to remove/.test(x.rows[0].status)); assert.equal(p.note, 'it goes to the Recycle Bin'); await shot('panel-delete-asks');
+  const turned = (off) => execFileSync('powershell.exe', ['-NoProfile', '-Command', `$v = (Get-CimInstance Win32_Volume | ? DriveLetter -eq 'C:').DeviceID -replace '.*(\\{.*\\}).*', '$1'; $k = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket\\Volume\\$v"; if (-not (Test-Path $k)) { New-Item -Force $k | Out-Null }; Set-ItemProperty $k NukeOnDelete ${off} -Type DWord`], { env: { ...process.env, PSModulePath: '' } });
+  turned(1); try { await keys('{ENTER}'); await see('that the bin is off', (x) => x.note.endsWith(': the Recycle Bin is turned off for C:\\, so nothing is deleted')); await shot('panel-no-bin'); assert.ok((await json('past')).some((s) => s.sessionId === sessionId)); } finally { turned(0); }
+  if (!/to remove/.test((await panel()).rows[0].status)) await keys('^{BACKSPACE}'); await see('a question again', (x) => /to remove/.test(x.rows[0].status));
   await keys('{ENTER}'); await see('deleted', (x) => x.note === '1 session moved to the Recycle Bin'); assert.ok(!(await json('past')).some((s) => s.sessionId === sessionId)); assert.match(bin(), new RegExp(sessionId));
 });
 test('the codebases: Enter opens a tab in the folder, Ctrl+C copies its path', async () => {
@@ -129,7 +162,7 @@ test('the artifacts: the page beside the list, its link, a group, and delete', a
   await open(); await list('Artifacts'); let p = await see('the list and the first page', (x) => titles(x)[0] === 'Invoice exports' && x.pagetitle === 'Invoice exports' && !x.waitnote, 40); await sleep(1500); await shot('panel-artifact');
   await keys('{DOWN}'); await see('the next page', (x) => x.pagetitle === 'System architecture' && !x.waitnote); await sleep(1200); await shot('panel-artifact-2');
   await type('handbook'); await see('a Doc', (x) => x.pagetitle === 'Team handbook' && !x.waitnote && x.pagenote === 'text only', 40); await sleep(900); await shot('panel-artifact-doc'); await keys('{ESC}');
-  await type('strange'); await see('a page with files of its own', (x) => x.pagetitle.startsWith('Strange page') && !x.waitnote, 40); await sleep(2500); await shot('panel-artifact-strange'); assert.equal((await panel()).typing, true, 'the page did not take the keyboard'); await keys('^{DOWN}'); await sleep(900); await shot('panel-artifact-scrolled'); await keys('{ESC}');
+  await type('strange'); await see('a page with files of its own', (x) => x.pagetitle.startsWith('Strange page') && !x.waitnote, 40); await sleep(2500); await shot('panel-artifact-strange'); assert.equal((await panel()).typing, true, 'the page did not take the keyboard'); assert.ok(!existsSync(path.join(os.homedir(), 'Downloads', 'fiindz-not-wanted.txt')), 'and did not save a file'); await keys('^{DOWN}'); await sleep(900); await shot('panel-artifact-scrolled'); await keys('{ESC}');
   await type('quarter'); await see('one that cannot be shown', (x) => x.pagetitle === 'Quarter review' && /its content is kept in claude\.ai/.test(x.waitnote)); await keys('{ESC}');
   await ask('clipboard', { text: 'before' }); await type('reliability'); await see('reliability', (x) => titles(x)[0] === 'Reliability'); await keys('^c'); await gone(); assert.match(await ask('clipboard'), /^https:\/\/claude\.ai\/artifact\/7/);
   // a group of artifacts

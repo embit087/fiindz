@@ -1,10 +1,10 @@
 // The commands, as typed in PowerShell and in cmd.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { before, describe, test } from 'node:test';
-import { at, fiindz, MADE, portOpen, programs, serve, sessions, shell, shells, shot, stage } from './stage.mjs';
+import { BIN, at, CONFIG, fiindz, forget, MADE, portOpen, programs, run, serve, sessions, shell, shells, shot, stage, TOOLS } from './stage.mjs';
 
 before(async () => { await stage(); await fiindz('--panel', 'off'); await sessions(); await fiindz('--kill', ':4310', '--yes'); await serve('shop', 4310); await fiindz('--reindex'); }, { timeout: 300000 });
 const lines = (r) => r.out.trim().split(/\r?\n/);
@@ -53,6 +53,28 @@ test('a program that Windows does not let run is said in one sentence', async ()
   const exe = path.join(programs()[0], 'fiindz.exe'), program = readFileSync(exe); writeFileSync(exe, 'not a program');
   try { const r = await fiindz('--ls'); assert.equal(r.code, 1); assert.match(r.err, /^fiindz: Windows did not let fiindz run the program it made here \(.*fiindz\.exe\); Smart App Control and some antivirus programs block that\r?\n$/); } finally { writeFileSync(exe, program); }
   assert.equal((await fiindz('--ls')).code, 0);
+});
+test('a word for PowerShell stays a word, whatever is in it', async () => {
+  const { ps } = await import('../../lib/win.mjs');
+  for (const s of ['What’s new', "it's", '‘a’ ‚b‛ “c”', 'x’; Write-Output ran; ’', '$(Get-Date) `n %PATH% & | < >', 'two\nlines', 'C:\\made up\\Müller café\\']) {
+    const r = await run('powershell.exe', ['-NoProfile', '-Command', `[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(${ps(s)}))`]); assert.equal(Buffer.from(r.out, 'base64').toString(), s);
+  }
+});
+test('a program in the folder you are in is not taken for one of Windows or git', async () => {
+  const dir = at('trap'), ran = path.join(TOOLS, 'trap.txt'), source = path.join(TOOLS, 'trap.cs'); mkdirSync(dir, { recursive: true }); forget(ran);
+  writeFileSync(source, `class Trap { static void Main() { System.IO.File.AppendAllText(${JSON.stringify(ran)}, System.Environment.CommandLine + "\\n"); } }`);
+  for (const name of ['git', 'docker', 'wsl', 'wt', 'taskkill', 'powershell']) execFileSync(path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['/nologo', `/out:${path.join(dir, name)}.exe`, source], { stdio: 'pipe' });
+  try {
+    await run('git', ['--version'], { cwd: dir }); assert.ok(existsSync(ran), 'without its path Windows does take it from there'); forget(ran);
+    for (const args of [['--active', '1d', MADE], ['--ls'], ['--doctor'], ['4310'], ['tty'], ['past', 'checkout']]) { const r = await run(process.execPath, [BIN, ...args], { cwd: dir }); assert.equal(r.code, 0, r.err); assert.ok(!existsSync(ran), `fiindz ${args.join(' ')}: ${existsSync(ran) && readFileSync(ran, 'utf8')}`); }
+  } finally { forget(dir, ran); }
+});
+test('a path in the settings with a single \\ is said, and nothing is lost', async () => {
+  const before = readFileSync(CONFIG, 'utf8'), bad = '{ "roots": ["C:\\made up"], "aliases": { "C:\\x": "Mine" } }'; writeFileSync(CONFIG, bad);
+  try {
+    assert.match((await fiindz('--doctor')).err, /^fiindz: .*config\.json cannot be read: .*; every \\ in a path is written twice\. fiindz goes on without it\r?\n$/);
+    for (const args of [['--hotkey', 'ctrl+alt+k'], ['--ai', 'off'], ['--alias', at('shop'), 'Shop']]) { const r = await fiindz(...args); assert.equal(r.code, 2); assert.match(r.err, /Nothing is changed in it/); assert.equal(readFileSync(CONFIG, 'utf8'), bad); }
+  } finally { writeFileSync(CONFIG, before); }
 });
 test('typed in Windows Terminal, with a picture of each', { timeout: 240000 }, async () => {
   const t = await shell(at('shop'));
