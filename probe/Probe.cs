@@ -70,6 +70,30 @@ static class P {
   static string[] Names() { return Windows().SelectMany(w => Tabs(w).Cast<AutomationElement>().Select(t => t.Current.Name)).ToArray(); }
   static string Rid(AutomationElement e) { return string.Join(".", e.GetRuntimeId()); }
 
+  [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CreateFileW(string n, uint a, uint s, IntPtr sec, uint c, uint f, IntPtr t);
+  [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool WriteConsoleW(IntPtr h, string s, uint n, out uint w, IntPtr r);
+  [DllImport("kernel32")] static extern bool GetConsoleMode(IntPtr h, out uint m);
+  [DllImport("kernel32")] static extern bool SetConsoleMode(IntPtr h, uint m);
+  [DllImport("user32")] static extern void keybd_event(byte k, byte s, uint f, IntPtr e);
+  static void Key(params byte[] ks) { foreach (var k in ks) { keybd_event(k, 0, 0, IntPtr.Zero); Thread.Sleep(15); } foreach (var k in ks.Reverse()) { keybd_event(k, 0, 2, IntPtr.Zero); Thread.Sleep(15); } }
+  static bool Osc(uint pid, string t) {
+    FreeConsole(); if (!AttachConsole(pid)) return false;
+    var h = CreateFileW("CONOUT$", 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero); uint m, w; GetConsoleMode(h, out m);
+    if ((m & 4) == 0) SetConsoleMode(h, m | 5); var ok = WriteConsoleW(h, t, (uint)t.Length, out w, IntPtr.Zero); if ((m & 4) == 0) SetConsoleMode(h, m);
+    CloseHandle(h); FreeConsole(); o.WriteLine("# osc mode={0} ok={1}", m, ok); return ok;
+  }
+  static void Dump(AutomationElement e, int d, int max) {
+    if (d > max) return; var c = e.Current;
+    o.WriteLine("{0}{1} name={2} id={3} class={4} off={5}", new string(' ', d * 2), c.ControlType.ProgrammaticName.Replace("ControlType.", ""), J(c.Name.Length > 60 ? c.Name.Substring(0, 60) : c.Name), c.AutomationId, c.ClassName, c.IsOffscreen);
+    for (var k = TreeWalker.RawViewWalker.GetFirstChild(e); k != null; k = TreeWalker.RawViewWalker.GetNextSibling(k)) Dump(k, d + 1, max);
+  }
+  static AutomationElement Find(AutomationElement r, AutomationProperty p, object v) { return r.FindFirst(TreeScope.Descendants, new PropertyCondition(p, v)); }
+  static bool Front(IntPtr h) {
+    if (IsIconic(h)) ShowWindow(h, 9);
+    for (int i = 0; i < 4 && GetForegroundWindow() != h; i++) { if (i > 0) Key(0x12 == 0 ? (byte)0 : (byte)0xE8); SetForegroundWindow(h); Thread.Sleep(80); }
+    return GetForegroundWindow() == h;
+  }
+
   [STAThread] static int Main(string[] a) {
     o = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)); o.AutoFlush = true;
     SetConsoleCtrlHandler(IntPtr.Zero, true);
@@ -79,11 +103,39 @@ static class P {
       foreach (var w in Windows()) foreach (AutomationElement t in Tabs(w)) if (t.Current.Name == name || Rid(t) == name) {
         ((SelectionItemPattern)t.GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
         var h = (IntPtr)w.Current.NativeWindowHandle; if (IsIconic(h)) ShowWindow(h, 9);
-        var ok = SetForegroundWindow(h); Thread.Sleep(300);
+        var ok = Front(h); Thread.Sleep(300);
         o.WriteLine("{{\"selected\":{0},\"foreground\":{1},\"set\":{2},\"windowTitle\":{3},\"ms\":{4}}}", ((SelectionItemPattern)t.GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected ? "true" : "false", GetForegroundWindow() == h ? "true" : "false", ok ? "true" : "false", J(w.Current.Name), sw.ElapsedMilliseconds);
         return 0;
       }
       o.WriteLine("{\"error\":\"no such tab\"}"); return 1;
+    }
+    if (a[0] == "bench") {
+      for (int i = 0; i < 4; i++) { sw.Restart(); var ws = Windows(); var t1 = sw.ElapsedMilliseconds; int n = 0; foreach (var w in ws) n += Tabs(w).Count; var t2 = sw.ElapsedMilliseconds; Names(); o.WriteLine("bench windows {0} ms, {1} tabs {2} ms, names {3} ms", t1, n, t2, sw.ElapsedMilliseconds); }
+      foreach (var w in Windows()) { // a narrower search: the tab list first, then its children
+        sw.Restart(); var tab = Find(w, AutomationElement.ControlTypeProperty, ControlType.Tab); var x = sw.ElapsedMilliseconds;
+        var cr = new CacheRequest(); cr.Add(AutomationElement.NameProperty); cr.Add(AutomationElement.RuntimeIdProperty); cr.Add(SelectionItemPattern.IsSelectedProperty);
+        using (cr.Activate()) { var l = tab == null ? null : tab.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem)); o.WriteLine("narrow: list {0} ms, {1} items {2} ms", x, l == null ? -1 : l.Count, sw.ElapsedMilliseconds); }
+      }
+      return 0;
+    }
+    if (a[0] == "dump") { foreach (var w in Windows()) if (w.Current.Name.Contains(a[1])) Dump(w, 0, 14); return 0; }
+    if (a[0] == "ring") {
+      var pid = uint.Parse(a[1]); Osc(pid, "\x1b]9;4;3;0\x07"); Func<string> bars = () => string.Join(" | ", Windows().SelectMany(w => Tabs(w).Cast<AutomationElement>()).Select(t => t.Current.Name + "=" + string.Join(",", t.FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>().Select(c => c.Current.ControlType.ProgrammaticName.Replace("ControlType.", "") + ":" + c.Current.AutomationId))).ToArray());
+      Thread.Sleep(400); o.WriteLine("ring on:  " + J(bars())); Osc(pid, "\x1b]9;4;0;0\x07"); Thread.Sleep(400); o.WriteLine("ring off: " + J(bars())); return 0;
+    }
+    if (a[0] == "close") foreach (var w in Windows()) foreach (AutomationElement t in Tabs(w)) if (t.Current.Name == a[1]) {
+      var b = Find(t, AutomationElement.ControlTypeProperty, ControlType.Button); o.WriteLine("close button: " + (b == null ? "none" : b.Current.AutomationId + " " + J(b.Current.Name)));
+      if (b != null) { ((InvokePattern)b.GetCurrentPattern(InvokePattern.Pattern)).Invoke(); Thread.Sleep(1500); o.WriteLine("now: " + J(string.Join(" | ", Names()))); if (a.Length > 2) Dump(w, 0, 9); } return 0;
+    }
+    if (a[0] == "palette") { // tab name, text to type
+      foreach (var w in Windows()) foreach (AutomationElement t in Tabs(w)) if (t.Current.Name == a[1]) {
+        var h = (IntPtr)w.Current.NativeWindowHandle; ((SelectionItemPattern)t.GetCurrentPattern(SelectionItemPattern.Pattern)).Select(); o.WriteLine("front {0}", Front(h));
+        Key(0x11, 0x10, 0x50); Thread.Sleep(700); var box = Find(w, AutomationElement.AutomationIdProperty, "_searchBox"); if (box == null) box = AutomationElement.FocusedElement;
+        o.WriteLine("box {0} {1}", box.Current.AutomationId, J(box.Current.Name)); ((ValuePattern)box.GetCurrentPattern(ValuePattern.Pattern)).SetValue(a[2]); Thread.Sleep(700);
+        var l = Find(w, AutomationElement.AutomationIdProperty, "_filteredActionsView"); o.WriteLine("list: " + (l == null ? "none" : J(string.Join(" | ", l.FindAll(TreeScope.Children, Condition.TrueCondition).Cast<AutomationElement>().Select(x => x.Current.Name)))));
+        if (a.Length > 3) return 0; Key(0x0D); Thread.Sleep(2000); foreach (var v in Windows()) o.WriteLine("window {0}: {1}", J(v.Current.Name), J(string.Join(" | ", Tabs(v).Cast<AutomationElement>().Select(x => x.Current.Name)))); return 0;
+      }
+      o.WriteLine("no such tab"); return 1;
     }
     o.WriteLine("# windows");
     foreach (var w in Windows()) {
