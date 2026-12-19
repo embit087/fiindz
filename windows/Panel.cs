@@ -44,6 +44,9 @@ namespace Fiindz {
   // The artifact beside the list. dir: the folder of its copy, null while there is none.
   sealed class Page { public string id, state, dir, note; public double rev; }
 
+  // The session that made an artifact. blocked: why it cannot go on
+  public sealed class Maker { public string title, blocked; public bool open; }
+
   // One line of a list: what it says, and how it is drawn now.
   public sealed class Row : INotifyPropertyChanged {
     public string id, title, folder, used, now;
@@ -52,6 +55,7 @@ namespace Fiindz {
     public string blocked; // why this one cannot be opened
     public bool live; // a codebase with a dev server running
     public string link; // an artifact's address
+    public Maker from; // the session that made this artifact
     public bool group; // a group of artifacts, not one artifact
     public bool open; // a past session that is still open somewhere
     public bool session; // Claude was asked something in it, so it is kept in the past sessions
@@ -109,6 +113,7 @@ namespace Fiindz {
     int query;           // the newest question; older answers are ignored
     bool moved;          // the highlight was placed by hand, so a late answer must not take it away
     bool goWhenReady, markWhenReady, leaving;
+    bool traced;         // the sessions have been read, so an artifact without one was not made on this computer
     bool sharedToo;      // the question said that other people can open the artifact
     bool armed;          // Enter does it at once; after a new search it asks again first, because there Enter usually opens something
     string name = "";    // the search the first tab was marked with
@@ -119,10 +124,11 @@ namespace Fiindz {
     static bool Yes(Map m, string key) { object v; return m.TryGetValue(key, out v) && true.Equals(v); }
     static double? Number(Map m, string key) { object v; return m.TryGetValue(key, out v) && v != null ? Convert.ToDouble(v, CultureInfo.InvariantCulture) : (double?)null; }
     static List<string> Strings(Map m, string key) { object v; return m.TryGetValue(key, out v) && v is object[] ? ((object[])v).OfType<string>().ToList() : null; }
+    static Maker From(Map m) { object v; var f = m.TryGetValue("from", out v) ? v as Map : null; return f == null ? null : new Maker { title = Str(f, "title"), open = Yes(f, "open"), blocked = Str(f, "blocked") }; }
     static bool Any(Map m, string key) { object v; return m.TryGetValue(key, out v) && v != null; }
 
     public void Open() {
-      text = ""; query = 0; moved = goWhenReady = markWhenReady = leaving = ranked = false; marked.Clear(); problem = ""; asked.Clear(); removing.Clear(); scope.Clear();
+      text = ""; query = 0; moved = goWhenReady = markWhenReady = leaving = traced = ranked = false; marked.Clear(); problem = ""; asked.Clear(); removing.Clear(); scope.Clear();
       if (mode != Mode.tabs) { mode = Mode.tabs; rows = new List<Row>(); }
       group = null; page = null; working = new Map(); workingNote = "";
       busy = true; note = "reading the open tabs…";
@@ -203,12 +209,12 @@ namespace Fiindz {
           object list; if (Number(r, "id") != query || !r.TryGetValue("rows", out list) || !(list is object[])) return;
           var fresh = ((object[])list).OfType<Map>().Select(m => new Row {
             id = Str(m, "id"), title = Str(m, "title") ?? "", folder = Str(m, "folder") ?? "", used = Str(m, "used") ?? "", now = Str(m, "now") ?? "", here = Yes(m, "here"), top = Yes(m, "top"), fits = Yes(m, "fits"), match = Number(m, "match"),
-            blocked = Str(m, "blocked"), live = Yes(m, "live"), link = Str(m, "link"), group = Yes(m, "group"), open = Yes(m, "open"), session = Yes(m, "session"),
+            blocked = Str(m, "blocked"), from = From(m), live = Yes(m, "live"), link = Str(m, "link"), group = Yes(m, "group"), open = Yes(m, "open"), session = Yes(m, "session"),
           }).ToList();
           var final = !Any(r, "final") || Yes(r, "final");
           if (!final && !fresh.Any(x => x.top)) return; // nothing matched yet: keep what is on screen until the answer
           rows = fresh; foreach (var x in fresh) seen[x.id] = x;
-          ranked = Yes(r, "ranked");
+          ranked = Yes(r, "ranked"); traced |= Yes(r, "traced");
           if (!(moved && fresh.Any(x => x.id == selected))) { Select(fresh.Count > 0 ? fresh[0].id : null); moved = false; }
           if (!final) return;
           busy = false;
@@ -301,7 +307,7 @@ namespace Fiindz {
       removing.UnionWith(ids); if (mode == Mode.tabs) hold(true);
       if (service != null) service.Send(new Map { { "remove", ids }, { "mode", mode.ToString() }, { "shared", sharedToo } });
     }
-    static string Short(string s, int n) { return s.Length > n ? s.Substring(0, n - 1) + "…" : s; }
+    public static string Short(string s, int n) { return s.Length > n ? s.Substring(0, n - 1) + "…" : s; }
     // What Enter is about to do, and what that means. Null: nothing is picked to close or delete.
     public string[] Question { get {
       if (asked.Count == 0) return null;
@@ -356,6 +362,13 @@ namespace Fiindz {
       if (row.group) { ShowGroup(row.title); return; }
       if (row.blocked != null) { note = row.blocked; Beep(); return; }
       Leave(new Map { { "go", row.id }, { "mode", mode.ToString() } }, 20);
+    }
+    // Ctrl+R goes back to the session that made the highlighted artifact: to its tab, or it goes on in a new one.
+    public void GoBack() {
+      var row = Highlighted; if (mode != Mode.artifacts || row == null || row.group || service == null || leaving) { Beep(); return; }
+      var why = scope.Count > 0 ? "Esc first: you are picking what to start from" : row.from != null ? row.from.blocked : traced ? "no session on this computer made it" : "still reading the sessions, try again";
+      if (why != null) { problem = why; Beep(); changed(); return; }
+      Keep(); Leave(new Map { { "go", row.id }, { "mode", mode.ToString() }, { "back", true } }, 20);
     }
 
     // ── what the panel shows ──
@@ -621,6 +634,7 @@ namespace Fiindz {
 
       foreach (Button b in Part<StackPanel>("Tabs").Children) { var mode = (Mode)Enum.Parse(typeof(Mode), (string)b.Tag); b.Click += (s, e) => search.Show(mode); }
       list.PreviewMouseLeftButtonUp += (s, e) => { var at = e.OriginalSource as FrameworkElement; var row = at == null ? null : at.DataContext as Row; if (row != null) search.Click(row); };
+      Part<Button>("Maker").Click += (s, e) => search.GoBack();
       search.changed();
     }
 
@@ -644,6 +658,7 @@ namespace Fiindz {
         case Key.Enter: search.Split(); return true;
         case Key.Down: case Key.Up: if (search.mode != Mode.artifacts || pages == null) return false; pages.Scroll(k == Key.Down ? .8 : -.8); return true;
         case Key.S: search.PickUp(); return true;
+        case Key.R: search.GoBack(); return true;
         case Key.C: return field.SelectionLength == 0 && search.CopyPath();
         case Key.Back: return search.Remove();
         case Key.W: Hide(true); return true;
@@ -678,6 +693,8 @@ namespace Fiindz {
       }
       holder.Visibility = ready ? Visibility.Visible : Visibility.Hidden; if (ready && pages != null) pages.Show(page);
       Part<TextBlock>("PageTitle").Text = row == null ? "" : row.title; Part<TextBlock>("PageNote").Text = ready ? page.note : "";
+      var maker = Part<Button>("Maker"); var from = row == null ? null : row.from; maker.Visibility = from == null ? Visibility.Collapsed : Visibility.Visible;
+      if (from != null) { var does = (from.open ? "go to" : "continue") + " “" + Search.Short(from.title, 36) + "”"; var t = new TextBlock(new Run("Ctrl+R") { Foreground = Ink.Key }); t.Inlines.Add(" " + does); maker.Content = t; System.Windows.Automation.AutomationProperties.SetName(maker, "Ctrl+R " + does); }
       Part<TextBlock>("Titles").Text = group && page != null ? page.note : "";
       Part<StackPanel>("Wait").Visibility = row != null && !group && !ready ? Visibility.Visible : Visibility.Hidden;
       Part<TextBlock>("WaitAbout").Text = row == null || row.now == "not read yet" ? "" : row.now;

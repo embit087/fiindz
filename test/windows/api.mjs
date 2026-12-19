@@ -1,5 +1,7 @@
-// A stand-in for the Claude API: answers every question with a canned line. Nothing leaves the machine.
+// A stand-in for the Claude API: answers every question with a canned line. In billing it publishes an artifact first (mcp.mjs).
+// Nothing leaves the machine.
 import http from 'node:http';
+import { randomUUID } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 const port = Number(process.argv[2] || 4599), log = process.argv[3] || null;
 const ANSWERS = [[/checkout/i, 'Fix checkout bug', 'The cart total was rounded twice. Fixed in cart.js, tests pass.'],
@@ -19,15 +21,20 @@ http.createServer((req, res) => {
     if (req.url.includes('count_tokens')) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end('{"input_tokens":10}'); }
     const text = wantsTitle ? JSON.stringify({ title }) : answer;
     if (/stay busy/i.test(all) && !wantsTitle) await new Promise((r) => setTimeout(r, 240e3));
+    // Claude Code sends the first question before it has connected to mcp.mjs, so until then it is told to read a file
+    const todo = j.tools?.length && /made up\\\\billing/.test(body) && /invoice list/.test(all) && !/claude\.ai\/artifact/.test(all), publish = todo && j.tools.find((t) => t.name.endsWith('__publish_version'))?.name;
+    const call = publish ? { name: publish, input: { title: 'Invoice exports', content: '<h1>Invoice exports</h1>' } } : todo && all.split('"tool_result"').length < 8 ? { name: 'Read', input: { file_path: 'C:\\made up\\billing\\package.json' } } : null;
+    if (call && !publish) await new Promise((r) => setTimeout(r, 1500));
+    const reason = call ? 'tool_use' : 'end_turn', block = call ? { type: 'tool_use', id: `toolu_${randomUUID().replaceAll('-', '')}`, ...call } : { type: 'text', text };
     const msg = { id: 'msg_made_up', type: 'message', role: 'assistant', model: j.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 } };
-    if (!j.stream) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ...msg, content: [{ type: 'text', text }], stop_reason: 'end_turn' })); }
+    if (!j.stream) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ...msg, content: [block], stop_reason: reason })); }
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     const ev = (type, d) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...d })}\n\n`);
     ev('message_start', { message: msg });
-    ev('content_block_start', { index: 0, content_block: { type: 'text', text: '' } });
-    ev('content_block_delta', { index: 0, delta: { type: 'text_delta', text } });
+    ev('content_block_start', { index: 0, content_block: call ? { ...block, input: {} } : { type: 'text', text: '' } });
+    ev('content_block_delta', { index: 0, delta: call ? { type: 'input_json_delta', partial_json: JSON.stringify(block.input) } : { type: 'text_delta', text } });
     ev('content_block_stop', { index: 0 });
-    ev('message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 10 } });
+    ev('message_delta', { delta: { stop_reason: reason, stop_sequence: null }, usage: { output_tokens: 10 } });
     ev('message_stop', {});
     res.end();
   });

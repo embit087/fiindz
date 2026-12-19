@@ -132,7 +132,7 @@ Run the install line again to update. To remove it: `fiindz --panel off`, then `
 <!-- Start · around-the-panel -->
 # Around the panel
 
-Your hands stay on the keyboard. Eight keys do everything.
+Your hands stay on the keyboard. Nine keys do everything.
 
 | Key | What it does |
 | --- | --- |
@@ -142,6 +142,7 @@ Your hands stay on the keyboard. Eight keys do everything.
 | `↑` `↓` | Chooses. `⌘1` to `⌘9` jump |
 | `↩` | Goes there |
 | `⌘S` | Adds the row to a new session |
+| `⌘R` | On an artifact: back to the session that made it |
 | `⌘↩` | Marks what matches, then makes a group |
 | `⌘⌫` | Picks a row to close or delete |
 
@@ -200,7 +201,17 @@ Press `←` once from the open tabs. Your artifacts are on the left, the page of
 
 This is where diagrams stop getting lost. Ask Claude Code for the architecture, the data model or the business model as an artifact once, and it is two keys away from every tab.
 
-More detail: [Artifacts](#artifacts).
+## Back to the session that made it
+
+The page is fine, but one column has to change, and the session that knows why the others are there is three weeks old. Press `⌘R`. When that session is still open you are in its tab, otherwise Claude Code continues it, in the folder it was started in.
+
+The line above the page says which one it is: `⌘R continue “Checkout retry bug”`.
+
+Somebody sent you the link of your own page? `fiindz https://claude.ai/artifact/…` finds the session too, and so does pasting it in the panel.
+
+It works for what Claude Code made on this computer. For other artifacts there is no line, and `⌘S` [starts a new session](#start-something-new) from the page.
+
+More detail: [Artifacts](#artifacts), [From an artifact to its session](#from-an-artifact-to-its-session).
 
 <!-- Use · start-something-new -->
 # Start something new

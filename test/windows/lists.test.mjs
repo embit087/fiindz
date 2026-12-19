@@ -70,6 +70,13 @@ test('artifacts: the list, a group, and Enter opens one in the browser', async (
   await t.list('fiindz artifacts', /❯ 1 .*Invoice exports[\s\S]*Enter/); await shot('list-artifacts'); await leave();
   await t.list('fiindz artifacts roadmap', /❯ 1 .*Spring roadmap[\s\S]*Enter/); await keys('{ENTER}'); await until('the browser', () => existsSync(seen) && /claude\.ai\/artifact\//.test(readFileSync(seen, 'utf8')));
 });
+test('artifacts: Ctrl+R goes to the session that made one, or goes on with it here, and so does its link', async () => {
+  await t.list('fiindz artifacts architecture', /❯ 1 .*System architecture[\s\S]*Ctrl-R its session/); await keys('^r'); await until('a sentence', async () => /no session on this computer made this artifact/.test(await t.text())); await shot('list-artifact-no-session'); await leave();
+  await t.list('fiindz artifacts exports', /❯ 1 .*Invoice exports[\s\S]*Ctrl-R its session/); await shot('list-artifact-session'); await keys('^r'); await inFront('its tab', (w) => plain(w.tab) === 'Export invoices as PDF' && w.window !== t.window); await typing('in it');
+  await t.list('fiindz https://claude.ai/artifact/11111111-0000-4000-8000-000000000001', /❯ 1 .*Export invoices as PDF[\s\S]*the session that made this artifact/); await shot('list-artifact-link'); await leave();
+  await t.list('fiindz tty invoice', /❯ 1 .*Export invoices as PDF[\s\S]*Enter/); await keys('^x', '{ENTER}'); await until('closed', async () => /closed 1 tab/.test(await t.text())); await leave();
+  await t.list('fiindz artifacts exports', /❯ 1 .*Invoice exports[\s\S]*Ctrl-R its session/); await keys('^r'); await until('the same conversation in this tab', async () => /Export the invoice list[\s\S]*one file per month/.test(await t.text()), 40); await shot('list-artifact-continued'); await leave('^c', '^c');
+});
 test('-o opens what was picked from the last list, quoted or not', async () => {
   for (const [name, line] of [['PowerShell', "fiindz -o '#1'"], ['PowerShell', 'fiindz -o 1,1'], ['PowerShell', 'fiindz open :4310'], ['cmd', 'fiindz -o #1'], ['cmd', "fiindz -o '#1,#1'"]]) {
     await fiindz('--dev', '4310'); forget(seen); const r = await shells[name](line); assert.equal(r.code, 0, `${name}: ${line}: ${r.err}`); await until(`${name}: ${line}`, () => existsSync(seen) && /http:\/\/localhost:4310\//.test(readFileSync(seen, 'utf8')));

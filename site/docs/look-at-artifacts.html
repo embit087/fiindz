@@ -19,7 +19,7 @@
 <div id="hits" hidden></div>
 <details class="toc" open><summary>All pages</summary>
 <nav aria-label="Manual"><h2>Start</h2><ul><li><a href="what-is-fiindz.html">What is fiindz</a></li><li><a href="install.html">Install</a></li><li><a href="around-the-panel.html">Around the panel</a></li></ul>
-<h2>Use</h2><ul><li><a href="find-a-session.html">Find a session</a></li><li><a href="look-at-artifacts.html" aria-current="page">Look at artifacts</a></li><li><a href="start-something-new.html">Start something new</a></li><li><a href="group-and-tidy-up.html">Group and tidy up</a></li><li><a href="ports-and-servers.html">Ports and servers</a></li></ul>
+<h2>Use</h2><ul><li><a href="find-a-session.html">Find a session</a></li><li><a href="look-at-artifacts.html" aria-current="page">Look at artifacts</a><ul><li><a href="#back-to-the-session-that-made-it">Back to the session that made it</a></li></ul></li><li><a href="start-something-new.html">Start something new</a></li><li><a href="group-and-tidy-up.html">Group and tidy up</a></li><li><a href="ports-and-servers.html">Ports and servers</a></li></ul>
 <h2>Reference</h2><ul><li><a href="windows.html">On Windows</a></li><li><a href="what-leaves-your-computer.html">What leaves your computer</a></li><li><a href="what-works-with-what.html">What works with what</a></li><li><a href="files.html">Files and settings</a></li></ul>
 <h2>Terminal</h2><ul><li><a href="finding-a-terminal-tab.html">Finding a terminal tab</a></li><li><a href="continuing-a-past-session.html">Continuing a past session</a></li><li><a href="usage.html">All commands</a></li><li><a href="stopping-servers.html">Stopping servers</a></li><li><a href="opening-tabs.html">Opening tabs</a></li><li><a href="active-codebases.html">Active codebases</a></li></ul>
 <h2>In depth</h2><ul><li><a href="optionf-panel.html">The panel</a></li><li><a href="tabs-in-their-own-window.html">Tabs in their own window</a></li><li><a href="groups-one-window-at-a-time.html">Groups of tabs</a></li><li><a href="artifacts.html">Artifacts</a></li><li><a href="how-it-decides.html">How it decides</a></li></ul></nav>
@@ -31,7 +31,12 @@
 <img src="img/artifacts.jpg" alt="An artifact with a business model beside the list" loading="lazy">
 <p><code class="one">↑</code> and <code class="one">↓</code> turn the pages, <code class="one">⌘↓</code> scrolls one, <code class="one">↩︎</code> opens it in the browser and <code class="one">⌘C</code> copies its link. A search also reads the text inside the pages.</p>
 <p>This is where diagrams stop getting lost. Ask Claude Code for the architecture, the data model or the business model as an artifact once, and it is two keys away from every tab.</p>
-<p>More detail: <a href="artifacts.html">Artifacts</a>.</p>
+<h2 id="back-to-the-session-that-made-it"><a href="#back-to-the-session-that-made-it">Back to the session that made it</a></h2>
+<p>The page is fine, but one column has to change, and the session that knows why the others are there is three weeks old. Press <code class="one">⌘R</code>. When that session is still open you are in its tab, otherwise Claude Code continues it, in the folder it was started in.</p>
+<p>The line above the page says which one it is: <code>⌘R continue “Checkout retry bug”</code>.</p>
+<p>Somebody sent you the link of your own page? <code>fiindz https://claude.ai/artifact/…</code> finds the session too, and so does pasting it in the panel.</p>
+<p>It works for what Claude Code made on this computer. For other artifacts there is no line, and <code class="one">⌘S</code> <a href="start-something-new.html">starts a new session</a> from the page.</p>
+<p>More detail: <a href="artifacts.html">Artifacts</a>, <a href="artifacts.html#from-an-artifact-to-its-session">From an artifact to its session</a>.</p>
 <nav class="next" aria-label="More"><a href="find-a-session.html"><small>Previous</small>Find a session</a><a href="start-something-new.html"><small>Next</small>Start something new</a></nav>
 </main>
 </div>

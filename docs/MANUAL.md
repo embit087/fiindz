@@ -55,6 +55,7 @@ The list of artifacts and their pages come from claude.ai through your own Claud
 | `fiindz tty 'checkout bug'` | Finds an open Terminal tab by what it was about: best match first, then ↑↓ and Enter to go there. `fiindz tty` alone lists every tab. See [Finding a terminal tab](#finding-a-terminal-tab) |
 | `fiindz past 'invoice export'` | Finds an earlier Claude Code session and continues it here. See [Continuing a past session](#continuing-a-past-session) |
 | `fiindz artifacts 'roadmap'` | Finds one of your claude.ai artifacts by its title or text; Enter opens it in the browser. Without words it lists all of them. `--group roadmap` lists one group, `--groups` all groups, `--json`, and `--sync` to read every page now. See [Artifacts](#artifacts) |
+| `fiindz https://claude.ai/artifact/…` | Finds the Claude Code session that made this artifact; Enter continues it here, or goes to its tab. See [From an artifact to its session](#from-an-artifact-to-its-session) |
 | `fiindz busy` | The open Claude sessions in which Claude is working at this moment, with how long. `--watch` keeps it up to date, `--json` for scripts. See [Who is working](#who-is-working) |
 | `fiindz --panel on` | Installs the Option+F panel over any Terminal tab: open tabs, past sessions, codebases, groups and claude.ai artifacts. `off` removes it. See [Option+F panel](#optionf-panel) |
 | `fiindz --hotkey ctrl+alt+k` | Another key for the panel, on Windows. See [The key](#the-key) |
@@ -77,7 +78,7 @@ Install and start it as the [README](../README.md#run-it) says, in PowerShell or
 | On a Mac | On Windows |
 | --- | --- |
 | Option+F, in Terminal | Alt+Shift+Z, in any program |
-| `⌘S`, `⌘C`, `⌘1` to `⌘9`, `⌘↓` | `Ctrl` with the same key |
+| `⌘S`, `⌘R`, `⌘C`, `⌘1` to `⌘9`, `⌘↓` | `Ctrl` with the same key |
 | `⌘↩`, `⌘⌫` | `Ctrl+Enter`, `Ctrl+Backspace` |
 | `~/.config/fiindz`, `~/.cache/fiindz` | the same folders, in `C:\Users\you` |
 | `fiindz tty --split ttys012` | `fiindz tty --split pane4312`; `--json` shows the names |
@@ -171,7 +172,7 @@ claude --resume <session id>
 
 - **More arguments.** `"resumeArgs": ["--model", "opus"]` in `config.json` adds them to every resumed session and to every session started with [⌘S](#starting-a-new-session-from-what-you-have). There are none by default, so Claude Code asks for permission as usual. `--dangerously-skip-permissions` can go there too; then every session you continue runs commands without asking.
 - **Still open?** Then Enter goes to its tab instead, so that two processes never write one transcript. A session open outside Terminal has to be closed there first. Without a search the list shows the closed sessions only, last used first (`--all` adds the open ones).
-- **What is searched.** The title, the latest recap and every prompt typed, from `~/.claude/projects/*/*.jsonl`. Sessions run by a script (`claude -p`) are left out. The first run reads everything (5 GB took about 5s); later runs read only what was added (0.5s).
+- **What is searched.** The title, the latest recap and every prompt typed, from `~/.claude/projects/*/*.jsonl`. Sessions run by a script (`claude -p`) are left out. The first run reads everything (9 GB took about 6s); later runs read only what was added (0.5s).
 - **What is sent,** with AI on. Only the words you type, to `gpt-6-luna`, which answers with synonyms and translations. Nothing from a session leaves this machine. About $0.00005 and 1.8s a search. `--no-ai` skips it.
 - **Languages.** Translations are into English and the languages of your computer (System Settings › Language & Region), three at most. `"languages": ["English", "Spanish"]` in `config.json` sets them by hand.
 - **How good it is.** In a test on one Mac (December 2026, 26 searches over 357 sessions in English and Chinese) the right session was in the first five 24 and 25 times (two runs), against 21 without the synonyms. The difference is all in searches worded differently from the session. The searches were written by the coding agent that built this, from a random sample.
@@ -256,6 +257,18 @@ In the Option+F panel, press ← once from Open tabs. The panel grows: your clau
 - **What a preview is not.** A page that loads saved data or uses connectors shows as it does without them. Of a page's own files the smallest are kept, up to 80 files and 24 MB; the rest is mentioned above the page.
 - **What a page may do here.** Scripts, styles and fonts from the same public hosts as on claude.ai; everything else on the network is blocked, it reads only its own folder, keeps nothing and cannot take the keyboard. A link you click opens in the browser.
 - **The search** is by words on this computer. With AI on only what you type goes to OpenAI, for synonyms and translations.
+
+### From an artifact to its session
+
+⌘R on an artifact goes back to the Claude Code session that made it. The line above the page says which one that is, and what will happen: `⌘R go to “Checkout retry bug”` when it is open in a tab, `⌘R continue “Invoice export”` when it is not. Then a new tab opens in the folder the session was started in, as it does from [Past sessions](#continuing-a-past-session). A click on the line does the same.
+
+- **From a link.** Paste it in the panel, in any list, or type `fiindz https://claude.ai/artifact/…`. `fiindz past` takes a link as well, with `--json` and `--path`. When there is nothing behind it here, it says so and ends with exit code 1.
+- **In the terminal list** (`fiindz artifacts`) the key is Ctrl-R, and the session continues in the tab you are in.
+- **How it knows.** Claude Code writes down every artifact it publishes, with its link, in the transcript of the session, or of the helper that did it. fiindz looks for the link there. It never goes by the title, because five pages are called Report.
+- **More than one session?** Then the one that made the artifact counts. `fiindz past` with the link also lists those that changed it. When the first one is gone, the latest that changed it takes its place, and the list says so.
+- **When there is none.** The artifact was made on claude.ai, by somebody else or on another computer, or Claude Code no longer keeps the session, see [how far back](#continuing-a-past-session). ⌘S still [starts a new session](#starting-a-new-session-from-what-you-have) from the page.
+- **For scripts.** In `fiindz artifacts --json` every artifact has `session`, with its title, folder and `resume` command, or `null`.
+- **What is sent.** Nothing. A link is looked up on this computer, also with AI on.
 
 ## Stopping servers
 
@@ -344,7 +357,7 @@ An index of 3,000 projects takes about 3 to 4s to build. It is refreshed in the 
 ## Files
 
 - `~/.config/fiindz/config.json`: `roots`, `exclude`, `skipDirs`, `aliases`, `ai` (off by default), `model`, `reasoningEffort`, `languages`, `resumeArgs`, `browser` (the app `--open` uses; default: the system browser), `hotkey` (Windows), `openaiKeyFile` (a file that holds only your key, read at run time and never copied) and `decisionsKeyFile` (another key for `fiindz tty` and `fiindz past`, if you want one).
-- `~/.cache/fiindz/`: `artifacts/` (the list of artifacts and a copy of each page), `index.json`, `names.json` (names the model learned), `last-list.json` (the numbered rows `--open` and `--kill` refer to), `tty-digests.json` and `past-digests.json` (titles, recaps and typed prompts of the open tabs and of all sessions, readable by you only) and the prompt history. `scopes/` has the files that sessions started with ⌘S read first.
+- `~/.cache/fiindz/`: `artifacts/` (the list of artifacts and a copy of each page), `index.json`, `names.json` (names the model learned), `last-list.json` (the numbered rows `--open` and `--kill` refer to), `tty-digests.json` and `past-digests.json` (titles, recaps, typed prompts and the links of the artifacts they made, of the open tabs and of all sessions, readable by you only) and the prompt history. `scopes/` has the files that sessions started with ⌘S read first.
 - The key comes from `FIINDZ_OPENAI_API_KEY` first, then `openaiKeyFile`, then `OPENAI_API_KEY`. `--no-ai` or `FIINDZ_AI=0` turns the model off.
 - fiindz needs no `.env` file and reads none for itself. It does look for `PORT` in those of your projects, to know which port is theirs.
 

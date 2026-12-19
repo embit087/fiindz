@@ -1,6 +1,6 @@
 // npm test: the command as a new user meets it, in an empty home folder
 import { execFile, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
@@ -40,6 +40,64 @@ test('without Claude Code it says so', async () => {
   assert.equal(past.code, 1); assert.match(past.out, /no Claude Code sessions/);
   assert.match((await run('artifacts')).err, /claude is not installed|sign in to Claude Code first/); // it also looks in /usr/local/bin
 });
+
+// Made-up sessions, with what Claude Code writes down when one of them makes or changes an artifact. A link has the id of the
+// artifact as it is, or shorter, in base 58.
+const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz', uuid = (c) => `${String(c).repeat(8)}-0000-4000-8000-${String(c).repeat(12)}`;
+const link = (n) => { let left = BigInt(`0x${uuid(n).replaceAll('-', '')}`), id = ''; for (; left; left /= 58n) id = B58[left % 58n] + id; return `https://claude.ai/artifact/${id}`; };
+const write = (file, text) => { const to = path.join(home, file); mkdirSync(path.dirname(to), { recursive: true }); writeFileSync(to, text, { mode: 0o755 }); return to; };
+const talk = (name, title, ...calls) => {
+  const row = (m, role, content) => ({ type: role, cwd: shop, entrypoint: 'cli', timestamp: new Date(Date.UTC(2026, 10, 3, 9, m)).toISOString(), message: { role, content } });
+  const rows = calls.flatMap(([tool, input, answer, is_error], i) => [row(2 * i + 1, 'assistant', [{ type: 'tool_use', id: `toolu_${name[0]}${i}`, name: tool, input }]), row(2 * i + 2, 'user', [{ tool_use_id: `toolu_${name[0]}${i}`, type: 'tool_result', content: [{ type: 'text', text: answer }], is_error }])]);
+  write(`.claude/projects/${shop.replace(/[^A-Za-z0-9]/g, '-')}/${name}.jsonl`, [...(title ? [row(0, 'user', title)] : []), ...rows].map((x) => `${JSON.stringify(x)}\n`).join(''));
+};
+const makeUp = () => {
+  talk(uuid('a'), 'Plan the spring roadmap', ['Artifact', { file_path: 'x.html', url: link(4) }, `That did not work: ${link(4)}`, true], ['Artifact', { file_path: 'x.html' }, `Published x.html at ${link(1)}`], ['Artifact', { action: 'list' }, `1. ${link(4)}`]);
+  talk(uuid('b'), 'Change the roadmap', ['mcp__claude-artifacts__edit_version', { slug: uuid(1) }, `{"url":"${link(1)}"}`], ['mcp__claude_ai_Claude_Docs__update', { ref: {} }, `saved https://claude.ai/code/artifact/${uuid(3)}`]);
+  talk(uuid('c'), 'Explain how the invoices are numbered');
+  talk(`${uuid('c')}/subagents/agent-1`, '', ['mcp__claude-artifacts__publish_version', { title: 'Billing' }, `{"url":"${link(2)}"}`]); // made by an agent this session has started
+  const items = [[4, 'Not from here'], [1, 'Roadmap'], [2, 'Billing'], [3, 'Notes']].map(([n, title], i) => ({ id: link(n).split('/').pop(), title, url: link(n), kind: 'web page', updatedAt: `2026-11-0${9 - i}T09:00:00Z` }));
+  write('.cache/fiindz/artifacts/list.json', JSON.stringify({ at: Date.now(), items, pages: {} })); // this new, so claude is not asked for it
+};
+test('an artifact leads back to the session that made it', async () => {
+  makeUp();
+  const by = async (...args) => { const r = await run(...args); return [r.code, JSON.parse(r.out).map((x) => [x.title, x.made, x.folder])]; };
+  assert.deepEqual(await by('past', link(1), '--json'), [0, [['Plan the spring roadmap', true, shop], ['Change the roadmap', false, shop]]]);
+  assert.deepEqual(await by('--json', `https://claude.ai/code/artifact/${uuid(2)}`), [0, [['Explain how the invoices are numbered', true, shop]]], 'the link alone, and an agent made it');
+  assert.equal((await run('--path', link(1))).out.trim(), shop);
+  assert.match((await run(link(1))).out, /the first one made this artifact, the others changed it/);
+  assert.match((await run(link(3))).out, /Change the roadmap[^]*this session changed the artifact; the one that made it is gone/);
+  assert.deepEqual(await by(link(4), '--json'), [1, []], 'a call that failed, and a list that has the link, are no sign of it');
+  const none = await run('past', link(4)); assert.equal(none.code, 1); assert.match(none.out, /no session on this computer made this artifact/);
+  const all = JSON.parse((await run('artifacts', '--json')).out);
+  assert.deepEqual(all.map((x) => [x.title, x.session?.title, x.session?.made]), [['Not from here', undefined, undefined], ['Roadmap', 'Plan the spring roadmap', true], ['Billing', 'Explain how the invoices are numbered', true], ['Notes', 'Change the roadmap', false]]);
+  assert.ok(all[1].session.resume.endsWith(`claude --resume ${uuid('a')}`), all[1].session.resume);
+  assert.equal(JSON.parse((await run('artifacts', link(2), '--json')).out)[0].title, 'Billing');
+});
+test('Ctrl-R in the artifacts goes on with that session', { skip: WINDOWS && 'done in Windows Terminal, test/windows', timeout: 60000 }, async () => {
+  makeUp(); write('stubs/claude', '#!/bin/sh\necho "claude in $PWD: $*"\n');
+  const start = `"${process.execPath}" "${bin}" artifacts`, terminal = process.platform === 'darwin' ? `script -q /dev/null ${start}` : `script -qec '${start}' /dev/null`; // a terminal nobody sees
+  const child = spawn('/bin/sh', ['-c', `cat | ${terminal}`], { env: { ...env, TERM: 'xterm', PATH: `${home}/stubs:${env.PATH}` } }); let out = '';
+  const steps = [[/Ctrl-R its session/, '\x12'], [/no session on this computer made this artifact/, '\x1b[B\x12'], [/claude in/]];
+  child.stdout.on('data', (d) => { out += d; if (!steps[0]?.[0].test(out)) return; const [, keys] = steps.shift(); if (keys) child.stdin.write(keys); else child.stdin.end(); });
+  await new Promise((done) => child.on('close', done));
+  assert.ok(out.includes(`claude in ${realpathSync(shop)}: --resume ${uuid('a')}`) || out.includes(`claude in ${shop}: --resume ${uuid('a')}`), out);
+});
+test('the panel goes on with that session in a new tab', { skip: process.platform !== 'darwin' && 'macOS: what Windows does is in test/windows', timeout: 60000 }, async () => {
+  makeUp(); write('stubs/osascript', '#!/bin/sh\ncase "$4" in *NSPerformService*) printf "%s\\n" "$5" "$6" > "$HOME/tab.txt"; echo tab;; *) echo null;; esac\n');
+  const child = spawn(process.execPath, [bin, 'tty', '--serve'], { env: { ...env, PATH: `${home}/stubs:${env.PATH}` } }), said = []; let rest = '', more = () => {};
+  child.stdout.on('data', (d) => { const lines = (rest + d).split('\n'); rest = lines.pop(); said.push(...lines.map((l) => JSON.parse(l))); more(); });
+  const until = (what) => new Promise((done) => { more = () => { const hit = said.find(what); if (hit) done(hit); }; more(); }), send = (m) => child.stdin.write(`${JSON.stringify(m)}\n`);
+  send({ id: 1, q: '', mode: 'artifacts' });
+  const { rows } = await until((m) => m.type === 'rows' && m.id === 1 && m.traced);
+  assert.deepEqual(rows.map((r) => [r.title, r.from?.title]), [['Not from here', undefined], ['Roadmap', 'Plan the spring roadmap'], ['Billing', 'Explain how the invoices are numbered'], ['Notes', 'Change the roadmap']]);
+  send({ id: 2, q: link(1), mode: 'past' });
+  const found = await until((m) => m.type === 'rows' && m.id === 2); assert.deepEqual([found.note, found.rows[0].title, found.rows[0].top], ['the first one made this artifact, the others changed it', 'Plan the spring roadmap', true]);
+  send({ go: rows[0].id, mode: 'artifacts', back: true }); assert.equal((await until((m) => m.type === 'gone')).note, 'could not continue that session'); assert.ok(!existsSync(path.join(home, 'tab.txt')));
+  send({ go: rows[1].id, mode: 'artifacts', back: true }); await until((m) => m.type === 'went'); child.stdin.end();
+  assert.equal(readFileSync(path.join(home, 'tab.txt'), 'utf8'), `${shop}\ncd ${shop} && claude --resume ${uuid('a')}\n`);
+});
+
 test('a server that runs is found by its port, listed and stopped', { timeout: 60000 }, async (t) => {
   const child = spawn(process.execPath, ['-e', "require('http').createServer((q, r) => r.end('ok')).listen(45673, '127.0.0.1', () => console.log('up'))"], { cwd: shop });
   t.after(() => child.kill());

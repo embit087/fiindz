@@ -58,6 +58,7 @@ No account, no `.env` to fill in, no key to paste. `fiindz --doctor` tells you h
 | `↑` `↓` | `↑` `↓` | Chooses. `⌘1` to `⌘9` or `Ctrl+1` to `Ctrl+9` jump |
 | `↩` | `Enter` | Goes there |
 | `⌘S` | `Ctrl+S` | Picks a row to start from. Pick more, in any list, then return |
+| `⌘R` | `Ctrl+R` | On an artifact: back to the session that made it |
 | `⌘↩` | `Ctrl+Enter` | Marks everything that matches. Once more puts it in a group named after your search. Tab adds or removes one |
 | `⌘⌫` | `Ctrl+Backspace` | Picks a row to close or delete. Pick more the same way, return does it, `esc` keeps them |
 | `⌘↓` | `Ctrl+↓` | Scrolls the artifact beside the list |
@@ -75,6 +76,14 @@ No account, no `.env` to fill in, no key to paste. `fiindz --doctor` tells you h
 The diagram from Monday, the codebase, and the session that almost solved it. `⌘S` or `Ctrl+S` on each, then return.
 
 Claude Code opens in the right folder, reads all three and asks what to make. The old session is not touched. What comes out is in the panel next time, ready to be the start of something else.
+
+## Which conversation was this?
+
+An artifact says everything except who made it. Three weeks later you want one column changed, and the session that knows why the other columns are there is somewhere else.
+
+`⌘R` or `Ctrl+R` on the artifact goes back to it: to its tab when it is still open, otherwise Claude Code continues it in its own folder. With nothing but the link, `fiindz https://claude.ai/artifact/…` does the same.
+
+This works for what Claude Code made on this computer, for as long as it keeps the session. For the rest fiindz says that it does not know, and `⌘S` starts a new session from the page.
 
 ## Who is busy
 

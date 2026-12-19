@@ -113,6 +113,7 @@ struct Splitter {
 // MARK: - fiindz tty --serve
 
 enum Mode: String, CaseIterable { case tabs, past, code, groups, artifacts }
+struct Maker: Decodable, Equatable { let title: String, open: Bool, blocked: String? } // blocked: why it cannot go on
 struct Row: Decodable, Identifiable, Equatable {
   let id: String, title: String, folder: String, used: String, now: String
   let here: Bool, top: Bool, fits: Bool // top: one of the five best matches; fits: is about what was searched
@@ -120,6 +121,7 @@ struct Row: Decodable, Identifiable, Equatable {
   let blocked: String? // why this one cannot be opened
   let live: Bool? // a codebase with a dev server running
   let link: String? // an artifact's address
+  let from: Maker? // the session that made this artifact
   let group: Bool? // a group of artifacts, not one artifact
   let open: Bool? // a past session that is still open somewhere
   let session: Bool? // Claude was asked something in it, so it is kept in the past sessions
@@ -132,6 +134,7 @@ struct Reply: Decodable {
   let final: Bool?, ranked: Bool?, weak: Bool?, plain: Bool? // plain: no model was asked, so these rows were on screen already
   let note: String?
   let rows: [Row]?
+  let traced: Bool? // the sessions have been read, so an artifact without one was not made on this computer
   let page: String?, state: String?, dir: String?, rev: Double? // the copy of an artifact's page
   let group: String? // the group of artifacts to show now
   let ids: [String]?, left: [String]?, ask: [String]?, why: String? // closed or deleted, not done, to confirm again, and why
@@ -206,7 +209,7 @@ final class Search: ObservableObject {
   private var query = 0          // the newest question; older answers are ignored
   private var moved = false      // the highlight was placed by hand, so a late answer must not take it away
   private var goWhenReady = false, markWhenReady = false
-  private var leaving = false
+  private var leaving = false, traced = false
   private var sharedToo = false // the question said that other people can open the artifact
   private var armed = false // ↩ does it at once; after a new search it asks again first, because there ↩ usually opens something
   private var seen: [String: Row] = [:] // every row of this list so far: what was picked can be off the screen by now
@@ -215,7 +218,7 @@ final class Search: ObservableObject {
   let pages = Pages()
 
   func open() {
-    text = ""; query = 0; moved = false; goWhenReady = false; markWhenReady = false; leaving = false; ranked = false; marked = []; problem = ""; asked = []; removing = []; scope = []
+    text = ""; query = 0; moved = false; goWhenReady = false; markWhenReady = false; leaving = false; traced = false; ranked = false; marked = []; problem = ""; asked = []; removing = []; scope = []
     if mode != .tabs { mode = .tabs; rows = [] }
     group = nil; page = nil; working = [:]; workingNote = ""
     busy = true; note = "reading the open tabs…"
@@ -301,7 +304,7 @@ final class Search: ObservableObject {
       if !final && !fresh.contains(where: \.top) { return } // nothing matched yet: keep what is on screen until the answer
       rows = fresh
       for row in fresh { seen[row.id] = row }
-      ranked = r.ranked ?? false
+      ranked = r.ranked ?? false; traced = traced || r.traced == true
       if !(moved && fresh.contains { $0.id == selected }) { selected = fresh.first?.id; moved = false }
       guard final else { return }
       busy = false
@@ -372,13 +375,15 @@ final class Search: ObservableObject {
     let of: [(String, [Pick])] = [("artifact", scope.filter { $0.mode == .artifacts && !$0.group }), ("codebase", scope.filter { $0.mode == .code }), ("session", scope.filter { $0.mode == .tabs || $0.mode == .past }), ("group", scope.filter(\.group))]
     return of.filter { !$0.1.isEmpty }.map { "\($0.1.count) \($0.0)\($0.1.count == 1 ? "" : "s")" }.joined(separator: ", ")
   }
-  private func start() {
+  private func start() { leave(["start": scope.map { ["id": $0.id, "mode": $0.mode.rawValue] }]) }
+  // The service lives on past the close: it still has to switch, open or move something.
+  private func leave(_ message: [String: Any], for seconds: Double = 20) {
     guard let service, !leaving else { NSSound.beep(); return }
     leaving = true
     self.service = nil
-    service.send(["start": scope.map { ["id": $0.id, "mode": $0.mode.rawValue] }])
+    service.send(message)
     close()
-    DispatchQueue.main.asyncAfter(deadline: .now() + 20) { service.stop() }
+    DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { service.stop() }
   }
   // ⌘⌫ picks the highlighted row to be closed (tabs) or deleted (past sessions, artifacts, a group of artifacts), or lets it
   // go again. The first time it takes the marked rows, when there are any. What is picked stays picked, so more can be
@@ -440,12 +445,7 @@ final class Search: ObservableObject {
       return
     }
     guard allowed() else { problem = "allow Fiindz Panel in Accessibility, then ⌘↩ again"; return }
-    guard let service else { NSSound.beep(); return }
-    leaving = true
-    self.service = nil
-    service.send(["split": marked, "name": groupName])
-    close()
-    DispatchQueue.main.asyncAfter(deadline: .now() + 90) { service.stop() }
+    leave(["split": marked, "name": groupName], for: 90)
   }
   func escape() {
     if !text.isEmpty { typed("") } else if !asked.isEmpty { keep() } else if !scope.isEmpty { scope = []; problem = "" } else if !marked.isEmpty { marked = []; problem = "" } else if group != nil { showGroup(nil) } else { close() }
@@ -469,15 +469,19 @@ final class Search: ObservableObject {
   func click(_ row: Row) { if !scope.isEmpty { selected = row.id; moved = true; pick() } else if asked.isEmpty { go(row) } else { selected = row.id; moved = true; _ = remove() } }
   func go(index: Int) { if rows.indices.contains(index) { go(rows[index]) } }
   func go(_ row: Row?) {
-    guard let row, let service, !leaving, !removing.contains(row.id) else { NSSound.beep(); return }
+    guard let row, service != nil, !leaving, !removing.contains(row.id) else { NSSound.beep(); return }
     keep()
     if row.group == true { showGroup(row.title); return }
     if let why = row.blocked { note = why; NSSound.beep(); return }
-    leaving = true
-    self.service = nil // keep it alive past the close: it still has to switch or open the tab
-    service.send(["go": row.id, "mode": mode.rawValue])
-    close()
-    DispatchQueue.main.asyncAfter(deadline: .now() + 20) { service.stop() }
+    leave(["go": row.id, "mode": mode.rawValue])
+  }
+  // ⌘R goes back to the session that made the highlighted artifact: to its tab, or it goes on in a new one.
+  func goBack() {
+    guard mode == .artifacts, let row = highlighted, row.group != true, !leaving else { NSSound.beep(); return }
+    let none = traced ? "no session on this computer made it" : "still reading the sessions, try again"
+    if let why = !scope.isEmpty ? "esc first: you are picking what to start from" : row.from == nil ? none : row.from?.blocked { problem = why; NSSound.beep(); return }
+    keep()
+    leave(["go": row.id, "mode": mode.rawValue, "back": true])
   }
 }
 
@@ -785,11 +789,16 @@ struct PageView: View {
     let ready = page?.state == "ready"
     VStack(alignment: .leading, spacing: 8) {
       HStack(alignment: .firstTextBaseline, spacing: 10) {
-        Text(row?.title ?? "").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.ink).lineLimit(1)
+        Text(row?.title ?? "").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.ink)
         Spacer(minLength: 8)
-        if ready, let note = page?.note, !note.isEmpty { Text(note).font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.faint).lineLimit(1).fixedSize() }
+        if ready, let note = page?.note, !note.isEmpty { Text(note).fixedSize() }
+        if let from = row?.from {
+          Hint(keys: "⌘R", label: "\(from.open ? "go to" : "continue") “\(from.title.count > 36 ? from.title.prefix(35) + "…" : from.title)”")
+            .contentShape(Rectangle()).onTapGesture { search.goBack() }.accessibilityAddTraits(.isButton)
+        }
       }
-      .padding(.horizontal, 4)
+      .font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.faint).lineLimit(1)
+      .padding(.horizontal, 4).frame(height: 18)
       ZStack {
         RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.05))
         Web(pages: search.pages, page: page).clipShape(RoundedRectangle(cornerRadius: 8)).opacity(ready ? 1 : 0)
@@ -892,6 +901,7 @@ final class App: NSObject, NSApplicationDelegate {
       if c == "\r" { self.search.split(); return true }
       if self.search.mode == .artifacts, e.keyCode == kVK_DownArrow || e.keyCode == kVK_UpArrow { self.search.pages.scroll(e.keyCode == kVK_DownArrow ? 0.8 : -0.8); return true }
       if c == "s" { self.search.pick(); return true }
+      if c == "r" { self.search.goBack(); return true }
       if c == "c", (self.panel.firstResponder as? NSTextView)?.selectedRange().length ?? 0 == 0, self.search.copyPath() { return true }
       // an app without a menu bar gets no editing shortcuts of its own
       let edit: [String: Selector] = ["v": #selector(NSText.paste(_:)), "c": #selector(NSText.copy(_:)), "x": #selector(NSText.cut(_:)), "a": #selector(NSText.selectAll(_:)), "z": Selector(("undo:"))]

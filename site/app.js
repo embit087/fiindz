@@ -4,7 +4,7 @@
   const keys = System.keys, path = (p) => (System.name === 'windows' ? p.replaceAll('/', '\\') : p); // in the demo as in the app
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = String(text).replace(/[↩↗✳]/g, '$&\uFE0E'); if (cls) e.className = cls; return e; };
   const still = matchMedia('(prefers-reduced-motion: reduce)'), ORDER = Object.keys(LISTS);
-  const q = $('#q'), box = $('#rows'), panel = $('#panel'), page = $('#page'), strip = $('#strip'), body = $('#body'), web = $('#web'), again = $('#again'), stage = $('#stage'), chip = $('#chip'), float = $('#float');
+  const q = $('#q'), box = $('#rows'), panel = $('#panel'), page = $('#page'), strip = $('#strip'), body = $('#body'), web = $('#web'), again = $('#again'), madeBy = $('#maker'), stage = $('#stage'), chip = $('#chip'), float = $('#float');
   let mode = 'artifacts', rows = [], at = 0, here = TABS.find((t) => t.win === 2), marked = new Set(), asked = new Set(), gone = new Set();
   let scope = [];    // what a new session will start from: [{ r, mode }]
   let group = null;  // the group of artifacts on screen
@@ -59,6 +59,14 @@
     const working = mode === 'tabs' ? tabsOpen().filter(busy).length : 0, count = name ? `${hits} of ${rows.length} match` : mode === 'tabs' ? `${tabsOpen().length} tabs open` : group ? `${rows.length} artifacts in “${group.title}”` : `${rows.filter((x) => !x.r.of || mode === 'groups').length} ${list.name.toLowerCase()}`;
     $('#note').replaceChildren(...(scope.length ? [el('span', inScope(), 'pick')] : asked.size ? [el('span', means(), 'bad')] : [el('span', working ? `${working} working` : '', 'good'), ` ${count}`]));
     if (mode === 'artifacts' && rows[at]) { show(page, rows[at].r); $('#title').textContent = rows[at].r.title; }
+    const m = maker(); madeBy.hidden = !m; if (m) madeBy.replaceChildren(el('kbd', keys('⌘R')), ` ${back()}`);
+  }
+  // the session that made the artifact on screen: an open tab, or a past session
+  const maker = () => { const title = mode === 'artifacts' && rows[at]?.r.from, open = title && tabsOpen().find((t) => t.title === title), r = open || (title && LISTS.past.rows.find((x) => x.title === title && !gone.has(x))); return r ? { r, open: !!open } : null; };
+  const back = () => { const m = maker(); return m && `${m.open ? 'go to' : 'continue'} “${m.r.title}”`; };
+  function goBack() { // ⌘R
+    const m = maker(); if (!m || scope.length) return;
+    m.open ? (here = m.r) : newTab({ ...m.r, resumed: true }); terminal(); close();
   }
   function show(into, r) {
     const p = PAGES[r.title] || { bg: '#2b3038', svg: '' }; if (into.dataset.title === r.title && !r.of) return;
@@ -98,7 +106,7 @@
       t.ms = still.matches ? CLAUDE.long : performance.now() - began; if (here === t && web.hidden) terminal();
       if (t.ms < CLAUDE.long) return setTimeout(beat, 60);
       t.when = 'now'; t.now = 'It runs at localhost:3000/exports. 12 tests pass.';
-      if (!LISTS.artifacts.rows.some((r) => r.title === MADE.title)) LISTS.artifacts.rows.unshift(tab(MADE.title, '', 'now', MADE.about, MADE.words));
+      if (!LISTS.artifacts.rows.some((r) => r.title === MADE.title)) LISTS.artifacts.rows.unshift(by(MADE.title, tab(MADE.title, '', 'now', MADE.about, MADE.words)));
       if (here === t && panel.hidden) setTimeout(() => { if (here === t && panel.hidden) { web.hidden = false; show(web, MADE); strip.replaceChildren(el('span', 'localhost:3000/exports', 'on')); } }, 500);
     };
     beat();
@@ -147,6 +155,7 @@
     const does = (step, keys, what, f) => { e.preventDefault(); stop(); press(step); f(); strike(keys, typeof what === 'function' ? what() : what); };
     if (cmd && key === 'Enter') return does('gather', '⌘ ↩', marked.size ? 'make the group' : 'mark what matches', () => { gather(); afterwards(); });
     if (cmd && key === 'Backspace') return does('remove', '⌘ ⌫', mode === 'tabs' ? 'pick to close' : 'pick to delete', remove);
+    if (cmd && !e.shiftKey && key.toLowerCase() === 'r' && maker()) { const what = back(); return does('', '⌘ R', what, () => { goBack(); afterwards(); }); } // only where the panel shows it: anywhere else it reloads the page
     if (cmd && key.toLowerCase() === 's') return does('combine', '⌘ S', () => (scope.length ? `start from ${inScope()}` : 'dropped'), pick);
     if (cmd && down && mode === 'artifacts') return does('choose', down > 0 ? '⌘ ↓' : '⌘ ↑', 'scroll the page', () => page.scrollBy({ top: down * 0.8 * page.clientHeight, behavior: still.matches ? 'auto' : 'smooth' }));
     if (e.altKey || cmd || e.shiftKey) return;
@@ -158,6 +167,7 @@
     });
   };
   again.onclick = () => { stop(); press('open'); open('tabs', true); };
+  madeBy.onclick = () => { const what = back(); stop(); goBack(); strike('⌘ R', what); afterwards(); };
 
   // ── watching or driving. The recording plays; any key, or a click in the window, hands the panel over.
   const tour = $('#tour'), live = $('#live'), pause = $('#pause'), say = $('#say'), tall = matchMedia('(max-aspect-ratio: 1/1)'), LIST_OF = { lists: 'artifacts', choose: 'artifacts', remove: 'past' };

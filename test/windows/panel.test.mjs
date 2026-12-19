@@ -171,6 +171,16 @@ test('the artifacts: the page beside the list, its link, a group, and delete', a
   await type('roadmap'); await see('roadmap', (x) => titles(x)[0] === 'Spring roadmap'); await keys('^{BACKSPACE}'); p = await see('a question', (x) => /to remove/.test(x.rows[0].status)); assert.equal(p.note, 'its link stops working'); await shot('panel-artifact-delete-asks'); await keys('{ENTER}'); await see('deleted', (x) => !titles(x).includes('Spring roadmap'), 25);
   await keys('{ESC}'); await type('strange'); await see('strange', (x) => titles(x)[0].startsWith('Strange')); await keys('^{BACKSPACE}', '{ENTER}'); await see('asked again: other people can open it', (x) => /is open to others: everyone in your organization/.test(x.note), 25); await shot('panel-artifact-shared'); await keys('{ESC}', '{ESC}');
 });
+test('Ctrl+R on an artifact goes to the session that made it, or goes on with it', async () => {
+  const says = (p) => p.keys.find((k) => k.startsWith('Ctrl+R ')), closed = path.join(programs()[0], 'fiindz.exe');
+  await open(); await list('Artifacts'); await search('invoice exports', 'Invoice exports'); await see('the session that made it', (p) => says(p) === 'Ctrl+R go to “Export invoices as PDF”'); await sleep(900); await shot('panel-artifact-session');
+  await keys('^r'); await gone(); await inFront('its tab', (w) => plain(w.tab) === 'Export invoices as PDF' && /Export the invoice list/.test(w.text)); await typing('in it');
+  await open(); await list('Artifacts'); await search('architecture', 'System architecture'); await keys('^r'); const p = await see('a sentence', (x) => x.note === 'no session on this computer made it'); assert.equal(says(p), undefined); await shot('panel-artifact-no-session');
+  await keys('{ESC}'); await list('Past sessions'); await type('https://claude.ai/artifact/11111111-0000-4000-8000-000000000001'); await see('the session behind a link', (x) => titles(x)[0] === 'Export invoices as PDF' && x.note === 'the session that made this artifact'); await shot('panel-artifact-link');
+  execFileSync(closed, ['close', (await json('tty')).find((x) => x.title === 'Export invoices as PDF').tty.replace('pane', '')]);
+  await open(); await list('Artifacts'); await search('invoice exports', 'Invoice exports'); await see('that it is closed', (x) => says(x) === 'Ctrl+R continue “Export invoices as PDF”');
+  await keys('^r'); await gone(); await inFront('the same conversation in a new tab', (w) => /Export the invoice list/.test(w.text) && /one file per month/.test(w.text)); await shot('panel-artifact-continued');
+});
 test('Enter on an artifact opens the browser', async () => {
   const seen = path.join(TOOLS, 'browser.txt'), before = JSON.parse(readFileSync(CONFIG, 'utf8').replace(/^\uFEFF/, '')); forget(seen);
   writeFileSync(path.join(TOOLS, 'browser.cmd'), `@echo %*> "${seen}"\r\n`); writeFileSync(CONFIG, JSON.stringify({ ...before, browser: path.join(TOOLS, 'browser.cmd') }));
