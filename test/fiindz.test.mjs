@@ -7,12 +7,14 @@ import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
-const home = mkdtempSync(path.join(tmpdir(), 'fiindz-')), bin = fileURLToPath(new URL('../bin/fiindz.mjs', import.meta.url));
-after(() => rmSync(home, { recursive: true, force: true }));
+const WINDOWS = process.platform === 'win32';
+const home = (WINDOWS ? realpathSync.native : String)(mkdtempSync(path.join(tmpdir(), 'fiindz-'))), bin = fileURLToPath(new URL('../bin/fiindz.mjs', import.meta.url)); // Windows may write this folder C:\Users\RUNNER~1\…
+after(() => rmSync(home, { recursive: true, force: true, maxRetries: 5 }));
 const project = (name, file, text) => { const dir = path.join(home, 'code', name); mkdirSync(dir, { recursive: true }); writeFileSync(path.join(dir, file), text); return dir; };
 const shop = project('shop', 'package.json', JSON.stringify({ name: 'shop', scripts: { dev: 'next dev -p 45671' }, dependencies: { next: '16' } }));
 project('muller-api', 'package.json', JSON.stringify({ name: 'muller-api', scripts: { dev: 'PORT=45672 node server.js' } }));
-const run = (...args) => new Promise((done) => execFile(process.execPath, [bin, ...args], { env: { HOME: home, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', OPENAI_API_KEY: 'not-a-key' } }, (e, out, err) => done({ code: e?.code ?? 0, out, err })));
+const { SystemRoot, TEMP } = process.env, env = { ...(WINDOWS ? { USERPROFILE: home, LOCALAPPDATA: path.join(home, 'AppData', 'Local'), SystemRoot, TEMP, PATH: `${SystemRoot}\\System32;${SystemRoot}` } : { HOME: home, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' }), OPENAI_API_KEY: 'not-a-key' };
+const run = (...args) => new Promise((done) => execFile(process.execPath, [bin, ...args], { env }, (e, out, err) => done({ code: e?.code ?? 0, out, err })));
 
 test('a port, a URL and a name lead to the project', async () => {
   for (const what of ['45671', 'http://localhost:45671/cart?x=1', 'shop']) assert.equal(JSON.parse((await run('--json', what)).out)[0].path, shop, what);

@@ -1,0 +1,87 @@
+name: test
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # npm test: an empty home folder, a made-up project, a real server
+  commands:
+    name: ${{ matrix.os }}, Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest, windows-11-arm]
+        node: [20, lts/*]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: '${{ matrix.node }}' }
+      - run: npm test
+
+  # the commands of the README on a machine that has never seen fiindz, and away with it again
+  install:
+    name: install, ${{ matrix.os }}, Node ${{ matrix.node }}
+    if: github.event_name != 'pull_request'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest, windows-11-arm]
+        node: [20, lts/*]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: '${{ matrix.node }}' }
+      - run: node --test test/install.test.mjs
+
+  # real Windows Terminal, real keys, real Claude Code with a made-up API; a picture of everything
+  windows:
+    name: panel and lists, ${{ matrix.os }}, Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+        node: [20, lts/*]
+        include:
+          - { node: 20, claude: npm, label: node20 }
+          - { node: lts/*, claude: native, label: lts }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: '${{ matrix.node }}' }
+      - run: npm link
+      - run: powershell -NoProfile -ExecutionPolicy Bypass -File test/windows/setup.ps1 ${{ matrix.claude }}
+      - run: npm run test:windows
+        env: { SHOTS: 'C:\shots' }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: 'windows-${{ matrix.os }}-${{ matrix.label }}', path: 'C:\shots', if-no-files-found: ignore }
+
+  # projects and sessions inside Linux
+  wsl:
+    name: WSL, windows-latest
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: lts/* }
+      - run: npm link
+      - run: powershell -NoProfile -ExecutionPolicy Bypass -File test/windows/setup.ps1 native
+      - run: powershell -NoProfile -ExecutionPolicy Bypass -File test/windows/wsl.ps1
+      - run: node --test test/windows/wsl.test.mjs
+        env: { SHOTS: 'C:\shots' }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: windows-wsl, path: 'C:\shots', if-no-files-found: ignore }

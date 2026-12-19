@@ -1,7 +1,7 @@
 {
   "name": "fiindz",
-  "version": "0.15.0",
-  "description": "Manage Claude Code sessions and artifacts across every window, from one panel over Terminal on macOS. Also finds the project behind a port, on macOS and Linux.",
+  "version": "0.16.0",
+  "description": "Manage Claude Code sessions and artifacts across every window, from one panel over Terminal on macOS and Windows Terminal on Windows 11. Also finds the project behind a port, on macOS, Windows and Linux.",
   "author": "Hochien Wu (https://hochienwu.com)",
   "homepage": "https://fiindz.com",
   "repository": {
@@ -17,6 +17,7 @@
     "bin",
     "lib",
     "panel",
+    "windows",
     "extras",
     "docs/MANUAL.md"
   ],
@@ -28,7 +29,10 @@
     "artifacts",
     "sessions",
     "terminal",
+    "windows-terminal",
     "macos",
+    "windows",
+    "wsl",
     "linux",
     "cli",
     "localhost",
@@ -36,7 +40,8 @@
   ],
   "private": true,
   "scripts": {
-    "test": "node --test",
+    "test": "node --test test/fiindz.test.mjs",
+    "test:windows": "node --test --test-concurrency=1 test/windows/commands.test.mjs test/windows/lists.test.mjs test/windows/panel.test.mjs",
     "docs": "node docs/build.mjs",
     "deploy": "node docs/build.mjs && wrangler deploy --config deploy/wrangler.jsonc",
     "tour": "node brand/tour/make.mjs"

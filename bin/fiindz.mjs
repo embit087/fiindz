@@ -15,13 +15,14 @@ import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { commandOf, cwdOf, LINUX, listening, processes } from '../lib/linux.mjs';
-import { closeTabs, DECISIONS_MODEL, focusTab, listPast, listTabs, listWindows, named, nameGroup, openSessions, otherWords, rankByDecisions, rankByWords, rankGroups, runInNewTab, showGroup, splitTabs, transcriptOf, trashSessions, workingSessions } from '../lib/tty.mjs';
+import * as win from '../lib/win.mjs';
+import { closeTabs, DECISIONS_MODEL, focusTab, listPast, listTabs, listWindows, named, nameGroup, openSessions, otherWords, rankByDecisions, rankByWords, rankGroups, runInNewTab, showGroup, shq, splitTabs, tilde, transcriptOf, trashSessions, workingSessions } from '../lib/tty.mjs';
 import { startFrom } from '../lib/scope.mjs';
 import { addToGroup, asTab, BATCHES, canPreview, deleteArtifacts, deleteGroup, fetchAny, listArtifacts, loadArtifacts, loadGroups, pageFile, pageOf, takeFromGroup } from '../lib/artifacts.mjs';
 
-const VERSION = '0.15.0';
+const VERSION = '0.16.0';
 const SELF = fileURLToPath(import.meta.url);
-const HOME = os.homedir();
+const HOME = os.homedir(), { WINDOWS } = win;
 const CACHE_DIR = path.join(process.env.XDG_CACHE_HOME || path.join(HOME, '.cache'), 'fiindz');
 const CONFIG_DIR = path.join(process.env.XDG_CONFIG_HOME || path.join(HOME, '.config'), 'fiindz');
 const INDEX_FILE = path.join(CACHE_DIR, 'index.json');
@@ -42,6 +43,7 @@ const INDEX_RETRY_AGE = 5 * 60e3; // on a miss, re-scan if the index is older th
 const MAX_ROWS = 8;
 const STRONG = 70; // evidence weight that counts as "this project really uses that port"
 const DEFAULT_MODEL = 'gpt-5.4-mini';
+const [ENTER, GROUP_KEY] = WINDOWS ? ['Enter', 'Ctrl+Enter'] : ['↩', '⌘↩']; // in what the panel shows
 
 // ───────────────────────── flags ─────────────────────────
 
@@ -58,13 +60,14 @@ function parseRange(spec) {
 }
 
 // A word that can only be part of a --kill / --open selection: 1,3  #1,#3  2-4  :3000
-const SEL_WORD = /^[#:\d][#:\d,-]*$/;
+const SEL_WORD = WINDOWS ? /^'?[#:\d][#:\d, -]*'?$/ : /^[#:\d][#:\d,-]*$/; // PowerShell makes "1 3" of 1,3 and cmd keeps the quotes of '#1,#3'
 // A time period for --active: 36h, 10d, 2w, or a start date 2026-12-04
 const PERIOD_WORD = /^(\d+(\.\d+)?[hdw]|\d{4}-\d{2}-\d{2})$/i;
 
 function parseArgs(list) {
   const f = { json: false, pathOnly: false, ls: false, dev: null, kill: null, open: null, yes: false, force: false, active: null, all: false, reindex: false, quiet: false, noAi: false, why: false, doctor: false, help: false, version: false, alias: false };
   const rest = [];
+  if (WINDOWS) list = list.map((a) => a.replace(/(?<=.)"$/, '')); // "C:\my shop\" arrives as C:\my shop"
   for (let i = 0; i < list.length; i++) {
     const a = list[i];
     const actEq = a.match(/^--(?:active|recent)=(.*)$/);
@@ -118,8 +121,9 @@ function parseArgs(list) {
       case '--group': f.group = list[++i] || ''; break;
       case '--groups': f.groups = true; break;
       case '--watch': case '-w': f.watch = true; break;
-      case '--split': f.split = []; while (/^(\/dev\/)?ttys\d+$/.test(list[i + 1] || '')) f.split.push(path.basename(list[++i])); break;
+      case '--split': f.split = []; while (/^((\/dev\/)?ttys|pane)\d+$/.test(list[i + 1] || '')) f.split.push(path.basename(list[++i])); break;
       case '--panel': f.panel = list[++i] || 'on'; break;
+      case '--hotkey': f.hotkey = list[++i] || ''; break;
       case '-h': case '--help': f.help = true; break;
       case '-V': case '--version': f.version = true; break;
       default: rest.push(a);
@@ -174,8 +178,10 @@ function truncateLeft(s, max) {
   for (let i = chars.length - 1; i >= 0; i--) { const cw = charWidth(chars[i].codePointAt(0)); if (w + cw > max - 1) break; out = chars[i] + out; w += cw; }
   return '…' + out;
 }
-const tilde =(p) => (p && (p === HOME || p.startsWith(HOME + '/')) ? '~' + p.slice(HOME.length) : p);
-const expand = (p) => (p === '~' ? HOME : p.startsWith('~/') ? path.join(HOME, p.slice(2)) : p);
+const expand = (p) => (p === '~' ? HOME : p.startsWith('~/') || (WINDOWS && p.startsWith('~\\')) ? path.join(HOME, p.slice(2)) : p);
+const slashes = (p) => (WINDOWS ? p.replaceAll('\\', '/') : p); // for the patterns that look at a path
+const fullPath = (p) => (WINDOWS ? win.exact(path.resolve(expand(p))) : path.resolve(expand(p)));
+const atTop = (d) => path.dirname(d) === d; // "/", and on Windows C:\ and D:\ too
 function ago(ms) {
   const s = Math.round(ms / 1000);
   if (s < 90) return `${s}s ago`;
@@ -202,7 +208,8 @@ async function pMap(items, n, fn) {
 // Lower-case, strip diacritics, and fold German "oe/ae/ue" so müller = muller = mueller.
 const loose = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/([aou])e/g, '$1');
 const sortEv = (ev) => [...(ev || [])].sort((a, b) => b.weight - a.weight);
-function readJSON(file, fallback) { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return fallback; } }
+const noMark = (text) => (WINDOWS ? text.replace(/^\uFEFF/, '') : text); // Windows PowerShell and old editors put one in front of UTF-8
+function readJSON(file, fallback) { try { return JSON.parse(noMark(readFileSync(file, 'utf8'))); } catch { return fallback; } }
 function writeJSONAtomic(file, data) {
   mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
@@ -212,8 +219,11 @@ function writeJSONAtomic(file, data) {
 
 // ───────────────────────── config ─────────────────────────
 
+// On Windows many people keep their code beside their home folder, in C:\dev or D:\projects. Those that exist are searched too.
+const codeFolders = () => ['C', 'D', 'E'].flatMap((d) => ['dev', 'code', 'src', 'source', 'repos', 'projects', 'git', 'work', 'workspace'].map((n) => `${d}:\\${n}`)).filter((d) => existsSync(d)).map(win.exact);
+
 function loadConfig() {
-  const def = { roots: ['~'], exclude: ['~/go/pkg'], aliases: {}, model: DEFAULT_MODEL, ai: false, resumeArgs: [] };
+  const def = { roots: ['~', ...(WINDOWS ? codeFolders() : [])], exclude: ['~/go/pkg'], aliases: {}, model: DEFAULT_MODEL, ai: false, resumeArgs: [] };
   if (!existsSync(CONFIG_FILE)) {
     try { mkdirSync(CONFIG_DIR, { recursive: true }); writeFileSync(CONFIG_FILE, JSON.stringify(def, null, 2) + '\n'); } catch {}
     return { ...def };
@@ -267,7 +277,7 @@ function parseInput(raw) {
     const port = Number(m[1]);
     if (port > 0 && port < 65536) return { type: 'port', port, raw: s };
   }
-  if (/^(~|\.{1,2})(\/|$)|^\//.test(s)) return { type: 'path', path: s, raw: s };
+  if (WINDOWS ? /^(~|\.{1,2})([\\/]|$)|^[a-z]:([\\/]|$)|^[\\/]/i.test(s) : /^(~|\.{1,2})(\/|$)|^\//.test(s)) return { type: 'path', path: s, raw: s };
   return { type: 'query', query: s, raw: s };
 }
 
@@ -278,10 +288,11 @@ const ROOT_MARKERS = ['package.json', 'pyproject.toml', 'Cargo.toml', 'go.mod', 
   'requirements.txt', '.git'];
 
 // Nearest folder at or above `dir` that looks like a project. Never your home folder or "/".
+const isHome = (d) => d === HOME || (WINDOWS && win.linuxes().some((l) => l.path(l.home) === d));
 function findRoot(dir) {
   if (!dir) return null;
   let d = path.resolve(dir);
-  while (d !== '/' && d !== HOME) {
+  while (!atTop(d) && !isHome(d)) {
     if (ROOT_MARKERS.some((m) => existsSync(path.join(d, m)))) return d;
     const up = path.dirname(d);
     if (up === d) break;
@@ -296,6 +307,7 @@ const DOCKERISH = /docker|vpnkit|orbstack|lima|colima/i;
 
 async function listeners(port) {
   if (LINUX) return listening(port);
+  if (WINDOWS) return win.listening(port);
   const out = await sh('lsof', ['-nP', port ? `-iTCP:${port}` : '-iTCP', '-sTCP:LISTEN', '-Fpcn']);
   const procs = new Map();
   let cur = null;
@@ -321,6 +333,7 @@ async function procInfos(pids, commands = true) {
   const m = new Map(pids.map((p) => [p, { cwd: null, cmdline: '' }]));
   if (!pids.length) return m;
   if (LINUX) return new Map(pids.map((p) => [p, { cwd: cwdOf(p), cmdline: commandOf(p) }]));
+  if (WINDOWS) return win.infos(pids); // they came with the ports
   const list = pids.join(',');
   const [cwdOut, psOut] = await Promise.all([
     sh('lsof', ['-a', '-d', 'cwd', '-p', list, '-Fpn']),
@@ -342,8 +355,8 @@ function rootForProc(info) {
   let root = findRoot(info.cwd);
   if (!root && info.cmdline) {
     // e.g. `node ~/proj/server.js` started from somewhere else
-    for (const tok of info.cmdline.split(/\s+/)) {
-      if (!tok.startsWith(HOME + '/') || /\/(node_modules|Library|\.[^/]+)\//.test(tok)) continue;
+    for (const tok of WINDOWS ? win.argsOf(info.cmdline) : info.cmdline.split(/\s+/)) {
+      if (WINDOWS ? !win.isPath(tok) || /\/(node_modules|Program Files[^/]*|Windows|AppData|\.[^/]+)\//i.test(slashes(tok)) : !tok.startsWith(HOME + '/') || /\/(node_modules|Library|\.[^/]+)\//.test(tok)) continue;
       root = findRoot(path.dirname(tok));
       if (root) break;
     }
@@ -353,6 +366,7 @@ function rootForProc(info) {
 
 function shortCmd(cmd) {
   if (!cmd) return '';
+  if (WINDOWS) return truncate(win.argsOf(cmd).slice(0, 4).map((t, i) => (i && !win.isPath(t) ? t : win.bare(t))).join(' '), 40);
   const toks = cmd.split(/\s+/).slice(0, 4).map((t) => (t.startsWith('/') ? path.basename(t) : t));
   return truncate(toks.join(' '), 40);
 }
@@ -420,7 +434,7 @@ async function liveAll({ below = 65536, commands = true } = {}) {
 const PRUNE_DIRS = ['node_modules', 'Library', 'Applications', 'Pictures', 'Movies', 'Music', '__pycache__', 'venv',
   'site-packages', 'dist', 'build', 'out', 'target', 'vendor', 'Pods', 'DerivedData', 'bower_components', 'coverage',
   'tmp', 'temp', 'data', 'images', 'img', 'thumbs', 'thumbnails', 'raw', 'snapshots', 'screenshots', 'uploads',
-  'media', 'logs', 'cache', 'public'];
+  'media', 'logs', 'cache', 'public', ...(WINDOWS ? ['AppData', 'Videos', 'Windows', 'Program Files', 'Program Files (x86)', 'ProgramData', '$Recycle.Bin', 'System Volume Information'] : [])];
 const FILE_PATTERNS = ['package.json', 'pyproject.toml', 'Cargo.toml', 'go.mod', 'deno.json', 'deno.jsonc', 'Gemfile',
   'manage.py', 'Procfile', '.env', '.env.local', '.env.development', '.env.development.local', 'vite.config.*',
   'astro.config.*', 'nuxt.config.*', 'docker-compose.yml', 'docker-compose.yaml', 'compose.yml', 'compose.yaml',
@@ -466,7 +480,7 @@ async function parseFile(file) {
   try {
     st = await fs.stat(file);
     if (!st.isFile() || st.size > 512 * 1024) return null;
-    text = await fs.readFile(file, 'utf8');
+    text = noMark(await fs.readFile(file, 'utf8'));
   } catch { return null; }
   const base = path.basename(file);
   const r = { kind: null, name: null, nameRank: 0, ports: [], mtime: st.mtimeMs };
@@ -556,7 +570,7 @@ function mergeIntoEntries(parsed) {
 
 async function buildIndex(cfg, quiet = false) {
   const t0 = Date.now();
-  const roots = [...new Set(cfg.roots.map(expand))].filter((r) => existsSync(r));
+  const roots = [...new Set(cfg.roots.map(expand))].filter((r) => existsSync(r)).map((r) => (WINDOWS ? win.exact(path.resolve(r)) : r));
   if (!quiet) status(`indexing ${roots.map(tilde).join(', ')} for projects and their ports …`);
   const prune = new Set([...PRUNE_DIRS, ...(cfg.skipDirs || [])]);
   const excluded = new Set((cfg.exclude || []).map(expand));
@@ -573,15 +587,17 @@ async function buildIndex(cfg, quiet = false) {
   const walk = async (dir, depth) => {
     let ents = [];
     try { ents = await fs.readdir(dir, { withFileTypes: true }); } catch { return; }
+    const below = [];
     for (const d of ents) {
       const p = path.join(dir, d.name);
       if (d.isFile() && FILE_RE.test(d.name)) files.push(p);
       else if (d.isDirectory() && !d.name.startsWith('.') && !prune.has(d.name) && !excluded.has(p)) {
-        if (depth > 1) await walk(p, depth - 1); else jobs.push(p);
+        if (depth > 1) below.push(p); else jobs.push(p);
       }
     }
+    if (WINDOWS) await pMap(below, 8, (p) => walk(p, depth)); else for (const p of below) await walk(p, depth - 1);
   };
-  for (const r of roots) await walk(r, 2);
+  for (const r of roots) await walk(r, WINDOWS ? Infinity : 2); // the find of Windows is another program
   const outs = await pMap(jobs, 12, (j) => sh('find', [j, ...expr]));
   for (const o of outs) for (const f of o.split('\0')) if (f) files.push(f);
   if (!quiet) status(`reading ${files.length.toLocaleString()} config files …`);
@@ -625,7 +641,7 @@ function refreshInBackground() {
     if (existsSync(REFRESH_MARK) && Date.now() - statSync(REFRESH_MARK).mtimeMs < 10 * 60e3) return;
     mkdirSync(CACHE_DIR, { recursive: true });
     writeFileSync(REFRESH_MARK, String(Date.now()));
-    spawn(process.execPath, [SELF, '--reindex', '--quiet'], { detached: true, stdio: 'ignore' }).unref();
+    spawn(process.execPath, [SELF, '--reindex', '--quiet'], { detached: true, windowsHide: true, stdio: 'ignore' }).unref();
   } catch {}
 }
 
@@ -637,8 +653,8 @@ const copyCache = new Map();
 function isCopy(p) {
   if (!p) return false;
   if (copyCache.has(p)) return copyCache.get(p);
-  let v = COPY_RE.test(p);
-  for (let d = p; !v && d !== '/' && d !== HOME; d = path.dirname(d)) {
+  let v = COPY_RE.test(slashes(p));
+  for (let d = p; !v && !atTop(d) && d !== HOME; d = path.dirname(d)) {
     const g = path.join(d, '.git');
     let st = null;
     try { st = statSync(g); } catch {}
@@ -652,6 +668,7 @@ function isCopy(p) {
 function pathAdjust(p) {
   let s = 0;
   if (isCopy(p)) s -= 40;
+  p = slashes(p);
   if (/\/(Downloads|Desktop|tmp|temp)\//.test(p)) s -= 15;
   if (/\/(examples?|templates?|fixtures?|tests?|__tests__|demos?|samples?)(\/|$)/i.test(p)) s -= 25;
   return s;
@@ -853,7 +870,7 @@ async function titleHints(dir) {
 // muller-shop-next under …/shop/ → "Müller" (spelling borrowed from the README heading)
 function heuristicName(dir, hints = {}) {
   const base = path.basename(dir);
-  const parents = new Set(dir.split('/').slice(-4, -1).map(loose));
+  const parents = new Set(dir.split(path.sep).slice(-4, -1).map(loose));
   const toks = base.split(/[-_.\s]+/).filter(Boolean);
   let kept = toks.filter((t) => !TECH.has(t.toLowerCase()));
   // drop words the parent folders already say (…/shop/muller-shop-next → muller), but never the first word
@@ -889,7 +906,7 @@ async function nameRows(rows, ctx) {
     unnamed.add(r.path);
   }
   if (unnamed.size && ctx.ai.enabled) {
-    try { spawn(process.execPath, [SELF, '--learn-names', '--quiet', ...[...unnamed].slice(0, 12)], { detached: true, stdio: 'ignore' }).unref(); } catch {}
+    try { spawn(process.execPath, [SELF, '--learn-names', '--quiet', ...[...unnamed].slice(0, 12)], { detached: true, windowsHide: true, stdio: 'ignore' }).unref(); } catch {}
   }
 }
 
@@ -900,7 +917,7 @@ async function learnNames(paths, ctx) {
     return { dir, hints, suggested: heuristicName(dir, hints), pkg: (await ctx.entry(dir))?.name || null };
   }));
   const input = list.map((p, i) => ({
-    id: String(i), folder: path.basename(p.dir), parent_folders: p.dir.split('/').slice(-4, -1),
+    id: String(i), folder: path.basename(p.dir), parent_folders: p.dir.split(path.sep).slice(-4, -1),
     package_name: p.pkg, readme_heading: p.hints.readme || null, page_title: p.hints.title || null,
     description: p.hints.description || null, suggested: p.suggested,
   }));
@@ -1005,7 +1022,7 @@ async function resolveQuery(q, ctx) {
 }
 
 async function resolvePathInput(input, ctx) {
-  const abs = path.resolve(expand(input));
+  const abs = fullPath(input);
   const root = findRoot(abs) || abs;
   const e = (await ctx.entry(root)) || (await scanDir(root));
   const base = { ...e, path: root, isProject: !!findRoot(abs) || e.kinds?.length > 0 };
@@ -1148,11 +1165,17 @@ function emptyMessage(parsed, ctx) {
   const where = (ctx.cfg.roots || ['~']).join(', ');
   if (parsed.type === 'port') {
     return `${yellow('nothing found')} for :${parsed.port}. No process is listening on it and no project under ${where} sets it.\n` +
-      dim('  try: fiindz --reindex   ·   add folders to "roots" in ~/.config/fiindz/config.json');
+      dim('  try: fiindz --reindex   ·   add folders to "roots" in ' + (WINDOWS ? tilde(CONFIG_FILE) : '~/.config/fiindz/config.json'));
   }
   return `${yellow('no project matches')} "${parsed.raw}".` + (ctx.ai.enabled ? '' : dim('  (fiindz --ai on lets a model read looser descriptions)'));
 }
 
+// PowerShell and cmd read what a program gives them, as in cd (fiindz --path 3000), in the letters of their console, which is
+// seldom UTF-8. Git Bash does read UTF-8.
+async function printPaths(lines) {
+  const bytes = WINDOWS && !process.stdout.isTTY && !process.env.MSYSTEM && /[^\x00-\x7f]/.test(lines.join()) && await win.encoded(lines).catch(() => null);
+  if (bytes) process.stdout.write(bytes); else for (const l of lines) console.log(l);
+}
 const toJSON = (r) => ({
   name: r.display || null, path: r.path || null, port: r.port ?? null, running: !!r.live, pid: r.pid ?? null,
   process: r.proc || null, evidence: (r.evidence || []).map(({ port, source, detail, default: d }) => ({ port, source, detail, frameworkDefault: !!d })),
@@ -1167,7 +1190,7 @@ async function runOnce(input, ctx, opts = flags) {
   const { parsed, results } = out;
   await nameRows(results.slice(0, opts.all ? results.length : MAX_ROWS), ctx);
   if (opts.json) console.log(JSON.stringify(results.map(toJSON), null, 2));
-  else if (opts.pathOnly) { if (results[0]?.path) console.log(results[0].path); }
+  else if (opts.pathOnly) { if (results[0]?.path) await printPaths([results[0].path]); }
   else console.log(results.length ? render(results, opts) : emptyMessage(parsed, ctx));
   return results.length > 0;
 }
@@ -1206,7 +1229,7 @@ async function runDev(ctx, opts = flags) {
   }
   clearStatus();
   await nameRows(rows, ctx);
-  if (opts.pathOnly) { for (const r of rows) if (r.isProject && r.path) console.log(`${r.port}\t${r.path}`); return; }
+  if (opts.pathOnly) return printPaths(rows.filter((r) => r.isProject && r.path).map((r) => `${r.port}\t${r.path}`));
   rows.forEach((r, i) => { r.n = i + 1; });
   await saveList(`fiindz --dev ${lo}-${hi}`, rows);
   if (opts.json) return console.log(JSON.stringify(rows.map((r) => ({ n: r.n, ...toJSON(r), isProject: !!r.isProject })), null, 2));
@@ -1222,7 +1245,7 @@ async function runDev(ctx, opts = flags) {
 // "1,3"  "#1,#3"  "#1, #3"  "2-4"  ":3000" → [{type:'n', n}, {type:'port', port}]
 function parseSelection(spec) {
   const items = [];
-  for (const tok of String(spec || '').split(/[\s,]+/).filter(Boolean)) {
+  for (const tok of String(spec || '').replace(WINDOWS ? /'/g : /(?!)/, '').split(/[\s,]+/).filter(Boolean)) {
     let m;
     if ((m = tok.match(/^#?(\d+)$/))) items.push({ type: 'n', n: Number(m[1]) });
     else if ((m = tok.match(/^#?(\d+)-#?(\d+)$/))) {
@@ -1237,6 +1260,7 @@ function parseSelection(spec) {
 
 async function procTable() {
   if (LINUX) return processes();
+  if (WINDOWS) return win.processes();
   const out = await sh('ps', ['-A', '-o', 'pid=,ppid=,uid=,command=']);
   const m = new Map();
   for (const l of out.split('\n')) {
@@ -1245,13 +1269,14 @@ async function procTable() {
   }
   return m;
 }
+const number = (pid) => Number(String(pid).split(':').pop()); // in WSL a process is called Ubuntu:1234
 function ancestorsOf(pid, procs) {
   const s = new Set([pid]);
-  for (let p = procs.get(pid); p && p.ppid > 1 && !s.has(p.ppid); p = procs.get(p.ppid)) s.add(p.ppid);
+  for (let p = procs.get(pid); p && number(p.ppid) > 1 && !s.has(p.ppid); p = procs.get(p.ppid)) s.add(p.ppid);
   return s;
 }
 
-const exeName = (cmd) => path.basename(String(cmd).split(/\s+/)[0] || '').replace(/^-/, '');
+const exeName = (cmd) => (WINDOWS ? win.bare(win.argsOf(cmd)[0]) : path.basename(String(cmd).split(/\s+/)[0] || '').replace(/^-/, ''));
 const LAUNCHER = /^(node|nodejs|npm|npx|pnpm|pnpx|yarn|bun|bunx|deno|tsx|ts-node|nodemon|vite|next|next-server|wrangler|workerd|esbuild|turbo|concurrently|python[\d.]*|uv|uvicorn|gunicorn|flask|ruby|rails|puma|air)$/i;
 const AGENTISH = /\b(claude|codex|cursor|copilot|code-server|vscode|electron)\b/i;
 
@@ -1261,13 +1286,14 @@ const AGENTISH = /\b(claude|codex|cursor|copilot|code-server|vscode|electron)\b/
 function serverTree(pid, procs, mine) {
   let top = procs.get(pid);
   if (!top) return { top: null, pids: [pid] };
-  const climbable = (p, from) => p && p.pid > 1 && !mine.has(p.pid) && p.uid === from.uid && LAUNCHER.test(exeName(p.cmd)) && !AGENTISH.test(p.cmd);
+  const climbable = (p, from) => p && number(p.pid) > 1 && !mine.has(p.pid) && p.uid === from.uid && LAUNCHER.test(exeName(p.cmd)) && !AGENTISH.test(p.cmd);
   for (;;) {
     const parent = procs.get(top.ppid);
     if (climbable(parent, top)) { top = parent; continue; }
-    // npm runs a script with && in it through `sh -c "…"`: step over that shell, only when a launcher started it
+    // npm runs a script with && in it through `sh -c "…"` (on Windows every script, through `cmd /d /s /c …`): step over that
+    // shell, only when a launcher started it
     const grand = parent && procs.get(parent.ppid);
-    if (parent && /^(sh|bash|dash|zsh)$/.test(exeName(parent.cmd)) && /\s-c\s/.test(parent.cmd) && !mine.has(parent.pid) && climbable(grand, top)) { top = grand; continue; }
+    if (parent && /^(sh|bash|dash|zsh|cmd)$/i.test(exeName(parent.cmd)) && /\s[-/]c\s/i.test(parent.cmd) && !mine.has(parent.pid) && climbable(grand, top)) { top = grand; continue; }
     break;
   }
   const kids = new Map();
@@ -1288,6 +1314,7 @@ function serverTree(pid, procs, mine) {
 async function stillAlive(pids) {
   if (!pids.length) return new Set();
   if (LINUX) return new Set([...processes(pids).values()].filter((p) => p.state !== 'Z').map((p) => p.pid));
+  if (WINDOWS) return win.alive(pids);
   const out = await sh('ps', ['-o', 'pid=,stat=', '-p', pids.join(',')]);
   const s = new Set();
   for (const l of out.split('\n')) { const m = l.match(/^\s*(\d+)\s+(\S+)/); if (m && !m[2].startsWith('Z')) s.add(Number(m[1])); }
@@ -1404,6 +1431,7 @@ async function runKill(ctx, spec, opts = flags, ask = askLine) {
       catch (e) { t.error = String(e.stderr || e.message).trim().split('\n')[0]; }
       continue;
     }
+    if (WINDOWS) { const [no] = await win.end(t.pids); if (no) t.error = `Windows does not let you stop pid ${no}; it needs a terminal opened as administrator`; continue; }
     for (const p of [...t.pids].reverse()) {
       try { process.kill(p, 'SIGTERM'); } catch (e) { if (e.code === 'EPERM') t.error = `no permission to stop pid ${p}`; }
     }
@@ -1413,7 +1441,7 @@ async function runKill(ctx, spec, opts = flags, ask = askLine) {
   let alive = await stillAlive(all);
   for (const end = Date.now() + 5000; alive.size && Date.now() < end;) { await sleep(200); alive = await stillAlive(all); }
   if (alive.size && opts.force) {
-    for (const p of alive) { try { process.kill(p, 'SIGKILL'); } catch {} }
+    if (WINDOWS) await win.end([...alive], 'KILL'); else for (const p of alive) { try { process.kill(p, 'SIGKILL'); } catch {} }
     await sleep(600);
     alive = await stillAlive(all);
   }
@@ -1433,7 +1461,7 @@ async function runKill(ctx, spec, opts = flags, ask = askLine) {
     const head = `${t.n ? `#${t.n} ` : ''}${t.ports.map((p) => `:${p}`).join(' ')} ${bold(t.display || tilde(t.path || ''))}`;
     if (stopped) console.log(`${green('✓')} ${head} ${dim(`stopped${t.pids.length > 1 ? ` (${t.pids.length} processes)` : ''}`)}`);
     else if (t.error) console.log(`${yellow('✗')} ${head} ${t.error}`);
-    else console.log(`${yellow('✗')} ${head} still running: pid ${left.join(', ')} ${dim(opts.force ? '' : `· add --force to send SIGKILL`)}`);
+    else console.log(`${yellow('✗')} ${head} still running: pid ${left.join(', ')} ${dim(opts.force || (WINDOWS && left.every(Number)) ? '' : `· add --force to send SIGKILL`)}`);
     for (const l of back) console.log(`  ${yellow('!')} :${l.port} is listening again: pid ${l.pid}${l.proc ? ` (${l.proc})` : ''}; something restarted it`);
   }
   if (opts.json) console.log(JSON.stringify(results, null, 2));
@@ -1458,7 +1486,7 @@ async function openUrls(urls, cfg) {
     await execFileP('open', cfg.browser ? ['-a', cfg.browser, ...urls] : urls, { timeout: 15000 });
     return;
   }
-  if (process.platform === 'win32') { for (const u of urls) await execFileP('cmd', ['/c', 'start', '', u], { timeout: 15000 }); return; }
+  if (WINDOWS) return win.open(urls, cfg.browser);
   for (const u of urls) await execFileP(cfg.browser || 'xdg-open', [u], { timeout: 15000 });
 }
 
@@ -1534,7 +1562,7 @@ const ACTIVE_SKIP = ['node_modules', 'vendor', 'worktrees', 'dist', 'build', 'ou
 // Data-like folders, skipped unless --all: one scrape or export can touch 40k files in a run.
 const ACTIVE_DATA = ['data', 'public', 'images', 'img', 'raw', 'snapshots', 'screenshots', 'media', 'logs', 'cache',
   'tmp', 'temp', 'uploads', 'thumbs', 'thumbnails'];
-const NOISE_FILES = new Set(['.DS_Store']);
+const NOISE_FILES = new Set(['.DS_Store', ...(WINDOWS ? ['Thumbs.db', 'desktop.ini'] : [])]);
 
 function parsePeriod(spec) {
   if (!spec) return { since: Date.now() - 7 * 86400e3, label: 'the last 7d' };
@@ -1587,7 +1615,7 @@ async function recentFiles(dir, since, cfg, withData) {
       }
     }
   };
-  await walk(dir, 2);
+  await walk(dir, WINDOWS ? Infinity : 2);
   const outs = await pMap(jobs, 12, (j) => sh('find', [j, ...expr]));
   for (const o of outs) for (const f of o.split('\0')) if (f) files.push(f);
   const stats = await pMap(files, 64, async (f) => {
@@ -1600,7 +1628,7 @@ async function recentFiles(dir, since, cfg, withData) {
 // is not work on the code, so it is set aside (the reflog says when it happened).
 async function gitRewriteEvents(dirs, since) {
   const tops = new Set();
-  await pMap([...dirs], 8, async (d) => { const t = (await sh('git', ['-C', d, 'rev-parse', '--show-toplevel'])).trim(); if (t) tops.add(t); });
+  await pMap([...dirs], 8, async (d) => { const t = (await sh('git', ['-C', d, 'rev-parse', '--show-toplevel'])).trim(); if (t) tops.add(WINDOWS ? win.exact(path.resolve(t)) : t); });
   const events = [];
   await pMap([...tops], 8, async (top) => {
     const out = await sh('git', ['-C', top, 'reflog', '--date=unix', '--format=%gd|%gs', '-n', '300']);
@@ -1620,7 +1648,7 @@ async function runActive(ctx, opts = flags, args = positional) {
   if (!period) return fail(`--active takes a period like 36h, 10d, 2w or a start date like 2026-12-04, not "${spec}"`);
   if (dirs.length > 1) return fail(`--active takes one folder, got ${dirs.length}: ${dirs.join(' ')}`);
   let scanDir;
-  try { scanDir = await fs.realpath(path.resolve(expand(dirs[0] || '.'))); }
+  try { scanDir = WINDOWS ? fullPath(dirs[0] || '.') : await fs.realpath(path.resolve(expand(dirs[0] || '.'))); if (WINDOWS) await fs.access(scanDir); }
   catch {
     if (/^\d/.test(dirs[0])) return fail(`--active takes a period like 36h, 10d, 2w or a start date like 2026-12-04, not "${dirs[0]}"`);
     return fail(`no such folder: ${dirs[0]}`);
@@ -1634,7 +1662,7 @@ async function runActive(ctx, opts = flags, args = positional) {
   const rootOf = (dir) => {
     if (rootCache.has(dir)) return rootCache.get(dir);
     let r = null;
-    if (dir !== '/' && dir !== HOME) {
+    if (!atTop(dir) && dir !== HOME) {
       if (ROOT_MARKERS.some((m) => existsSync(path.join(dir, m)))) r = dir;
       else { const up = path.dirname(dir); if (up !== dir) r = rootOf(up); }
     }
@@ -1645,7 +1673,7 @@ async function runActive(ctx, opts = flags, args = positional) {
   const scanIsProject = ROOT_MARKERS.some((m) => m !== '.git' && existsSync(path.join(scanDir, m)));
   const keyFor = (file) => {
     const root = rootOf(path.dirname(file));
-    if (root && root.startsWith(scanDir + '/')) return { kind: 'codebase', path: root };
+    if (root && root.startsWith(scanDir + path.sep)) return { kind: 'codebase', path: root };
     if (root === scanDir && scanIsProject) return { kind: 'codebase', path: scanDir };
     const rel = path.relative(scanDir, file).split(path.sep);
     if (rel.length === 1) return { kind: 'folder', path: scanDir, label: '(top-level files)' };
@@ -1657,7 +1685,7 @@ async function runActive(ctx, opts = flags, args = positional) {
   const repoDirs = new Set([scanDir]);
   for (const k of keyed) if (k.key.kind === 'codebase' && existsSync(path.join(k.key.path, '.git'))) repoDirs.add(k.key.path);
   const events = await gitRewriteEvents([...repoDirs].slice(0, 40), period.since);
-  const eventFor = (k) => events.find((e) => k.f.startsWith(e.top + '/') && k.mt >= e.at - 120e3 && k.mt <= e.at + 5e3);
+  const eventFor = (k) => events.find((e) => k.f.startsWith(e.top + path.sep) && k.mt >= e.at - 120e3 && k.mt <= e.at + 5e3);
   for (const k of keyed) { const e = eventFor(k); if (e) { e.files++; k.event = e; } }
   // a checkout that changed a handful of files is ordinary; only a burst is set aside
   for (const e of events) e.burst = e.files >= 10;
@@ -1694,7 +1722,7 @@ async function runActive(ctx, opts = flags, args = positional) {
   await nameRows(rows, ctx);
   await saveList(`fiindz --active ${spec || '7d'} ${tilde(scanDir)}`, rows);
 
-  if (opts.pathOnly) { for (const r of rows) console.log(r.path); return; }
+  if (opts.pathOnly) return printPaths(rows.map((r) => r.path));
   if (opts.json) {
     return console.log(JSON.stringify({
       dir: scanDir, since: new Date(period.since).toISOString(),
@@ -1742,6 +1770,7 @@ async function runActive(ctx, opts = flags, args = positional) {
 
 // Only after the person has confirmed it, in the panel or in a list here; there is no command that does it without asking.
 // mode: tabs, past or artifacts. → { done: [ids], said, why: the first problem, shared: [ids] to ask about again }
+const TRASH = WINDOWS ? 'Recycle Bin' : 'Trash';
 const itemId = (tab) => tab.key || tab.tty || tab.sessionId;
 async function removeItems(mode, items, opts) {
   const results = await { tabs: closeTabs, past: trashSessions, artifacts: (list) => deleteArtifacts(ARTIFACT_DIR, list.map((t) => ({ id: t.key, url: t.url, title: t.title })), opts) }[mode](items);
@@ -1750,7 +1779,7 @@ async function removeItems(mode, items, opts) {
   if (mode === 'artifacts' && n) for (const g of loadGroups(ARTIFACT_GROUPS)) if (g.ids.some((i) => done.includes(i))) takeFromGroup(ARTIFACT_GROUPS, g.name, done);
   return {
     done, shared: shared.map(itemId),
-    said: n ? { tabs: `closed ${n} tab${s}`, past: `${n} session${s} moved to the Trash`, artifacts: `deleted ${n} artifact${s} from claude.ai` }[mode] : '',
+    said: n ? { tabs: `closed ${n} tab${s}`, past: `${n} session${s} moved to the ${TRASH}`, artifacts: `deleted ${n} artifact${s} from claude.ai` }[mode] : '',
     why: [shared.length && `${title(shared[0])} is open to others: ${results.find((r) => r.shared).shared}`,
       failed.length && `${title(failed[0])}: ${results.find((r) => r.why).why}${failed.length > 1 ? ` (and ${failed.length - 1} more)` : ''}`].filter(Boolean).join(' · '),
   };
@@ -1830,7 +1859,7 @@ function pickRow(rows, ranked, note, what = 'Tab', enter = 'go', marks = null) {
   const known = new Map(rows.map((r) => [markId(r.tab), r.tab])), asked = new Set(); // asked: markIds that Enter closes or deletes
   const question = () => {
     const one = asked.size === 1, it = one ? `"${truncate(known.get([...asked][0]).title || '(no title)', 40)}"` : `these ${asked.size} ${noun}s`;
-    return `${verb} ${it}? ${{ Tab: 'what runs there stops', Session: `${one ? 'it goes' : 'they go'} to the Trash`, Artifact: `for good, on claude.ai; ${one ? 'its link stops' : 'their links stop'} working` }[what]} · Enter yes · Ctrl-X select more · Esc no`;
+    return `${verb} ${it}? ${{ Tab: 'what runs there stops', Session: `${one ? 'it goes' : 'they go'} to the ${TRASH}`, Artifact: `for good, on claude.ai; ${one ? 'its link stops' : 'their links stop'} working` }[what]} · Enter yes · Ctrl-X select more · Esc no`;
   };
   const isNumber = () => /^#?\d+$/.test(text);
 
@@ -1929,13 +1958,13 @@ function pickRow(rows, ranked, note, what = 'Tab', enter = 'go', marks = null) {
 
 // fiindz tty 'what it was about' → the closest open tabs; choose one with the arrow keys or its number.
 async function runTty(ctx, topic, opts = flags) {
-  if (process.platform !== 'darwin') return fail('tty works with Terminal.app on macOS only');
+  if (process.platform !== 'darwin' && !WINDOWS) return fail('tty works with Terminal.app on macOS only');
   let query = topic.trim();
   const marks = new Set();
   let name = ''; // the search the first tab was marked with names the group
   const split = async (tabs, ttys) => {
     const chosen = [...ttys].map((tty) => tabs.find((t) => t.tty === tty));
-    if (!chosen.length || chosen.includes(undefined)) return fail(`no open tab ${[...ttys].filter((t, i) => !chosen[i]).join(', ') || 'given, e.g. fiindz tty --split ttys012 ttys038'}`);
+    if (!chosen.length || chosen.includes(undefined)) return fail(`no open tab ${[...ttys].filter((t, i) => !chosen[i]).join(', ') || `given, e.g. fiindz tty --split ${WINDOWS ? 'pane4312 pane9920' : 'ttys012 ttys038'}`}`);
     const problem = await splitTabs(chosen);
     if (problem) return fail(problem);
     name ||= query;
@@ -1947,7 +1976,7 @@ async function runTty(ctx, topic, opts = flags) {
     const tabs = await listTabs(TTY_FILE);
     clearStatus();
     if (opts.split) return split(tabs, opts.split);
-    if (!tabs.length) { console.log(opts.json ? '[]' : yellow('no Terminal tabs are open')); process.exitCode = 1; return; }
+    if (!tabs.length) { console.log(opts.json ? '[]' : yellow(`no ${WINDOWS ? 'Windows Terminal' : 'Terminal'} tabs are open`)); process.exitCode = 1; return; }
 
     let rows, by = null, weak = false;
     if (query) {
@@ -1995,7 +2024,7 @@ async function runTty(ctx, topic, opts = flags) {
 // minimizes the other windows.
 const NO_GROUPS = 'no groups yet';
 async function runGroup(ctx, topic, opts = flags) {
-  if (process.platform !== 'darwin') return fail('group works with Terminal.app on macOS only');
+  if (process.platform !== 'darwin' && !WINDOWS) return fail('group works with Terminal.app on macOS only');
   let query = topic.trim();
   for (;;) {
     status('reading the open tabs …');
@@ -2046,12 +2075,17 @@ const currentLast = (groups) => [...recentFirst(groups.filter((g) => !g.here)), 
 const PAST_PRINT = 20; // rows printed when the output is not a terminal (--all prints every session)
 // "resumeArgs" in the config: more arguments for claude, for example ["--model", "opus"]. None by default.
 let resumeArgs = [];
-const shq = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
-const resumeCommand = (tab) => `cd ${shq(tab.cwd)} && ${['claude', '--resume', tab.sessionId, ...resumeArgs].map(shq).join(' ')}`;
+const resumeWords = (tab) => ['claude', '--resume', tab.sessionId, ...resumeArgs];
+const resumeCommand = (tab) => (WINDOWS ? win.typed(tab.cwd, resumeWords(tab)) : `cd ${shq(tab.cwd)} && ${resumeWords(tab).map(shq).join(' ')}`);
 
 // Turns this process into claude, so the tab holds only claude, as if the command had been typed in the shell.
 function resumeSession(tab) {
   if (!tab.cwd || !existsSync(tab.cwd)) return fail(`"${tab.title}" cannot be resumed: its folder ${tab.cwd ? `${tilde(tab.cwd)} is gone` : 'is not recorded'}`);
+  if (WINDOWS) {
+    console.log(`${green('→')} ${tab.title}\n${dim(`  ${resumeCommand(tab)}`)}`);
+    if (process.stdin.isTTY) process.stdin.setRawMode(false);
+    return win.runHere(tab.cwd, resumeWords(tab)).then((code) => process.exit(code), (e) => fail(e.message));
+  }
   const claude = (process.env.PATH || '').split(path.delimiter).map((d) => path.join(d, 'claude')).find((f) => existsSync(f));
   if (!claude) return fail('claude is not on the PATH');
   console.log(`${green('→')} ${tab.title}\n${dim(`  ${resumeCommand(tab)}`)}`);
@@ -2066,7 +2100,7 @@ function resumeSession(tab) {
 let spoken;
 const languages = (cfg) => (spoken ||= (async () => {
   if (Array.isArray(cfg.languages) && cfg.languages.length) return cfg.languages.map(String);
-  const listed = process.platform === 'darwin' ? (await sh('defaults', ['read', '-g', 'AppleLanguages'])).match(/[A-Za-z]{2,3}(-[A-Za-z0-9]+)*/g) : null, names = new Intl.DisplayNames(['en'], { type: 'language' });
+  const listed = WINDOWS ? await win.languages().catch(() => null) : process.platform === 'darwin' ? (await sh('defaults', ['read', '-g', 'AppleLanguages'])).match(/[A-Za-z]{2,3}(-[A-Za-z0-9]+)*/g) : null, names = new Intl.DisplayNames(['en'], { type: 'language' });
   const name = (tag) => { try { const l = new Intl.Locale(tag).maximize(); return names.of(l.language === 'zh' ? `zh-${l.script}` : l.language); } catch { return null; } };
   return [...new Set(['English', ...(listed || [Intl.DateTimeFormat().resolvedOptions().locale]).map(name).filter(Boolean)])].slice(0, 3);
 })());
@@ -2160,7 +2194,7 @@ function findCode(all, q, ctx) {
   else {
     let found;
     if (parsed.type === 'port') found = [...all.filter((e) => e.live === parsed.port).map((e) => ({ e, score: 1000 })), ...withScore(staticForPort(idx, parsed.port)).filter((r) => r.e.live !== parsed.port)];
-    else if (parsed.type === 'path') { const at = path.resolve(expand(parsed.path)); found = all.filter((e) => e.path.startsWith(at)).map((e) => ({ e, score: e.path === at ? 1 : 0 })); }
+    else if (parsed.type === 'path') { const at = path.resolve(expand(parsed.path)), begins = WINDOWS ? (e) => e.path.toLowerCase().startsWith(at.toLowerCase()) : (e) => e.path.startsWith(at); found = all.filter(begins).map((e) => ({ e, score: e.path === at ? 1 : 0 })); }
     else { found = withScore(searchIndex(idx, q, ctx.names, Infinity)); if (!found.length) { similar = true; found = withScore(typoSearch(idx, q)); } }
     // worktrees and other copies come after the projects they were made from
     hits = found.sort((a, b) => a.e.copy - b.e.copy || b.score - a.score || latest(a.e, b.e)).map((r) => r.e);
@@ -2401,11 +2435,11 @@ async function serveTty(ctx) {
   const go = async (id, mode) => {
     if (!mode) return focusTab(id);
     if (mode === 'groups') { const g = groups?.find((x) => x.key === id); return !!g && showGroup(g, windows); }
-    if (mode === 'code') return !!code?.some((e) => e.path === id) && existsSync(id) && !!(await runInNewTab(id, `cd ${shq(id)}`));
+    if (mode === 'code') return !!code?.some((e) => e.path === id) && existsSync(id) && !!(await runInNewTab(id));
     if (mode === 'artifacts') { const a = art.tabs().find((x) => x.key === id); if (a) await openUrls([a.url], ctx.cfg); return !!a; }
     const open = (await openSessions()).get(id), tab = past?.find((t) => t.sessionId === id);
     if (open) return open.tty ? focusTab(open.tty) : false;
-    return !!tab?.cwd && existsSync(tab.cwd) && !!(await runInNewTab(tab.cwd, resumeCommand(tab)));
+    return !!tab?.cwd && existsSync(tab.cwd) && !!(await runInNewTab(tab.cwd, resumeWords(tab)));
   };
   // ⌘S: a new session that starts from what was picked, in any of the lists. A group counts as everything in it.
   const picked = ({ id, mode }) => {
@@ -2418,8 +2452,8 @@ async function serveTty(ctx) {
   const start = async (list) => {
     const items = list.flatMap(picked);
     if (!items.length) return false;
-    const { folder, args } = startFrom(items, { home: HOME, dir: SCOPES_DIR, more: resumeArgs });
-    return existsSync(folder) && !!(await runInNewTab(folder, `cd ${shq(folder)} && ${args.map(shq).join(' ')}`));
+    const { folder, args } = startFrom(items, { home: HOME, dir: SCOPES_DIR, more: resumeArgs, ...(WINDOWS && { rewrite: await win.forClaude(items) }) });
+    return existsSync(folder) && !!(await runInNewTab(folder, args));
   };
   for await (const line of readline.createInterface({ input: process.stdin })) {
     let m;
@@ -2465,7 +2499,7 @@ async function serveTty(ctx) {
     }
     if (mode === 'past') past ||= await listPast(PAST_FILE);
     if (mode === 'groups') { windows ||= await listWindows(tabs, GROUPS_FILE); groups = windows.filter((w) => w.title); }
-    if (mode === 'groups' && !groups.length) { emit({ type: 'rows', id: m.id, final: true, note: `${NO_GROUPS}: search the open tabs, then ⌘↩`, rows: [] }); continue; }
+    if (mode === 'groups' && !groups.length) { emit({ type: 'rows', id: m.id, final: true, note: `${NO_GROUPS}: search the open tabs, then ${GROUP_KEY}`, rows: [] }); continue; }
     if (mode === 'groups' && !q) { emit({ type: 'rows', id: m.id, final: true, note: howMany(), rows: currentLast(groups).map(row) }); continue; }
     if (mode === 'past' && !q) { const rows = closedFirst(past); emit({ type: 'rows', id: m.id, final: true, note: past.length ? `${rows.length} past sessions` : 'there are no Claude Code sessions on this computer', rows: rows.map(row) }); continue; }
     if (!q) { emit({ type: 'rows', id: m.id, final: true, count: tabs.length, rows: recentFirst(tabs.filter((x) => !x.front)).map(row) }); continue; }
@@ -2486,7 +2520,7 @@ function artifactReader(signal, emit, changed) {
     const a = cache.items.find((x) => x.id === shown);
     if (!a) return;
     const page = cache.pages[a.id], fresh = pageOf(ARTIFACT_DIR, cache, a), copy = fresh || (page && existsSync(pageFile(ARTIFACT_DIR, a.id)));
-    if (!canPreview(a)) emit({ type: 'page', page: a.id, state: 'none', note: 'its content is kept in claude.ai; ↩ opens it in the browser' });
+    if (!canPreview(a)) emit({ type: 'page', page: a.id, state: 'none', note: `its content is kept in claude.ai; ${ENTER} opens it in the browser` });
     else if (copy) emit({ type: 'page', page: a.id, state: 'ready', dir: path.dirname(pageFile(ARTIFACT_DIR, a.id)), rev: page.at || 1, note: fresh ? (page.missing ? `${page.missing} of its files not shown` : a.kind === 'Docs' ? 'text only' : '') : failed.has(a.id) ? 'an older version' : 'an older version, reading the new one…' });
     else emit({ type: 'page', page: a.id, state: failed.has(a.id) ? 'none' : 'loading', note: failed.get(a.id) || (a.kind === 'Docs' ? 'reading the text, about 15 seconds…' : 'reading the page, about 8 seconds…') });
   };
@@ -2494,7 +2528,7 @@ function artifactReader(signal, emit, changed) {
     list.forEach((a) => reading.add(a.id));
     try {
       const onPage = (id) => { reading.delete(id); reload(); if (id === shown) tell(); };
-      for (const id of await fetchAny(ARTIFACT_DIR, list, { signal, onPage })) failed.set(id, 'this page could not be read; ↩ opens it in the browser');
+      for (const id of await fetchAny(ARTIFACT_DIR, list, { signal, onPage })) failed.set(id, `this page could not be read; ${ENTER} opens it in the browser`);
     } catch (e) { for (const a of list) if (reading.has(a.id)) failed.set(a.id, e.message); }
     list.forEach((a) => reading.delete(a.id));
     if (signal.aborted) return;
@@ -2540,11 +2574,33 @@ function artifactReader(signal, emit, changed) {
 
 // fiindz --panel [on|off]: build, install and start the Option+F panel, or remove it.
 function runPanel(how) {
-  if (process.platform !== 'darwin') return fail('the panel is for macOS only');
+  if (process.platform !== 'darwin' && !WINDOWS) return fail('the panel is for macOS only');
   if (how !== 'on' && how !== 'off') return fail('use: fiindz --panel on   or   fiindz --panel off');
+  if (WINDOWS) return panelOnWindows(how);
   const script = path.join(path.dirname(SELF), '..', 'panel', 'install.sh');
   const child = spawn('/bin/bash', [script, how, process.execPath, SELF], { stdio: 'inherit' });
   return new Promise((res) => child.on('close', (code) => { process.exitCode = code ?? 1; res(); }));
+}
+
+// The panel of Windows is part of the program in lib/win.mjs. It starts when you sign in, as on a Mac.
+async function panelOnWindows(how) {
+  try {
+    if (how === 'off') { await win.panelOff(); return console.log('panel removed; its key is free again'); }
+    const { hotkey, said } = await win.panelOn(SELF, loadConfig().hotkey);
+    clearStatus();
+    console.log(`panel on: press ${hotkey}, in any program${said ? `\n${yellow(said)}` : ''}`);
+  } catch (e) { clearStatus(); fail(e.message); }
+}
+// fiindz --hotkey ctrl+alt+k: another key for the panel. On a Mac it is Option+F.
+async function setHotkey(keys) {
+  if (!WINDOWS) return fail('the key of the panel can be changed on Windows only; here it is Option+F');
+  try {
+    const name = await win.checkHotkey(keys);
+    mkdirSync(CONFIG_DIR, { recursive: true });
+    await writeJSONAtomic(CONFIG_FILE, { ...readJSON(CONFIG_FILE, {}), hotkey: name });
+    if (await win.panelRuns()) return panelOnWindows('on');
+    console.log(`the key is ${name}; fiindz --panel on starts the panel`);
+  } catch (e) { clearStatus(); fail(e.message); }
 }
 
 // fiindz --ai [on|off]: whether anything may go to OpenAI. Turning it on first says what that is, and asks.
@@ -2571,7 +2627,7 @@ async function runAi(cfg, how) {
 function setAlias(cfg, args) {
   const [target, ...nameParts] = args;
   if (!target) { console.error('usage: fiindz --alias <path> <name>   (omit <name> to clear)'); process.exitCode = 2; return; }
-  const abs = path.resolve(expand(target));
+  const abs = fullPath(target);
   const root = findRoot(abs) || abs;
   const name = nameParts.join(' ').trim();
   if (name) cfg.aliases[root] = name; else delete cfg.aliases[root];
@@ -2591,11 +2647,12 @@ async function doctor(ctx) {
     ctx.ai.enabled ? `AI      ${green('on')} · model ${ctx.ai.model} · key from ${ctx.ai.source} · used for ties, loose queries and names`
                    : `AI      ${yellow('off')} (${ctx.ai.why}) · exact lookups still work`,
     `names   ${Object.keys(ctx.names).length} learned · ${Object.keys(ctx.cfg.aliases).length} aliases`,
+    ...(WINDOWS ? (await win.report()).map(([word, what, ok]) => `${word.padEnd(8)}${ok === false ? yellow(what) : what}`) : []),
   ];
   console.log(lines.join('\n'));
 }
 
-const HELP = `fiindz: every Claude Code session and artifact from one panel, and the codebase behind a dev URL, a port or a name
+const HELP = (WINDOWS ? forWindows : (t) => t)(`fiindz: every Claude Code session and artifact from one panel, and the codebase behind a dev URL, a port or a name
 
   fiindz                        open the prompt, then paste localhost:3072
   fiindz localhost:3072         which project serves this URL / port
@@ -2655,7 +2712,16 @@ artifacts works the same way. The list and the pages come from claude.ai through
 config  ~/.config/fiindz/config.json   (roots, exclude, aliases, model, ai, languages, resumeArgs, browser, decisionsKeyFile)
 cache   ~/.cache/fiindz/
 
-by Hochien Wu`;
+by Hochien Wu`);
+function forWindows(text) {
+  const here = [['an open Terminal tab', 'an open Windows Terminal tab'], ['to the Trash', 'to the Recycle Bin'],
+    ['the Option+F panel over any Terminal tab:', 'the panel, Alt+Shift+Z in any program:'],
+    ['\n\nHow it decides', '\n  --hotkey KEYS    another key for the panel, for example --hotkey ctrl+alt+k\n\nHow it decides'],
+    ['In fish/bash an unquoted # is a comment: write\n                      1,3 or \'#1,#3\'. --yes skips the prompt, --force sends SIGKILL to leftovers', 'In PowerShell an unquoted # is a comment: write\n                      1,3 or \'#1,#3\'. --yes skips the prompt. Windows ends a program at once, with or without --force'],
+    ['(lsof → its working folder →\nthe project root)', '(its working folder →\nthe project root)'], ['~/.config/fiindz/config.json', '~\\.config\\fiindz\\config.json'], ['~/.cache/fiindz/artifacts', '~\\.cache\\fiindz\\artifacts'], ['~/.cache/fiindz/', '~\\.cache\\fiindz\\']];
+  for (const [a, b] of here) text = text.replace(a, b);
+  return text;
+}
 
 async function interactive(ctx) {
   if (!ctx.hasIndex()) {
@@ -2721,6 +2787,11 @@ async function interactive(ctx) {
 }
 
 async function main() {
+  win.onFirstUse(status);
+  if (WINDOWS && flags.json && !process.stdout.isTTY) { // see printPaths; JSON can do without those letters
+    const { log } = console;
+    console.log = (s) => log(String(s).replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`));
+  }
   if (flags.help) return console.log(HELP);
   if (flags.version) return console.log(VERSION);
   const cfg = loadConfig();
@@ -2737,6 +2808,7 @@ async function main() {
   }
   if (flags.doctor) return doctor(ctx);
   if (flags.panel) return runPanel(flags.panel);
+  if (flags.hotkey !== undefined) return setHotkey(flags.hotkey);
   if (flags.kill !== null) return runKill(ctx, [flags.kill, ...positional].join(','));
   if (flags.open !== null) return runOpen(ctx, [flags.open, ...positional].join(','));
   // `fiindz open 1,3` / `fiindz kill 1,3`: the words, when list numbers follow (otherwise "open" is a name search)
