@@ -139,7 +139,7 @@ No dependencies, no build step. Changes to `bin/` and `lib/` apply the next time
 | `site/`, `brand/` | fiindz.com and the logo |
 | [`docs/MANUAL.md`](docs/MANUAL.md) | everything else, at length |
 
-Every push is tested on macOS, Ubuntu, Windows Server 2025 and Windows 11, with Node 20 and the current LTS, starting from the commands above. The Windows tests press the real keys and take a picture of every step. Pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md).
+Every push is tested on macOS, Ubuntu, Windows Server 2025 and Windows 11, with Node 20 and the current LTS, starting from the commands above. The panel is tested with real keys, on Windows and on macOS, with a picture of every step. Pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 **Remove it**
 

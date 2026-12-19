@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { commandOf, cwdOf, LINUX, listening, processes } from '../lib/linux.mjs';
 import * as win from '../lib/win.mjs';
-import { artifactIn, closeTabs, DECISIONS_MODEL, focusTab, listSessions, listTabs, listWindows, makers, named, nameGroup, openSessions, otherWords, rankByDecisions, rankByWords, rankGroups, runInNewTab, showGroup, shq, splitTabs, tabsBehind, tilde, transcriptOf, trashSessions, workingSessions } from '../lib/tty.mjs';
+import { artifactIn, closeTabs, DECISIONS_MODEL, focusTab, inUtf8, listSessions, listTabs, listWindows, makers, named, nameGroup, openSessions, otherWords, rankByDecisions, rankByWords, rankGroups, runInNewTab, showGroup, shq, splitTabs, tabsBehind, tilde, transcriptOf, trashSessions, workingSessions } from '../lib/tty.mjs';
 import { startFrom } from '../lib/scope.mjs';
 import { addToGroup, asTab, BATCHES, canPreview, deleteArtifacts, deleteGroup, fetchAny, listArtifacts, loadArtifacts, loadGroups, pageFile, pageOf, takeFromGroup } from '../lib/artifacts.mjs';
 
@@ -213,7 +213,7 @@ function ago(ms) {
 const execFileP = promisify(execFile);
 async function sh(cmd, args, opts = {}) {
   if (WINDOWS && !(cmd = win.onPath(cmd))) return ''; // Windows would also take one from the folder you are in
-  try { return (await execFileP(cmd, args, { maxBuffer: 256 << 20, ...opts })).stdout; }
+  try { return (await execFileP(cmd, args, { maxBuffer: 256 << 20, ...inUtf8(), ...opts })).stdout; }
   catch (e) { return typeof e.stdout === 'string' ? e.stdout : ''; } // lsof/find exit non-zero on partial results
 }
 async function pMap(items, n, fn) {

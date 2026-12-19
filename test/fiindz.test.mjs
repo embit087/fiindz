@@ -20,6 +20,10 @@ test('a port, a URL and a name lead to the project', async () => {
   for (const what of ['45671', 'http://localhost:45671/cart?x=1', 'shop']) assert.equal(JSON.parse((await run('--json', what)).out)[0].path, shop, what);
   assert.match((await run('mueller')).out, /muller-api/);
 });
+test('a running server in a folder with a name that is not English, where no language is set', async () => {
+  const dir = project('北 garden, Müller', 'package.json', '{"name":"garden"}'), server = spawn(process.execPath, ['-e', "require('http').createServer((q, r) => r.end()).listen(45673, '127.0.0.1', () => console.log('on'))", '北'], { cwd: dir, env, stdio: ['ignore', 'pipe', 'ignore'] });
+  try { await new Promise((on) => server.stdout.once('data', on)); const [found] = JSON.parse((await run('--json', '45673')).out); assert.deepEqual([found.path, found.running], [realpathSync(dir), true]); } finally { server.kill(); }
+});
 test('AI is off, also when a key is there, until it is turned on', async () => {
   assert.match((await run('--doctor')).out, /AI +off/);
   assert.equal((await run('--ai', 'on')).code, 2, 'asks first, so it needs a terminal');

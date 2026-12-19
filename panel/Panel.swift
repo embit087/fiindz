@@ -656,11 +656,15 @@ struct PanelView: View {
       .frame(maxHeight: .infinity)
 
       HStack {
-        HStack(spacing: 18) { ForEach(hints, id: \.keys) { Hint(keys: $0.keys, label: $0.label) } }.fixedSize()
+        // on a small screen a key for which there is no room is left out, from the end; it would push the list and the page out of the panel
+        ViewThatFits(in: .horizontal) {
+          ForEach((1...hints.count).reversed(), id: \.self) { n in HStack(spacing: 18) { ForEach(hints.prefix(n), id: \.keys) { Hint(keys: $0.keys, label: $0.label) } }.fixedSize() }
+        }
+        .layoutPriority(1)
         Spacer(minLength: 16)
         if !search.scope.isEmpty { Text(search.scopeNote).foregroundStyle(Color.start).lineLimit(1).fixedSize() }
         if search.problem.isEmpty, search.asked.isEmpty, search.scope.isEmpty, search.mode == .tabs, !search.busy, !search.workingNote.isEmpty { Text(search.workingNote).foregroundStyle(Color.good).lineLimit(1).fixedSize() }
-        if search.scope.isEmpty || !search.problem.isEmpty { Text(!search.problem.isEmpty ? search.problem : search.question?.means ?? search.note).foregroundStyle(search.question != nil ? Color.bad : search.busy || !search.problem.isEmpty ? Color.accent : Color.faint).lineLimit(1) }
+        if search.scope.isEmpty || !search.problem.isEmpty { Text(!search.problem.isEmpty ? search.problem : search.question?.means ?? search.note).foregroundStyle(search.question != nil ? Color.bad : search.busy || !search.problem.isEmpty ? Color.accent : Color.faint).lineLimit(1).layoutPriority(2) }
       }
       .font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.faint)
       .padding(.horizontal, 22).frame(height: 38)

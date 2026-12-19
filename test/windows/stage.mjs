@@ -9,6 +9,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
+if (!process.env.CI) throw new Error('These tests take the keyboard, close every tab and write over your settings of Claude Code and Windows Terminal. They are for a Windows that is thrown away afterwards; there, set CI=true.');
 const HERE = path.dirname(fileURLToPath(import.meta.url)), HOME = os.homedir();
 export const BIN = process.env.FIINDZ_BIN || path.join(HERE, '../../bin/fiindz.mjs'), SHOTS = process.env.SHOTS || 'C:\\shots', TOOLS = 'C:\\test tools';
 export const MADE = 'C:\\made up', at = (...p) => path.join(MADE, ...p), CACHE = path.join(process.env.XDG_CACHE_HOME || path.join(HOME, '.cache'), 'fiindz'), CONFIG = path.join(process.env.XDG_CONFIG_HOME || path.join(HOME, '.config'), 'fiindz', 'config.json');

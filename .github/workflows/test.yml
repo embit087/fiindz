@@ -68,6 +68,29 @@ jobs:
         if: always()
         with: { name: 'windows-${{ matrix.os }}-${{ matrix.label }}', path: 'C:\shots', if-no-files-found: ignore, retention-days: 7 }
 
+  # the same for the panel over Terminal on a Mac
+  mac:
+    name: panel, ${{ matrix.os }}, Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, node: lts/* }
+          - { os: macos-15, node: 20 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: '${{ matrix.node }}' }
+      - run: npm link
+      - run: bash test/mac/setup.sh
+      - run: npm run test:mac
+        env: { SHOTS: /tmp/shots }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: 'mac-${{ matrix.os }}', path: /tmp/shots, if-no-files-found: ignore, retention-days: 7 }
+
   # projects and sessions inside Linux
   wsl:
     name: WSL, windows-latest
