@@ -5,7 +5,7 @@ let d = App(), S = d.search, out = CommandLine.arguments[2]
 let steps = try! JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))) as! [[String: Any]]
 func run(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
 func until(_ t: Double, _ f: () -> Bool) { let e = Date().addingTimeInterval(t); while Date() < e, !f() { run(0.02) } }
-func size() { d.panel.setFrame(NSRect(origin: .zero, size: S.mode == .artifacts ? previewSize : panelSize), display: true) }
+func size() { d.panel.setFrame(NSRect(origin: .zero, size: S.mode.wide ? previewSize : panelSize), display: true) }
 var shown = false, loads = 0
 d.buildPanel()
 S.resize = size; S.allowed = { true }; S.close = { shown = false; S.end(); S.pages.drop() }
@@ -19,7 +19,7 @@ func shot(_ name: String) {
   NSBezierPath(roundedRect: v.bounds, xRadius: 14, yRadius: 14).addClip()
   NSColor(red: 0.13, green: 0.145, blue: 0.18, alpha: 1).setFill(); v.bounds.fill(); rep.draw(in: v.bounds) // stands in for the blur
   img.unlockFocus()
-  if S.mode == .artifacts, let w = S.pages.view, w.window != nil, S.page?.state == "ready" {
+  if S.mode.wide, let w = S.pages.view, w.window != nil, S.page?.state == "ready" {
     var done = false; c.afterScreenUpdates = true
     w.takeSnapshot(with: c) { i, _ in
       if let i { let r = w.convert(w.bounds, to: v); img.lockFocus(); NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8).addClip(); i.draw(in: r); img.unlockFocus() }
@@ -31,7 +31,7 @@ func shot(_ name: String) {
 }
 
 for (i, step) in steps.enumerated() {
-  let arg = step["arg"], before = S.mode == .artifacts ? S.selected : nil, had = loads
+  let arg = step["arg"], before = S.mode.wide ? S.selected : nil, had = loads, compares = S.mode == .frames && step["do"] as! String == "group"
   for (file, text) in step["set"] as? [String: String] ?? [:] { try! text.write(toFile: "\(out)/\(file)", atomically: true, encoding: .utf8) } // read by the service when it starts
   switch step["do"] as! String {
   case "open": S.open(); shown = true; size(); d.focusField()
@@ -42,11 +42,13 @@ for (i, step) in steps.enumerated() {
   case "group": S.split()
   case "remove": _ = S.remove()
   case "scope": S.pick()
+  case "mark": S.mark()
+  case "share": S.share()
   case "esc": S.escape()
   default: break
   }
   run(0.12); until(8) { !S.busy || !shown }
-  if shown, S.mode == .artifacts, S.selected != before { until(8) { loads > had }; run(0.25) }
+  if shown, S.mode.wide, S.selected != before || compares { until(8) { loads > had }; run(0.25) }
   run(0.15)
   if let t = d.panel.firstResponder as? NSTextView { t.setSelectedRange(NSRange(location: t.string.utf16.count, length: 0)) }
   if shown { shot("\(i)") }

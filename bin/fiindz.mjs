@@ -7,24 +7,25 @@
 // to break ties between candidates, to read free-text queries, and to name projects.
 
 import { execFile, spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { decide, SERVICES } from '../lib/ask.mjs';
+import { aiForFrames, aiOff as offInSettings, askedOf, CACHE_DIR, CONFIG_DIR, CONFIG_FILE, decider as whoDecides, expand, keep, keyFor, KEYS, noMark, readJSON, settings, writeJSONAtomic } from '../lib/config.mjs';
 import { commandOf, cwdOf, LINUX, listening, processes } from '../lib/linux.mjs';
 import * as win from '../lib/win.mjs';
-import { artifactIn, closeTabs, DECISIONS_MODEL, focusTab, inUtf8, listSessions, listTabs, listWindows, makers, named, nameGroup, openSessions, otherWords, rankByDecisions, rankByWords, rankGroups, runInNewTab, showGroup, shq, splitTabs, tabsBehind, tilde, transcriptOf, trashSessions, workingSessions } from '../lib/tty.mjs';
+import { artifactIn, closeTabs, focusTab, inUtf8, listSessions, listTabs, listWindows, makers, named, nameGroup, openSessions, otherWords, rankByDecisions, rankByWords, rankGroups, runInNewTab, showGroup, shq, splitTabs, tabsBehind, tilde, transcriptOf, trashSessions, workingSessions } from '../lib/tty.mjs';
 import { startFrom } from '../lib/scope.mjs';
 import { addToGroup, asTab, BATCHES, canPreview, deleteArtifacts, deleteGroup, fetchAny, listArtifacts, loadArtifacts, loadGroups, pageFile, pageOf, takeFromGroup } from '../lib/artifacts.mjs';
 
-const VERSION = '0.16.0';
+const VERSION = '0.17.0';
 const SELF = fileURLToPath(import.meta.url);
 const HOME = os.homedir(), { WINDOWS } = win;
-const CACHE_DIR = path.join(process.env.XDG_CACHE_HOME || path.join(HOME, '.cache'), 'fiindz');
-const CONFIG_DIR = path.join(process.env.XDG_CONFIG_HOME || path.join(HOME, '.config'), 'fiindz');
 const INDEX_FILE = path.join(CACHE_DIR, 'index.json');
 const NAMES_FILE = path.join(CACHE_DIR, 'names.json');
 const HISTORY_FILE = path.join(CACHE_DIR, 'history');
@@ -35,7 +36,6 @@ const GROUPS_FILE = path.join(CACHE_DIR, 'groups.json'); // groups made from a t
 const SCOPES_DIR = path.join(CACHE_DIR, 'scopes'); // what each session started with ⌘S was given
 const PAST_FILE = path.join(CACHE_DIR, 'past-digests.json'); // what each Claude Code session on disk was about
 const ARTIFACT_DIR = path.join(CACHE_DIR, 'artifacts'); // the list of claude.ai artifacts and a copy of each page
-const CONFIG_FILE = path.join(CONFIG_DIR, 'config.json');
 const ARTIFACT_GROUPS = path.join(CONFIG_DIR, 'artifact-groups.json'); // the person's own groups of artifacts
 const INDEX_VERSION = 2; // 2: the kind says whether a package.json is a Next.js app
 const INDEX_MAX_AGE = 24 * 3600e3; // older than this: refresh in the background
@@ -109,7 +109,7 @@ function parseArgs(list) {
       case '--reindex': f.reindex = true; break;
       case '--quiet': case '-q': f.quiet = true; break;
       case '--no-ai': f.noAi = true; break;
-      case '--ai': f.ai = /^(on|off)$/.test(list[i + 1] || '') ? list[++i] : 'show'; break;
+      case '--ai': f.ai = ['on', 'off', ...Object.keys(SERVICES)].includes(list[i + 1]?.toLowerCase()) ? list[++i].toLowerCase() : 'show'; break;
       case '--why': case '-v': case '--verbose': f.why = true; break;
       case '--doctor': f.doctor = true; break;
       case '--alias': f.alias = true; break;
@@ -132,6 +132,7 @@ function parseArgs(list) {
   return { flags: f, rest };
 }
 
+process.argv.splice(2, Infinity, ...win.unquoted(process.argv.slice(2)));
 const { flags, rest: positional } = parseArgs(process.argv.slice(2));
 
 // ───────────────────────── output helpers ─────────────────────────
@@ -196,7 +197,6 @@ function truncateLeft(s, max) {
   for (let i = chars.length - 1; i >= 0; i--) { const cw = charWidth(chars[i].codePointAt(0)); if (w + cw > max - 1) break; out = chars[i] + out; w += cw; }
   return '…' + out;
 }
-const expand = (p) => (p === '~' ? HOME : p.startsWith('~/') || (WINDOWS && p.startsWith('~\\')) ? path.join(HOME, p.slice(2)) : p);
 const slashes = (p) => (WINDOWS ? p.replaceAll('\\', '/') : p); // for the patterns that look at a path
 const fullPath = (p) => (WINDOWS ? win.exact(path.resolve(expand(p))) : path.resolve(expand(p)));
 const atTop = (d) => path.dirname(d) === d; // "/", and on Windows C:\ and D:\ too
@@ -227,17 +227,6 @@ async function pMap(items, n, fn) {
 // Lower-case, strip diacritics, and fold German "oe/ae/ue" so müller = muller = mueller.
 const loose = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/([aou])e/g, '$1');
 const sortEv = (ev) => [...(ev || [])].sort((a, b) => b.weight - a.weight);
-const noMark = (text) => (WINDOWS ? text.replace(/^\uFEFF/, '') : text); // Windows PowerShell and old editors put one in front of UTF-8
-function readJSON(file, fallback) { try { return JSON.parse(noMark(readFileSync(file, 'utf8'))); } catch { return fallback; } }
-function writeJSONAtomic(file, data) {
-  let mode;
-  mkdirSync(path.dirname(file), { recursive: true });
-  try { file = realpathSync(file); ({ mode } = statSync(file)); } catch {} // a link stays one, and a file that only you may read too
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, typeof data === 'string' ? data : JSON.stringify(data, null, 2), mode ? { mode } : {});
-  if (mode) chmodSync(tmp, mode);
-  return fs.rename(tmp, file);
-}
 
 // ───────────────────────── config ─────────────────────────
 
@@ -254,54 +243,25 @@ function loadConfig() {
   if (wrong) warn(`${wrong}. fiindz goes on without it`);
   return { ...def, ...c, aliases: { ...(c.aliases || {}) } };
 }
-// What is in the file. wrong: why it cannot be read
-function settings() {
-  try {
-    const c = existsSync(CONFIG_FILE) ? JSON.parse(noMark(readFileSync(CONFIG_FILE, 'utf8')).trim() || '{}') : {};
-    if (!c || typeof c !== 'object' || Array.isArray(c)) throw new Error('it has to be one { }');
-    return { c };
-  } catch (e) { return { c: {}, wrong: `${tilde(CONFIG_FILE)} cannot be read: ${e.message}${/escape/i.test(e.message) ? '; every \\ in a path is written twice' : ''}` }; }
-}
-// Changes some of it. A file that cannot be read stays as it is.
-async function keep(change) {
-  const { c, wrong } = settings();
-  if (wrong) throw new Error(`${wrong}. Nothing is changed in it`);
-  await writeJSONAtomic(CONFIG_FILE, `${JSON.stringify({ ...c, ...change }, null, 2)}\n`);
-}
+// Nothing goes to a model until the person has turned it on (fiindz --ai on), also when a key is there.
+const aiOff = (cfg) => flags.noAi || offInSettings(cfg);
 
-// Nothing goes to OpenAI until the person has turned it on (fiindz --ai on), also when a key is there.
-const aiOff = (cfg) => flags.noAi || process.env.FIINDZ_AI === '0' || cfg.ai !== true;
-
-// Key lookup order: FIINDZ_OPENAI_API_KEY, then the file named by "openaiKeyFile" in the
-// config (read at run time, never copied anywhere), then OPENAI_API_KEY.
 function aiSettings(cfg) {
-  let key = process.env.FIINDZ_OPENAI_API_KEY || '', source = key ? 'env FIINDZ_OPENAI_API_KEY' : null, problem = null;
-  if (!key && cfg.openaiKeyFile) {
-    const file = expand(cfg.openaiKeyFile);
-    try { key = readFileSync(file, 'utf8').trim(); source = tilde(file); }
-    catch { problem = `cannot read openaiKeyFile ${tilde(file)}`; }
-  }
-  if (!key && process.env.OPENAI_API_KEY) { key = process.env.OPENAI_API_KEY; source = 'env OPENAI_API_KEY'; }
-  const off = aiOff(cfg);
+  const id = askedOf(cfg), { key, source, problem } = keyFor(cfg, id), off = aiOff(cfg), [, named, shared] = KEYS[id] || [];
   return {
+    id,
     enabled: !!key && !off,
+    writes: !!SERVICES[id]?.writes, // names and reasons. The others decide and write nothing
     key,
     source,
-    model: process.env.FIINDZ_MODEL || cfg.model || DEFAULT_MODEL,
+    model: SERVICES[id] && !SERVICES[id].writes ? SERVICES[id].model : process.env.FIINDZ_MODEL || cfg.model || DEFAULT_MODEL,
     effort: cfg.reasoningEffort || 'low',
-    why: off ? 'fiindz --ai on says what it sends and turns it on' : !key ? problem || 'no key: set "openaiKeyFile" in the config or OPENAI_API_KEY' : null,
+    why: !SERVICES[id] ? `"aiWith" in the config has to be ${Object.keys(SERVICES).join(', ').replace(/,([^,]*)$/, ' or$1')}, and not ${id}` : off ? 'fiindz --ai on says what it sends and turns it on' : !key ? problem || `no key: set "${named}" in the config or ${shared}` : null,
   };
 }
 
-// `fiindz tty` may use its own key ("decisionsKeyFile"); without one it uses the key above.
-function decisionsKey(cfg, ai) {
-  if (aiOff(cfg)) return null;
-  if (!process.env.FIINDZ_OPENAI_API_KEY && cfg.decisionsKeyFile) {
-    try { return readFileSync(expand(cfg.decisionsKeyFile), 'utf8').trim(); }
-    catch { warn(`cannot read decisionsKeyFile ${cfg.decisionsKeyFile}`); }
-  }
-  return ai.key || null;
-}
+const decider = (cfg) => (flags.noAi ? null : whoDecides(cfg, warn));
+const writersKey = (cfg) => { const who = decider(cfg); return who && SERVICES[who.id].writes ? who.key : ''; };
 
 // ───────────────────────── input parsing ─────────────────────────
 
@@ -791,7 +751,7 @@ function typoSearch(idx, q) {
   return out.sort((a, b) => b.score - a.score || a.path.length - b.path.length).slice(0, 30);
 }
 
-// ───────────────────────── AI fallback (OpenAI Structured Outputs) ─────────────────────────
+// ───────────────────────── AI fallback (OpenAI Structured Outputs, or a decision of Gemini or Jev) ─────────────────────────
 
 async function askAI(ai, name, schema, instructions, input) {
   if (!ai.enabled) return null;
@@ -816,11 +776,9 @@ async function askAI(ai, name, schema, instructions, input) {
     const body = await res.json();
     const text = (body.output || []).flatMap((o) => o.content || []).find((c) => c.type === 'output_text')?.text;
     return text ? JSON.parse(text) : null;
-  } catch (e) {
-    warn(`AI step skipped (${e.name === 'TimeoutError' ? 'timed out' : e.message}); showing the exact results only`);
-    return null;
-  } finally { clearStatus(); }
+  } catch (e) { return skipped(e); } finally { clearStatus(); }
 }
+const skipped = (e) => { warn(`AI step skipped (${e.name === 'TimeoutError' ? 'timed out' : e.message}); showing the exact results only`); return null; };
 
 const RANK_SCHEMA = {
   type: 'object', additionalProperties: false, required: ['ranked'],
@@ -839,6 +797,22 @@ Return the candidates that plausibly match, most likely first. Prefer:
 - when nothing else separates two projects, the one modified most recently.
 Never add ids that are not in the input. confidence is 0 to 1. reason is at most 12 words.`;
 
+// The same question for those that only decide and give no reasons: of each project whether it can be meant, and which one it is, in both orders.
+async function chooseProject(ai, query, list) {
+  status('asking the model …');
+  const ids = list.map((_, i) => `P${i + 1}`), called = list.map((c) => path.basename(c.path)), of = ids.map((id, i) => [id, called[i]]), newest = list.map((c) => c.last_modified || '').sort().at(-1);
+  const about = (c, i) => [`## ${ids[i]}: ${called[i]}`, `folder: ${tilde(c.path)}`, c.package_name && `package name: ${c.package_name}`, c.readme_heading && `README heading: ${c.readme_heading}`, `runs now: ${c.running ? 'yes' : 'no'}`,
+    c.git_worktree_or_copy && 'it is a git worktree or a copy of another project', c.last_modified && `last changed: ${c.last_modified}${c.last_modified === newest ? ', the latest of these' : ''}`, c.evidence.length && `found by: ${c.evidence.join('; ')}`].filter(Boolean).join('\n');
+  const ask = `A developer types "${query.replace(/"/g, "'")}" to find one of these projects.`;
+  const which = `${ask} Which one do they mean? What counts, the most important first: that it runs now; a port that is set in the project over the default of a framework or a mere mention; the project itself over a git worktree, an archive, a backup, an example or a copy; a folder name, package name or heading that means what the words say, not only one with the same letters; and when nothing else tells two apart, the one that was changed last.`;
+  try {
+    const { answers } = await decide(ai, `Projects on the computer of a developer, with what links each of them to what was typed.\n\n${list.map(about).join('\n\n')}`,
+      [...ids.map((id, i) => ({ name: id, ask: `${ask} Can it be ${id} (${called[i]})?` })), { name: 'forward', ask: which, of }, { name: 'reverse', ask: which, of: [...of].reverse() }], { signal: AbortSignal.timeout(20000), tries: 2 });
+    const p = (id) => (answers.get('forward')?.get(id) + answers.get('reverse')?.get(id)) / 2;
+    return { ranked: list.map((c, i) => ({ id: c.id, confidence: ((answers.get(ids[i]) ?? 0) + (p(ids[i]) || 0)) / 2, reason: null })).sort((a, b) => b.confidence - a.confidence) };
+  } catch (e) { return skipped(e); } finally { clearStatus(); }
+}
+
 async function aiRerank(query, results, ctx) {
   if (!ctx.ai.enabled || results.length < 2) return results;
   const top = results.slice(0, 20);
@@ -847,7 +821,7 @@ async function aiRerank(query, results, ctx) {
     git_worktree_or_copy: isCopy(r.path), last_modified: r.mtime ? new Date(r.mtime).toISOString().slice(0, 10) : null,
     evidence: (r.evidence || []).slice(0, 4).map((e) => `:${e.port} from ${e.source}${e.default ? ' (framework default)' : ''}`), // not the line itself: a dev script can have a key in it
   }));
-  const out = await askAI(ctx.ai, 'rank_projects', RANK_SCHEMA, RANK_INSTRUCTIONS, JSON.stringify({ query, candidates }));
+  const out = ctx.ai.writes ? await askAI(ctx.ai, 'rank_projects', RANK_SCHEMA, RANK_INSTRUCTIONS, JSON.stringify({ query, candidates })) : await chooseProject(ctx.ai, query, candidates);
   if (!out?.ranked?.length) return results;
   const used = new Set();
   const picked = [];
@@ -942,13 +916,13 @@ async function nameRows(rows, ctx) {
     r.display = guesses.get(r.path);
     unnamed.add(r.path);
   }
-  if (unnamed.size && ctx.ai.enabled) {
+  if (unnamed.size && ctx.ai.enabled && ctx.ai.writes) {
     try { spawn(process.execPath, [SELF, '--learn-names', '--quiet', ...[...unnamed].slice(0, 12)], { detached: true, windowsHide: true, stdio: 'ignore' }).unref(); } catch {}
   }
 }
 
 async function learnNames(paths, ctx) {
-  if (!ctx.ai.enabled || !paths.length) return;
+  if (!ctx.ai.enabled || !ctx.ai.writes || !paths.length) return;
   const list = await Promise.all(paths.map(async (dir) => {
     const hints = await titleHints(dir);
     return { dir, hints, suggested: heuristicName(dir, hints), pkg: (await ctx.entry(dir))?.name || null };
@@ -1146,7 +1120,7 @@ function render(results, opts = {}) {
     out = shown.map((r, i) => `${style(i, 0, rows[i][0])} ${bold(rows[i][1])}${r.port ? dim(`  :${r.port}`) : ''}\n  ${i === 0 ? cyan(r.path || '—') : r.path || '—'}\n  ${dim(rows[i][3])}`).join('\n');
   }
   if (opts.why) out += evidenceLines(shown);
-  if (shown[0]?.ai) out += `\n${dim(`AI tie-break · top pick ${Math.round(shown[0].ai.confidence * 100)}% · ${shown[0].ai.reason}`)}`;
+  if (shown[0]?.ai) out += `\n${dim(`AI tie-break · top pick ${Math.round(shown[0].ai.confidence * 100)}%${shown[0].ai.reason ? ` · ${shown[0].ai.reason}` : ''}`)}`;
   if (results.length > shown.length) out += `\n${dim(`+${results.length - shown.length} more; add --all to see them`)}`;
   return out;
 }
@@ -2031,11 +2005,11 @@ async function runTty(ctx, topic, opts = flags) {
     const link = artifactIn(query);
     let rows, by = null, weak = false;
     if (query) {
-      const others = tabs.filter((t) => !t.self), key = !link && decisionsKey(ctx.cfg, ctx.ai); // a link is looked up here
-      if (key && others.length) {
+      const others = tabs.filter((t) => !t.self), who = link ? null : decider(ctx.cfg); // a link is looked up here
+      if (who?.key && others.length) {
         status('asking the model …');
-        try { rows = (await rankByDecisions(others, query, key)).rows; by = DECISIONS_MODEL; }
-        catch (e) { warn(`${e.name === 'TimeoutError' ? 'the Decisions API timed out' : e.message}; matching words instead`); }
+        try { rows = (await rankByDecisions(others, query, who)).rows; by = who.model; }
+        catch (e) { warn(`${e.name === 'TimeoutError' ? `${who.name} timed out` : e.message}; matching words instead`); }
         clearStatus();
       }
       weak = !!by && isWeak(rows);
@@ -2089,12 +2063,12 @@ async function runGroup(ctx, topic, opts = flags) {
     const link = artifactIn(query);
     let rows, by = null, weak = false;
     if (query) {
-      const key = !link && decisionsKey(ctx.cfg, ctx.ai);
+      const who = link ? null : decider(ctx.cfg);
       let found = link && tabsBehind(tabs, await readSessions('the sessions'), link);
-      if (key) {
+      if (who?.key) {
         status('asking the model …');
-        try { found = (await rankByDecisions(tabs, query, key)).rows; by = DECISIONS_MODEL; }
-        catch (e) { warn(`${e.name === 'TimeoutError' ? 'the Decisions API timed out' : e.message}; matching words instead`); }
+        try { found = (await rankByDecisions(tabs, query, who)).rows; by = who.model; }
+        catch (e) { warn(`${e.name === 'TimeoutError' ? `${who.name} timed out` : e.message}; matching words instead`); }
         clearStatus();
       }
       rows = rankGroups(groups, query, found || rankByWords(tabs, query));
@@ -2127,12 +2101,24 @@ const currentLast = (groups) => [...recentFirst(groups.filter((g) => !g.here)), 
 const PAST_PRINT = 20; // rows printed when the output is not a terminal (--all prints every session)
 // "resumeArgs" in the config: more arguments for claude, for example ["--model", "opus"]. None by default.
 let resumeArgs = [];
-const resumeWords = (tab) => ['claude', '--resume', tab.sessionId, ...resumeArgs];
-const resumeCommand = (tab) => (WINDOWS ? win.typed(tab.cwd, resumeWords(tab)) : `cd ${shq(tab.cwd)} && ${resumeWords(tab).map(shq).join(' ')}`);
+// One in WSL that was in a frame goes on with the limits it had there, and the fiindz in there knows them.
+const inFrameOfLinux = (tab) => WINDOWS && /\\fiindz\\frames\\visits\\[^\\]/.test(tab.cwd || '') && !!win.linuxOf(tab.cwd);
+const resumeWords = (tab) => (inFrameOfLinux(tab) ? ['fiindz', 'frame', 'resume', tab.sessionId] : ['claude', '--resume', tab.sessionId, ...resumeArgs]);
+const resumeCommand = (tab) => (inFrame(tab) ? `fiindz frame resume ${tab.sessionId}` : WINDOWS ? win.typed(tab.cwd, resumeWords(tab)) : `cd ${shq(tab.cwd)} && ${resumeWords(tab).map(shq).join(' ')}`);
+// A session that was in a frame goes on with the limits it had there, so lib/frame starts it.
+const VISITS = path.join(process.env.FIINDZ_FRAMES || path.join(CONFIG_DIR, 'frames'), 'visits'), truePath = (p) => { try { return realpathSync.native(p); } catch { return path.resolve(p); } };
+const inFrame = (tab) => /[\\/]visits[\\/]/.test(tab.cwd || '') && !/^\.\.|^$/.test(path.relative(truePath(VISITS), truePath(tab.cwd))) && !path.isAbsolute(path.relative(truePath(VISITS), truePath(tab.cwd)));
 
 // Turns this process into claude, so the tab holds only claude, as if the command had been typed in the shell.
 function resumeSession(tab) {
   if (!tab.cwd || !existsSync(tab.cwd)) return fail(`"${tab.title}" cannot be resumed: its folder ${tab.cwd ? `${tilde(tab.cwd)} is gone` : 'is not recorded'}`);
+  if (inFrame(tab)) {
+    console.log(`${green('→')} ${tab.title}\n${dim(`  ${resumeCommand(tab)}`)}`);
+    if (process.stdin.isTTY) process.stdin.setRawMode(false);
+    process.chdir(tab.cwd);
+    process.argv.splice(2, Infinity, 'frame', 'resume', tab.sessionId);
+    return import('../lib/frame/cli.mjs');
+  }
   if (WINDOWS) {
     console.log(`${green('→')} ${tab.title}\n${dim(`  ${resumeCommand(tab)}`)}`);
     if (process.stdin.isTTY) process.stdin.setRawMode(false);
@@ -2192,7 +2178,7 @@ async function runPast(ctx, topic, opts = flags) {
     let rows, more = false, hit = 0;
     if (found) rows = found.map(({ session }) => ({ tab: session, top: true, fits: true }));
     else if (query) {
-      const key = decisionsKey(ctx.cfg, ctx.ai);
+      const key = writersKey(ctx.cfg);
       let extra = [];
       if (key) {
         status('looking for other words …');
@@ -2361,7 +2347,7 @@ async function runArtifacts(ctx, topic, opts = flags) {
     const link = artifactIn(query);
     if (link) rows = withRest(all.filter((t) => artifactIn(t.url) === link).map((tab) => ({ tab, score: 1 })), all, query);
     else if (query) {
-      const key = opts.noAi ? null : decisionsKey(ctx.cfg, ctx.ai), extra = key ? await otherWords(query, key, await languages(ctx.cfg)).catch(() => []) : [];
+      const key = opts.noAi ? '' : writersKey(ctx.cfg), extra = key ? await otherWords(query, key, await languages(ctx.cfg)).catch(() => []) : [];
       rows = withArtifacts(rankByWords(all, query, extra), all, query);
     } else rows = recentFirst(all);
     rows = rows.map((r, i) => ({ ...r, n: i + 1 }));
@@ -2410,11 +2396,16 @@ async function runArtifacts(ctx, topic, opts = flags) {
 //      the groups of artifacts are rows with "group":true and the id "group:<name>"; a search with "in":"<name>" lists one
 //      {"group":[ids],"name":"roadmap"} makes or adds to a group, {"ungroup":[ids],"name":…} takes out, {"dissolve":"<name>"}
 //      deletes it; each answers {"type":"grouped","group":"<the group to show, or none>"} or {"type":"failed","note":"…"}
-//      {"remove":[ids],"mode":"past"} closes those tabs (no mode), or deletes those sessions or artifacts. Send it only for what
+//      with "mode":"frames" the frames (lib/frame); a row's id is the frame's, "letter-…" or "back", and its "kind" says which. "go"
+//      goes to the tab its session is open in, or into it in a new tab. {"preview":"<id>","mode":"frames"} asks for what is in it
+//      {"compare":[id,id],"beside":"<id>"} says why those two give two results, in the place of the page of that one
+//      {"share":"<id>"} and {"make":"<id of a row, or nothing for the tab in front>","mode":"past"} do that in a new tab
+//      {"remove":[ids],"mode":"past"} closes those tabs (no mode), or deletes those sessions, artifacts or frames. Send it only for what
 //      the person has just confirmed; "shared":true when they were also told that other people can open the artifact. It answers
 //      {"type":"removed","ids":[done],"left":[not done],"note":"closed 2 tabs","why":"…","ask":[ids to confirm again]}
 // out  {"type":"page","page":"<artifact id>","state":"ready|loading|none","dir":"…","rev":1,"note":"…"} more than once while it is read
 //      {"type":"working","total":5,"outside":1,"tabs":{"ttys012":"3m"}} when that changes: where Claude is working, how long
+//      {"type":"news","count":2} when that changes: letters and frames from others that nobody has looked at yet
 //      {"type":"rows","id":3,"final":false,"rows":[…]} word match at once, then the model's answer with "final":true, or the same
 //      words again with "plain":true where AI is off
 //      {"type":"went"} / {"type":"gone"}   also the answer to {"start":[{"id":"…","mode":"artifacts"},…]}
@@ -2444,6 +2435,12 @@ async function serveTty(ctx) {
   process.on('SIGTERM', leave);
   process.stdout.on('error', () => {});
   const remove = async (ids, mode, sharedToo) => {
+    if (mode === 'frames') {
+      const { done, said, why } = (await framesHere()).remove(ids);
+      emit({ type: 'removed', ids: done, left: ids.filter((i) => !done.includes(i)), note: done.length ? said : undefined, why: why || undefined });
+      if (last.mode === mode && done.length) await ofFrames(last);
+      return;
+    }
     const list = { tabs, past: sessions, artifacts: art.tabs() }[mode] || [], items = list.filter((t) => ids.includes(itemId(t)));
     const r = await removeItems(mode, items, { sharedToo }).catch((e) => ({ done: [], shared: [], said: '', why: e.message }));
     const stay = (t) => !r.done.includes(itemId(t));
@@ -2461,10 +2458,33 @@ async function serveTty(ctx) {
   };
   ready.then(async () => { for (;;) { await watch().catch(() => {}); await sleep(2000); } });
 
+  // The tab the person is in. From a browser, say, it is the one they were in last.
+  const inFront = () => tabs.find((x) => x.front) || tabs.filter((x) => x.shown && !x.minimized).sort((a, b) => a.order - b.order)[0];
+  // The frames are read when their list is opened, and once the tabs are there: something can have come from somebody.
+  let shelf;
+  const inLinux = (t) => WINDOWS && !!(win.linuxOf(t.cwd) || t.sessionId && win.linuxOf(transcriptOf(t.sessionId))); // in WSL
+  const framesHere = () => (shelf ||= import('../lib/frame/list.mjs').then(({ framesList }) => framesList({
+    emit, goTo: focusTab, changed: () => { if (last.mode === 'frames') ofFrames(last); },
+    front: () => { const t = inFront(); return !t || inLinux(t) ? {} : { folder: t.cwd, session: t.typed ? t.sessionId : null }; },
+    run: async (folder, words) => existsSync(folder) && !!(await runInNewTab(folder, words, true)),
+    open: async (id) => (await openSessions()).get(id) || null,
+  })));
+  // asking: the model is asked too, so these rows are not the last ones
+  const ofFrames = async ({ id, q }, asking = false) => {
+    try { emit({ type: 'rows', id, final: !asking, plain: !asking, ...(await framesHere()).rows(q) }); } catch (e) { emit({ type: 'rows', id, final: true, note: e.message, rows: [] }); }
+  };
+  const askForNews = async () => { if (existsSync(process.env.FIINDZ_FRAMES || path.join(CONFIG_DIR, 'frames'))) await (await framesHere()).news(); };
+  ready.then(async () => { for (;;) { await askForNews().catch(() => {}); await sleep(60000); } });
+
   let timer, abort;
   const search = async (id, q, mode) => {
     abort = new AbortController();
     const { signal } = abort;
+    if (mode === 'frames') {
+      const found = await (await framesHere()).byMeaning(q).catch((e) => ({ note: e.message, rows: [] }));
+      if (!signal.aborted) emit({ type: 'rows', id, final: true, ...found });
+      return;
+    }
     if (mode === 'code') { // not in the index: the project may be newer than that
       rescan ||= ctx.rebuild(true).catch(() => {}).finally(() => { code = rescan = null; });
       await rescan;
@@ -2473,25 +2493,25 @@ async function serveTty(ctx) {
       emit({ type: 'rows', id, final: true, ...found });
       return;
     }
-    const key = decisionsKey(ctx.cfg, ctx.ai), until = AbortSignal.any([signal, AbortSignal.timeout(byWords(mode) ? 6000 : 15000)]);
+    const who = decider(ctx.cfg), until = AbortSignal.any([signal, AbortSignal.timeout(byWords(mode) ? 6000 : 15000)]);
     try {
-      if (!key && aiOff(ctx.cfg)) { emit({ type: 'rows', id, final: true, plain: true, ...matched(mode, q) }); return; }
-      if (!key) throw new Error('word match only: no OpenAI key');
+      if (!who || byWords(mode) && !SERVICES[who.id].writes) { emit({ type: 'rows', id, final: true, plain: true, ...matched(mode, q) }); return; }
+      if (!who.key) throw new Error(`word match only: no ${who.name} key`);
       if (byWords(mode)) {
-        if (!synonyms.has(q)) synonyms.set(q, await otherWords(q, key, await languages(ctx.cfg), until));
+        if (!synonyms.has(q)) synonyms.set(q, await otherWords(q, who.key, await languages(ctx.cfg), until));
         emit({ type: 'rows', id, final: true, ...matched(mode, q, synonyms.get(q)) });
         return;
       }
-      let { rows } = await rankByDecisions(mode === 'groups' ? inGroups() : tabs, q, key, { signal: until });
+      let { rows } = await rankByDecisions(mode === 'groups' ? inGroups() : tabs, q, who, { signal: until });
       if (mode === 'groups') rows = rankGroups(groups, q, rows);
       const weak = isWeak(rows), all = mode === 'groups' ? groups : tabs;
       emit({ type: 'rows', id, final: true, ranked: true, weak, ...(mode === 'groups' ? { note: weak ? undefined : howMany() } : { count: tabs.length }), rows: withRest(rows, all, q, weak).map(row) });
     } catch (e) {
       if (signal.aborted) return; // replaced by newer typing
-      emit({ type: 'rows', id, final: true, ...matched(mode, q), note: e.name === 'TimeoutError' ? 'OpenAI timed out; word match only' : e.message });
+      emit({ type: 'rows', id, final: true, ...matched(mode, q), note: e.name === 'TimeoutError' ? `${who.name} timed out; word match only` : e.message });
     }
   };
-  const byWords = (mode) => mode === 'past' || mode === 'artifacts'; // ranked on this machine; only the search goes to OpenAI
+  const byWords = (mode) => mode === 'past' || mode === 'artifacts'; // ranked on this machine; only the search goes to OpenAI, and nothing to the others
   // The artifacts on screen again, after the list or a page came in: the same question, no new request to OpenAI.
   // The groups of artifacts, the one with the newest artifact first.
   let broken = false;
@@ -2530,12 +2550,14 @@ async function serveTty(ctx) {
   const goOn = async (tab) => {
     const open = (await openSessions()).get(tab.sessionId);
     if (open) return open.tty ? focusTab(open.tty) : false;
-    return !!tab.cwd && existsSync(tab.cwd) && !!(await runInNewTab(tab.cwd, resumeWords(tab)));
+    if (!tab.cwd || !existsSync(tab.cwd)) return false;
+    return inFrame(tab) ? (await framesHere()).resume(tab.sessionId, tab.cwd) : !!(await runInNewTab(tab.cwd, resumeWords(tab)));
   };
   const go = async (id, mode, back) => {
     if (!mode) return focusTab(id);
     if (mode === 'groups') { const g = groups?.find((x) => x.key === id); return !!g && showGroup(g, windows); }
     if (mode === 'code') return !!code?.some((e) => e.path === id) && existsSync(id) && !!(await runInNewTab(id));
+    if (mode === 'frames') return (await framesHere()).go(id);
     if (mode === 'artifacts') {
       const a = art.tabs().find((x) => x.key === id);
       if (a && back) { await read(); const [m] = makers(sessions, artifactIn(a.url)); return !!m && goOn(m.session); }
@@ -2564,7 +2586,7 @@ async function serveTty(ctx) {
     try { m = JSON.parse(line); } catch { continue; }
     await ready;
     if (Array.isArray(m.start)) { emit((await start(m.start).catch(() => false)) ? { type: 'went' } : { type: 'gone', note: 'could not start a session from these' }); continue; }
-    const mode = ['past', 'groups', 'code', 'artifacts'].includes(m.mode) ? m.mode : null;
+    const mode = ['past', 'groups', 'code', 'artifacts', 'frames'].includes(m.mode) ? m.mode : null;
     if (m.split) {
       const chosen = m.split.map((tty) => tabs.find((t) => t.tty === tty)).filter(Boolean), note = chosen.length ? await splitTabs(chosen) : 'those tabs have been closed';
       if (!note) nameGroup(GROUPS_FILE, String(m.name || '').trim(), chosen, tabs);
@@ -2576,7 +2598,18 @@ async function serveTty(ctx) {
       emit({ type: 'page', page: m.preview, state: 'group', note: [...titles.slice(0, 18), ...(titles.length > 18 ? [`and ${titles.length - 18} more`] : [])].join('\n') });
       continue;
     }
+    if (m.preview && mode === 'frames' || m.compare) {
+      const id = m.preview || m.beside;
+      framesHere().then((f) => (m.compare ? f.compare(m.compare, id) : f.show(id))).catch((e) => emit({ type: 'page', page: id, state: 'none', note: e.message }));
+      continue;
+    }
     if (m.preview) { art.show(m.preview); continue; }
+    if (m.share || typeof m.make === 'string') {
+      const t = !m.make ? inFront() : (mode === 'past' ? sessions : tabs)?.find((x) => itemId(x) === m.make);
+      const done = framesHere().then((f) => (m.share ? f.share(m.share) : f.make(t?.typed ? { id: t.sessionId, folder: t.cwd, linux: inLinux(t) } : null)));
+      emit(await done.then((ok) => (ok ? { type: 'went' } : { type: 'gone', note: 'could not open a tab in that folder' }), (e) => ({ type: 'gone', note: e.message })));
+      continue;
+    }
     if (m.remove) { if (mode !== 'code' && mode !== 'groups') removing = removing.then(() => remove(m.remove, mode || 'tabs', m.shared === true)); continue; }
     if (m.group || m.ungroup || m.dissolve) {
       try {
@@ -2585,11 +2618,17 @@ async function serveTty(ctx) {
       } catch (e) { emit({ type: 'failed', note: e.message }); }
       continue;
     }
-    if (m.go) { let why; emit((await go(m.go, mode, m.back === true).catch((e) => { if (WINDOWS) why = e.message; return false; })) ? { type: 'went' } : { type: 'gone', note: mode === 'code' ? 'could not open a tab in that folder' : mode === 'artifacts' ? why || (m.back ? 'could not continue that session' : 'could not open the browser') : why }); continue; }
+    if (m.go) { let why; emit((await go(m.go, mode, m.back === true).catch((e) => { if (WINDOWS || mode === 'frames') why = e.message; return false; })) ? { type: 'went' } : { type: 'gone', note: mode === 'code' ? 'could not open a tab in that folder' : mode === 'artifacts' ? why || (m.back ? 'could not continue that session' : 'could not open the browser') : why }); continue; }
     clearTimeout(timer);
     abort?.abort();
     const q = String(m.q || '').trim();
     last = { id: m.id, q, mode, in: m.in || null };
+    if (mode === 'frames') {
+      const asking = !!q && (await framesHere().then((f) => f.asks(), () => false));
+      await ofFrames(last, asking);
+      if (asking) timer = setTimeout(search, m.now ? 0 : SERVE_PAUSE, m.id, q, mode);
+      continue;
+    }
     if (mode === 'artifacts') {
       if (!reading) read().then(() => { if (last.mode === mode && art.tabs().length) answer(last); }, () => {});
       art.refresh();
@@ -2716,25 +2755,32 @@ async function setHotkey(keys) {
   } catch (e) { clearStatus(); fail(e.message); }
 }
 
-// fiindz --ai [on|off]: whether anything may go to OpenAI. Turning it on first says what that is, and asks.
+// fiindz --ai [on|off|openai|gemini|jev]: whether anything may go to a model, and to whose. Turning it on first says what that is, and asks.
 async function runAi(cfg, how) {
-  const now = cfg.ai === true;
-  if (how === 'off') { try { await keep({ ai: false }); } catch (e) { return fail(e.message); } return console.log('AI is off: nothing goes to OpenAI.'); }
+  if (how === 'off') { try { await keep({ ai: false }); } catch (e) { return fail(e.message); } return console.log('AI is off: nothing goes to a model.'); }
+  const was = askedOf(cfg), id = SERVICES[how] ? how : SERVICES[was] ? was : 'openai', { name, whose, writes, note } = SERVICES[id];
+  const on = cfg.ai === true && !!SERVICES[was], now = on && id === was, all = now && cfg.aiFrames === true; // the frames came later
   const sent = [
     ['looking up a project', 'what you type, and of the projects that could be meant the folder, package name, README heading, whether it runs or is a copy, which file sets its port and the day of the last change'],
-    ['naming a project', 'when it is shown for the first time: its folder and the three above it, package name and description, README heading and page title'],
+    writes && ['naming a project', 'when it is shown for the first time: its folder and the three above it, package name and description, README heading and page title'],
     ['searching the open tabs', "what you type, the time, and of every tab the title, folder, program, time of last use, latest recap (or Claude's last answer) and what you typed in it, shortened. Keys and passwords are masked by pattern, which can miss some"],
-    ['past sessions, artifacts', 'only what you type in the search, and which languages you use'],
-  ];
-  console.log(fitted(`AI is ${now ? green('on') : yellow('off')}. When it is on, fiindz sends this to OpenAI, with your key:\n\n${sent.map(([what, words]) => `  ${bold(what)}${' '.repeat(28 - what.length)}${words}`).join('\n')}\n`, Math.min(process.stdout.columns || 120, 120)));
-  if (how === 'show') return console.log(dim(now ? 'fiindz --ai off turns it off' : 'fiindz --ai on turns it on'));
-  if (!now && !flags.yes) {
-    if (!process.stdin.isTTY || !process.stdout.isTTY) return fail('run fiindz --ai on in a terminal, or add --yes');
-    if (!/^y(es)?$/i.test((await askLine(`turn it on? ${dim('[y/N]')} `)).trim())) return console.log(dim('it stays off.'));
+    writes && ['past sessions, artifacts', 'only what you type in the search, and which languages you use'],
+    ['searching the frames', 'what you type, and the title and purpose of each frame, when the words alone do not find one. Those of others only after you have looked at them'],
+    ['sorting your sessions', 'the topic, and of every session in its folders the title, folders, latest recap and what you typed, shortened. Masked as above, with e-mail addresses, phone numbers and bank accounts'],
+    ['making a frame', 'the same of its session, and the commands that ran, the names of its files, MCP servers and skills and the addresses of the pages it opened, to mark what belongs in. Masked like the sessions'],
+  ].filter(Boolean);
+  const is = `AI is ${on ? `${green('on')}, with ${SERVICES[was].name}` : yellow('off')}${now && !all ? ', but not for frames yet' : ''}`, said = [!writes && `${name} decides here and writes nothing. So fiindz names projects by itself, and in past sessions and artifacts it looks only for the words you type: nothing is sent for these two.`, note].filter(Boolean);
+  const wide = Math.min(process.stdout.columns || 120, 120);
+  console.log(fitted(`${is}. ${now ? '' : on ? `With ${name} ` : 'When it is on, '}fiindz sends this to ${whose}, with your key:\n\n${sent.map(([what, words]) => `  ${bold(what)}${' '.repeat(28 - what.length)}${words}`).join('\n')}\n${said.map((s) => `\n${s}\n`).join('')}`, wide));
+  if (how === 'show') return console.log(dim(`${all ? 'fiindz --ai off turns it off' : now ? 'fiindz --ai on turns it on for frames too, fiindz --ai off turns it off' : 'fiindz --ai on turns it on'}\nto ask another one: ${Object.keys(SERVICES).filter((x) => x !== id).map((x) => `fiindz --ai ${x}`).join(', ')}`));
+  if (!all && !flags.yes) {
+    if (!process.stdin.isTTY || !process.stdout.isTTY) return fail(`run fiindz --ai ${how} in a terminal, or add --yes`);
+    if (!/^y(es)?$/i.test((await askLine(`turn it on${now ? ' for frames too' : on ? `, with ${name} instead of ${SERVICES[was].name}` : ''}? ${dim('[y/N]')} `)).trim())) return console.log(dim(on ? 'it stays as it is.' : 'it stays off.'));
   }
-  try { await keep({ ai: true }); } catch (e) { return fail(e.message); }
-  const ai = aiSettings({ ...cfg, ai: true });
-  console.log(ai.enabled ? `${green('AI is on')} · key from ${ai.source}` : `${green('AI is on')}, but there is ${ai.why}`);
+  const chosen = { ai: true, aiFrames: true, ...(id !== was && { aiWith: id }) };
+  try { await keep(chosen); } catch (e) { return fail(e.message); }
+  const ai = aiSettings({ ...cfg, ...chosen }), turned = green(`AI is on, with ${name}`), has = Object.keys(SERVICES).filter((x) => x !== id && keyFor(cfg, x).key);
+  console.log(fitted(ai.enabled ? `${turned} · key from ${ai.source}` : `${turned}, but there is ${ai.why}${has.map((x) => `. There is one for ${SERVICES[x].name}: fiindz --ai ${x}`).join('')}`, wide));
 }
 
 async function setAlias(cfg, args) {
@@ -2748,6 +2794,13 @@ async function setAlias(cfg, args) {
   console.log(name ? `${bold(name)} ${dim('→')} ${root}` : `alias cleared for ${root}`);
 }
 
+// The panel of a Mac is made by fiindz --panel on, and stays as it was made when fiindz is updated. Is it the one of this fiindz?
+function panelOnMac() {
+  const read = (file) => { try { return readFileSync(file); } catch { return ''; } };
+  const has = String(read(path.join(os.homedir(), 'Applications', 'Fiindz Panel.app', 'Contents', 'Info.plist')));
+  const made = createHash('sha256').update(read(path.join(path.dirname(SELF), '..', 'panel', 'Panel.swift'))).digest('hex').slice(0, 16);
+  return !has ? 'off (fiindz --panel on)' : has.includes(`<string>${made}</string>`) ? 'on · Option+F' : yellow('on, but older than this fiindz: fiindz --panel on makes it again');
+}
 async function doctor(ctx) {
   const idx = readJSON(INDEX_FILE, null);
   const lines = [
@@ -2756,9 +2809,10 @@ async function doctor(ctx) {
     `roots   ${(ctx.cfg.roots || []).join(', ')}${ctx.cfg.exclude?.length ? dim(`  (excluding ${ctx.cfg.exclude.join(', ')})`) : ''}`,
     idx ? `index   ${idx.entries.length.toLocaleString()} projects from ${idx.files.toLocaleString()} config files · built ${ago(Date.now() - idx.builtAt)} in ${(idx.ms / 1000).toFixed(1)}s`
         : `index   ${yellow('not built yet')} (runs on first lookup, or: fiindz --reindex)`,
-    ctx.ai.enabled ? `AI      ${green('on')} · model ${ctx.ai.model} · key from ${ctx.ai.source} · used for ties, loose queries and names`
+    ctx.ai.enabled ? `AI      ${green('on')} · model ${ctx.ai.model} · key from ${ctx.ai.source} · used for ties, loose queries ${ctx.ai.writes ? 'and names' : 'and open tabs'}${aiForFrames(ctx.cfg) ? ', and for frames' : ' · not for frames yet (fiindz --ai on)'}`
                    : `AI      ${yellow('off')} (${ctx.ai.why}) · exact lookups still work`,
     `names   ${Object.keys(ctx.names).length} learned · ${Object.keys(ctx.cfg.aliases).length} aliases`,
+    ...(process.platform === 'darwin' ? [`panel   ${panelOnMac()}`] : []),
     ...(WINDOWS ? (await win.report()).map(([word, what, ok]) => `${word.padEnd(8)}${ok === false ? yellow(what) : what}`) : []),
   ];
   console.log(lines.join('\n'));
@@ -2783,6 +2837,8 @@ const HELP = (WINDOWS ? forWindows : (t) => t)(`fiindz: every Claude Code sessio
                                 In these lists Ctrl-X selects the tab to close, or the session (to the Trash) or artifact
                                 (for good) to delete; select more the same way, then Enter does it and Esc keeps them
   fiindz https://claude.ai/artifact/…   from the link of an artifact back to the Claude Code session that made it
+  fiindz frame                  how you get to a result, kept as a frame: its data, decisions, steps and sessions. Share it,
+                                go into the one of someone else and back to yours; fiindz frame --help has all of it
   fiindz busy                   the open Claude sessions in which Claude is working now (--watch keeps it up to date)
   fiindz --ls                   every running dev server, numbered #1, #2 …
   fiindz --dev [3000-9999]      running dev ports in a range (default 3000-9999), numbered
@@ -2804,26 +2860,29 @@ options
                       1,3 or '#1,#3'. --yes skips the prompt, --force sends SIGKILL to leftovers
   --active, -r [PERIOD] [DIR]  --all also scans data/, public/, logs/ …; --why shows the last file
   --reindex     re-scan your folders now
-  --ai on|off   let fiindz use an OpenAI model with your key. Off until you turn it on; it says first what is sent
-  --no-ai       skip the OpenAI step for this run
+  --ai on|off   let fiindz ask OpenAI, with your key. Off until you turn it on; it says first what is sent
+  --ai gemini   the same with Gemini of Google, and --ai jev with Jev of TypeSafe. These two decide and
+                write nothing. --ai openai goes back
+  --no-ai       ask none of them for this run
   --alias <path> <name>    pin a display name (omit the name to clear it)
-  --doctor      show config, index and AI status
-  --panel on|off   the Option+F panel over any Terminal tab: open tabs, past sessions, codebases, groups, artifacts
+  --doctor      show config, index, AI status and panel
+  --panel on|off   the Option+F panel over any Terminal tab: open tabs, past sessions, codebases, groups, artifacts, frames
 
 How it decides: a process listening on the port wins (lsof → its working folder →
 the project root). Otherwise it uses an index of port settings in your projects
 (dev/start scripts, .env PORT, vite/astro server.port, docker compose, wrangler).
-With AI turned on an OpenAI model breaks ties, reads loose descriptions and names projects.
+With AI turned on a model breaks ties and reads loose descriptions: OpenAI's, which names
+projects too, Gemini or Jev, whichever you chose.
 fiindz --ai lists what it sees: folders, package names, README headings and the like, no code.
 tty is different: it sends each tab's title, folder, latest recap and the prompts
-you typed there (shortened, credentials masked) to the OpenAI Decisions API.
+you typed there (shortened, credentials masked).
 With AI off it matches words on this machine only.
 past searches the sessions on this machine. Only the words you type go to OpenAI, for
-synonyms and translations; nothing from a session does (AI off: nothing at all).
+synonyms and translations; nothing from a session does (AI off, or with Gemini or Jev: nothing at all).
 artifacts works the same way. The list and the pages come from claude.ai through Claude Code
 (claude -p, signed in as you, reading only) and are kept in ~/.cache/fiindz/artifacts.
 
-config  ~/.config/fiindz/config.json   (roots, exclude, aliases, model, ai, languages, resumeArgs, browser, decisionsKeyFile)
+config  ~/.config/fiindz/config.json   (roots, exclude, aliases, ai, aiWith, openaiKeyFile, geminiKeyFile, jevKeyFile, languages, resumeArgs, browser)
 cache   ~/.cache/fiindz/
 
 by Hochien Wu`);
@@ -2906,6 +2965,10 @@ async function main() {
   if (WINDOWS && flags.json && !process.stdout.isTTY) { // see printPaths; JSON can do without those letters
     const { log } = console;
     console.log = (s) => log(String(s).replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`));
+  }
+  if (/^frames?$/i.test(process.argv[2] || '')) { // has words and options of its own
+    if (flags.noAi) { process.env.FIINDZ_AI = '0'; process.argv = process.argv.filter((a) => a !== '--no-ai'); }
+    return import('../lib/frame/cli.mjs');
   }
   if (flags.help) return console.log(fitted(HELP));
   if (flags.version) return console.log(VERSION);

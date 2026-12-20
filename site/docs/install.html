@@ -20,9 +20,10 @@
 <details class="toc" open><summary>All pages</summary>
 <nav aria-label="Manual"><h2>Start</h2><ul><li><a href="what-is-fiindz.html">What is fiindz</a></li><li><a href="install.html" aria-current="page">Install</a><ul><li><a href="#on-a-mac">On a Mac</a></li><li><a href="#on-windows">On Windows</a></li><li><a href="#on-linux">On Linux</a></li><li><a href="#why-the-flag">Why the flag</a></li><li><a href="#from-source">From source</a></li><li><a href="#better-search-with-your-own-key">Better search, with your own key</a></li><li><a href="#update-and-remove">Update and remove</a></li></ul></li><li><a href="around-the-panel.html">Around the panel</a></li></ul>
 <h2>Use</h2><ul><li><a href="find-a-session.html">Find a session</a></li><li><a href="look-at-artifacts.html">Look at artifacts</a></li><li><a href="start-something-new.html">Start something new</a></li><li><a href="group-and-tidy-up.html">Group and tidy up</a></li><li><a href="ports-and-servers.html">Ports and servers</a></li></ul>
+<h2>Together</h2><ul><li><a href="frames.html">Frames</a></li><li><a href="share-frames.html">Share frames</a></li></ul>
 <h2>Reference</h2><ul><li><a href="windows.html">On Windows</a></li><li><a href="what-leaves-your-computer.html">What leaves your computer</a></li><li><a href="what-works-with-what.html">What works with what</a></li><li><a href="files.html">Files and settings</a></li></ul>
 <h2>Terminal</h2><ul><li><a href="finding-a-terminal-tab.html">Finding a terminal tab</a></li><li><a href="continuing-a-past-session.html">Continuing a past session</a></li><li><a href="usage.html">All commands</a></li><li><a href="stopping-servers.html">Stopping servers</a></li><li><a href="opening-tabs.html">Opening tabs</a></li><li><a href="active-codebases.html">Active codebases</a></li></ul>
-<h2>In depth</h2><ul><li><a href="optionf-panel.html">The panel</a></li><li><a href="tabs-in-their-own-window.html">Tabs in their own window</a></li><li><a href="groups-one-window-at-a-time.html">Groups of tabs</a></li><li><a href="artifacts.html">Artifacts</a></li><li><a href="how-it-decides.html">How it decides</a></li></ul></nav>
+<h2>In depth</h2><ul><li><a href="optionf-panel.html">The panel</a></li><li><a href="tabs-in-their-own-window.html">Tabs in their own window</a></li><li><a href="groups-one-window-at-a-time.html">Groups of tabs</a></li><li><a href="artifacts.html">Artifacts</a></li><li><a href="frames-and-sharing-them.html">Frames, and sharing them</a></li><li><a href="how-it-decides.html">How it decides</a></li></ul></nav>
 </details>
 </aside>
 <main id="text" data-as-it-is>
@@ -42,11 +43,11 @@ fiindz.cmd --panel on</code></pre>
 <img src="img/windows.jpg" alt="The panel over Windows Terminal on Windows 11: a search for menu finds the session about the menu of the café" loading="lazy">
 <p>The first run takes a few seconds, because fiindz makes its Windows part on your computer with the C# compiler that Windows has on board. Nothing else is downloaded, and Git is not needed.</p>
 <p><strong>Why <code class="one">.cmd</code>?</strong> A fresh Windows does not let PowerShell run scripts, and npm puts one in front of every command it installs. The <code class="one">.cmd</code> next to it always works. To leave it out, allow scripts for yourself: <code>Set-ExecutionPolicy -Scope CurrentUser RemoteSigned</code>.</p>
-<p><strong>Work in WSL?</strong> Install fiindz on Windows. It sees the sessions, servers and folders of a Linux that is running.</p>
+<p><strong>Work in WSL?</strong> Install fiindz on Windows. It sees the sessions, servers and folders of a Linux that is running. To make <a href="frames.html">frames</a> of the sessions in there, install it in that Linux too.</p>
 <p>What is different from a Mac, and what Windows does not let fiindz do, is under <a href="windows.html">Windows</a>.</p>
 <h2 id="on-linux"><a href="#on-linux">On Linux</a></h2>
 <pre tabindex="0" class="sh"><code>npm install -g --allow-git=all github:embit087/fiindz</code></pre>
-<p>The panel is for macOS and Windows. The command works on Linux without it: which project is behind a port, what is running, stopping servers, finding and continuing past sessions.</p>
+<p>The panel is for macOS and Windows. The command works on Linux without it: which project is behind a port, what is running, stopping servers, finding and continuing past sessions, and <a href="frames.html">frames</a>, which <code class="one">fiindz frame</code> shows as a list in the terminal.</p>
 <img src="img/linux-install.png" alt="fiindz on a fresh Ubuntu 24.04" loading="lazy">
 <p><code class="one">lsof</code> and <code class="one">ps</code> do not have to be there.</p>
 <img src="img/linux-port.png" alt="Which project is behind port 3000, and what else runs" loading="lazy">
@@ -60,9 +61,13 @@ npm test</code></pre>
 <h2 id="better-search-with-your-own-key"><a href="#better-search-with-your-own-key">Better search, with your own key</a></h2>
 <p>Word search works as it is. With an OpenAI key in <code class="one">OPENAI_API_KEY</code> fiindz also understands descriptions:</p>
 <pre tabindex="0" class="sh"><code>fiindz --ai on</code></pre>
-<p>It prints exactly what it would send and waits for a yes.</p>
+<p>With a key for <a href="https://ai.google.dev/gemini-api/docs/decisions">Gemini</a> in <code class="one">GEMINI_API_KEY</code>, or for <a href="https://docs.typesafe.ai">Jev</a> in <code class="one">TYPESAFE_API_KEY</code>, it is one of these:</p>
+<pre tabindex="0" class="sh"><code>fiindz --ai gemini
+fiindz --ai jev</code></pre>
+<p>Each of them prints exactly what it would send and waits for a yes.</p>
 <h2 id="update-and-remove"><a href="#update-and-remove">Update and remove</a></h2>
-<p>Run the install line again to update. To remove it: <code class="one">fiindz --panel off</code>, then <code class="one">npm uninstall -g fiindz</code>.</p>
+<p>To update, run the install lines again, on a Mac both of them: the first one brings the new command, the second one makes the panel again. <code class="one">fiindz --doctor</code> tells you when the panel is older than the command.</p>
+<p>To remove it: <code class="one">fiindz --panel off</code>, then <code class="one">npm uninstall -g fiindz</code>.</p>
 <nav class="next" aria-label="More"><a href="what-is-fiindz.html"><small>Previous</small>What is fiindz</a><a href="around-the-panel.html"><small>Next</small>Around the panel</a></nav>
 </main>
 </div>

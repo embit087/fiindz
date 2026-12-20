@@ -36,7 +36,7 @@ test('it finds a project, its server, and stops it', { timeout: 120000 }, async 
 test('the second command turns the panel on', { skip: !WINDOWS && !MAC && 'there is no panel for Linux', timeout: 300000 }, async () => {
   const r = type(panelOn); assert.equal(r.code, 0); assert.match(r.out, WINDOWS ? /panel on: press Alt\+Shift\+Z, in any program/ : /panel on: press Option\+F in any Terminal tab/);
   if (WINDOWS) { assert.match(type(`${fiindz} --doctor`).out, /panel +on · Alt\+Shift\+Z/); assert.match(run('fiindz panel'), /fiindz\.exe/); }
-  else { await new Promise((r) => setTimeout(r, 2000)); assert.match(execFileSync('ps', ['-A', '-o', 'comm='], { encoding: 'utf8' }), /Fiindz Panel\.app/); }
+  else { assert.match(type(`${fiindz} --doctor`).out, /panel +on · Option\+F/); await new Promise((r) => setTimeout(r, 2000)); assert.match(execFileSync('ps', ['-A', '-o', 'comm='], { encoding: 'utf8' }), /Fiindz Panel\.app/); }
 });
 test('the commands under "Remove it" leave nothing running and nothing behind', { timeout: 120000 }, () => {
   const line = WINDOWS ? (l) => l.replace(/^(fiindz|npm)\b/, '$1.cmd') : (l) => l;

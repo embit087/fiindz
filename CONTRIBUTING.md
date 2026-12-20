@@ -5,7 +5,7 @@ Bug reports, small fixes and "it broke on my machine" are all welcome. For anyth
 ```sh
 git clone https://github.com/embit087/fiindz && cd fiindz
 npm link        # `fiindz` now runs this folder
-npm test        # about ten seconds
+npm test        # a minute and a half, up to three on Windows
 ```
 
 That is the whole setup. There is no build step and there are no dependencies, and both are meant to stay that way. If something needs a package, it probably needs to be smaller.
@@ -17,6 +17,9 @@ That is the whole setup. There is no build step and there are no dependencies, a
 | `bin/fiindz.mjs` | every command, and `fiindz tty --serve`, the service behind both panels |
 | `lib/tty.mjs`, `lib/artifacts.mjs`, `lib/scope.mjs` | tabs and sessions, claude.ai artifacts, starting a session from what was picked |
 | `lib/linux.mjs`, `lib/win.mjs` | what Linux and Windows do differently |
+| `lib/ask.mjs` | every question to a model, for OpenAI, Gemini and Jev |
+| `lib/frame/` | frames: `cli.mjs` has the commands, `app.mjs` what they do, `list.mjs` the list in the panel, `shell.mjs` what was typed into a shell, `server.mjs` and `keys.mjs` the server and every lock |
+| `worker/` | the same server as a Cloudflare Worker |
 | `panel/Panel.swift` | the Mac panel |
 | `windows/` | the Windows panel (`Panel.cs`, `Panel.xaml`, `Pages.cs`) and what talks to Windows (`Helper.cs`) |
 | `docs/` | `GUIDE.md` and `MANUAL.md`, which `npm run docs` turns into fiindz.com/docs |
@@ -28,9 +31,13 @@ The Windows part is C# 5, because that is what the compiler in every Windows spe
 
 ## Tests
 
-`npm test` runs on macOS, Linux and Windows: an empty home folder, made-up projects and sessions, a real server, and a stand-in for OpenAI that writes down what it is sent. If your change sends something new, `test/ai.test.mjs` and the table in the manual have to know about it.
+`npm test` runs on macOS, Linux and Windows: an empty home folder, made-up projects and sessions, a real server, and a stand-in for OpenAI, Gemini and Jev that writes down what it is sent. Frames have two made-up people, Ada and Ben, with accounts, data and opinions of their own; `test/frame/made-up/` is where they live. If your change sends something new, `test/ai.test.mjs` and the table in the manual have to know about it.
 
 `npm run test:windows` and `npm run test:mac` are the big ones. They open Windows Terminal or Terminal with made-up Claude Code sessions, press the real keys, and save a picture of every step. They take the screen, the keyboard and your settings of Claude Code, and the Windows one closes every tab it finds, so both refuse to start unless `CI` is set. Do that only in a virtual machine you do not love, or let GitHub do it: all of this runs on every push, on macOS, Ubuntu, Windows Server 2025 and Windows 11, with Node 20 and the current LTS. The pictures are attached to each run. What those machines cannot show is a Windows that asks before something runs as administrator, because on them everything does. If your change is about that, please try it on your own.
+
+Two need something that you may not have. `FIINDZ_TEST_CLAUDE=1 node --test test/frame/fence.test.mjs` takes the real Claude Code into the frame of somebody else and makes it want your keys, your notes and a call home. It costs nothing, because a stand-in gives the orders. With `FIINDZ_TEST_LINK=1` as well, the home folder is a link, as it often is at a company. `FIINDZ_TEST_WORKER=1 node --test test/frame/server.test.mjs` asks the Worker what the server is asked, and needs `wrangler`. GitHub runs both, the first one inside WSL too.
+
+In all of these Ada and Ben share one computer. A branch called `release/…` also gives each of them their own, with different systems, and puts the server on a third, over the internet: `test/frame/apart.mjs`. `node test/frame/apart.mjs here` tries the same on yours.
 
 Please add a test for what you fix. The best ones read like the bug report.
 

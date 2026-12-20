@@ -1,7 +1,7 @@
 {
   "name": "fiindz",
-  "version": "0.16.0",
-  "description": "Manage Claude Code sessions and artifacts across every window, from one panel over Terminal on macOS and Windows Terminal on Windows 11. Also finds the project behind a port, on macOS, Windows and Linux.",
+  "version": "0.17.0",
+  "description": "Manage Claude Code sessions and artifacts across every window, from one panel over Terminal on macOS and Windows Terminal on Windows 11. Keeps how you got to a result, and shares it with somebody who wants the same one. Also finds the project behind a port, on macOS, Windows and Linux.",
   "author": "Hochien Wu (https://hochienwu.com)",
   "homepage": "https://fiindz.com",
   "repository": {
@@ -29,6 +29,9 @@
     "artifacts",
     "sessions",
     "terminal",
+    "collaboration",
+    "end-to-end-encryption",
+    "mcp-server",
     "windows-terminal",
     "macos",
     "windows",
@@ -40,9 +43,9 @@
   ],
   "private": true,
   "scripts": {
-    "test": "node --test test/fiindz.test.mjs test/ai.test.mjs",
-    "test:windows": "node --test --test-concurrency=1 --test-reporter=spec test/windows/commands.test.mjs test/windows/lists.test.mjs test/windows/panel.test.mjs",
-    "test:mac": "node --test --test-reporter=spec test/mac/panel.test.mjs",
+    "test": "node --test test/fiindz.test.mjs test/ask.test.mjs test/ai.test.mjs test/frame/list.test.mjs test/frame/shell.test.mjs test/frame/pack.test.mjs test/frame/panel.test.mjs test/frame/frames.test.mjs test/frame/versions.test.mjs test/frame/places.test.mjs test/frame/people.test.mjs test/frame/server.test.mjs test/frame/mcp.test.mjs",
+    "test:windows": "node --test --test-concurrency=1 --test-reporter=spec test/windows/commands.test.mjs test/windows/lists.test.mjs test/windows/panel.test.mjs test/together.test.mjs",
+    "test:mac": "node --test --test-concurrency=1 --test-reporter=spec test/mac/panel.test.mjs test/together.test.mjs",
     "docs": "node docs/build.mjs",
     "deploy": "node docs/build.mjs && wrangler deploy --config deploy/wrangler.jsonc",
     "tour": "node brand/tour/make.mjs"

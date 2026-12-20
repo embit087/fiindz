@@ -1,16 +1,33 @@
-// A stand-in for the Claude API: answers every question with a canned line. In billing it publishes an artifact first (mcp.mjs).
-// Nothing leaves the machine.
+// A stand-in for the Claude API: answers every question with a canned line. In billing it publishes an artifact first (mcp.mjs), and
+// for the revenue of the shop it has the program of the shop run. Nothing leaves the machine.
 import http from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 const port = Number(process.argv[2] || 4599), log = process.argv[3] || null;
-const ANSWERS = [[/checkout/i, 'Fix checkout bug', 'The cart total was rounded twice. Fixed in cart.js, tests pass.'],
+const ANSWERS = [[/revenue/i, 'Monthly revenue', 'The revenue comes from report.mjs and the orders.'],
+  [/checkout/i, 'Fix checkout bug', 'The cart total was rounded twice. Fixed in cart.js, tests pass.'],
   [/invoice/i, 'Export invoices as PDF', 'Invoices now export as PDF, one file per month.'],
   [/roadmap/i, 'Draft the roadmap', 'A first roadmap with four quarters is in roadmap.md.'],
   [/café|müller|北/i, 'Müller café menu', 'The menu page shows 北 and ü correctly now.']];
 const BILLING = path.join(process.platform === 'win32' ? 'C:\\made up' : path.join(os.homedir(), 'made up'), 'billing');
+// The revenue of a month (test/frame/made-up/dataset.mjs): Claude Code is told to read the frame it was started in, if there is one, and to
+// run the last step of it, else the program with what the person has said about it. The answer is what came out. So the number on the
+// screen is the one that this folder, these files and these words give. A letter about the frame is read first, and repeated in the
+// answer. → a call of a tool, or the answer
+const typed = (m) => (m.role !== 'user' ? [] : typeof m.content === 'string' ? [m.content] : m.content.filter((b) => b.type === 'text').map((b) => b.text)).filter((t) => !/^\s*<system-reminder>/.test(t));
+const cameOut = (m) => (Array.isArray(m.content) ? m.content : []).filter((b) => b.type === 'tool_result').map((b) => (typeof b.content === 'string' ? b.content : (b.content || []).map((c) => c.text || '').join('\n')));
+function revenue(messages) {
+  const said = messages.flatMap(typed).join('\n'), now = messages.slice(messages.findLastIndex((m) => typed(m).length)), results = now.flatMap(cameOut).map((r) => r.replace(/^\s*\d+[→\t]/gm, '')), last = results.at(-1) || '', page = said.match(/^Read (.+?frame\.md) first/m)?.[1];
+  const [, letter, who] = typed(now[0] || {}).join('\n').match(/^Read (.+?letter-\w+\.md)\. (\S+) asks/m) || [];
+  const run = (command) => ({ name: 'Bash', input: { command, description: 'The revenue of a month' } }), number = last.match(/Revenue (\d{4}-\d\d): ([\d.]+) EUR from (\d+) orders/);
+  if ((letter || page) && !results.length) return { name: 'Read', input: { file_path: letter || page } };
+  if (!letter && page && results.length === 1) return run(last.split('\n').filter((l) => /report\.mjs .*--month/.test(l)).at(-1) || 'echo no step');
+  if (number) return `${letter ? `${who} asks: ${results[0].match(/^(--- \w{10})\n([^]+?)\n\1$/m)?.[2]} ` : ''}The revenue of ${number[1]} is ${number[2]} EUR, from ${number[3]} orders.`;
+  if (results.length === (letter ? 1 : 0)) return run(`node report.mjs ~/exports/orders.csv --month 2026-11 --date ${/\bpaid\b/.test(said) ? 'paid --tax without --refunds minus' : 'ordered --tax with --refunds keep'}`);
+  return `That did not work: ${last.slice(0, 300)}`;
+}
 const pick = (t) => ANSWERS.find(([re]) => re.test(t)) || [null, 'Say hello', 'Hello. Everything here is made up.'];
 http.createServer((req, res) => {
   let body = '';
@@ -22,14 +39,14 @@ http.createServer((req, res) => {
     if (log) appendFileSync(log, `${req.method} ${req.url} model=${j.model} stream=${j.stream} tools=${j.tools?.length || 0} title=${wantsTitle} fmt=${JSON.stringify(j.output_config || j.output_format || null)?.slice(0, 200)}\n`);
     if (!req.url.startsWith('/v1/messages')) { res.writeHead(req.url.startsWith('/api/hello') ? 200 : 404, { 'content-type': 'application/json' }); return res.end('{"message":"hello"}'); }
     if (req.url.includes('count_tokens')) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end('{"input_tokens":10}'); }
-    const text = wantsTitle ? JSON.stringify({ title }) : answer;
+    const sum = /revenue/i.test(all) && j.tools?.length ? revenue(j.messages) : null, text = wantsTitle ? JSON.stringify({ title }) : typeof sum === 'string' ? sum : answer;
     if (/stay busy/i.test(all) && !wantsTitle) await new Promise((r) => setTimeout(r, 240e3));
     // Claude Code sends the first question before it has connected to mcp.mjs, so until then it is told to read a file
     const todo = j.tools?.length && body.includes(JSON.stringify(BILLING).slice(1, -1)) && /invoice list/.test(all) && !/claude\.ai\/artifact/.test(all), publish = todo && j.tools.find((t) => t.name.endsWith('__publish_version'))?.name;
-    const call = publish ? { name: publish, input: { title: 'Invoice exports', content: '<h1>Invoice exports</h1>' } } : todo && all.split('"tool_result"').length < 8 ? { name: 'Read', input: { file_path: path.join(BILLING, 'package.json') } } : null;
-    if (call && !publish) await new Promise((r) => setTimeout(r, 1500));
+    const call = sum?.name ? sum : publish ? { name: publish, input: { title: 'Invoice exports', content: '<h1>Invoice exports</h1>' } } : todo && all.split('"tool_result"').length < 8 ? { name: 'Read', input: { file_path: path.join(BILLING, 'package.json') } } : null;
+    if (call && call !== sum && !publish) await new Promise((r) => setTimeout(r, 1500));
     const reason = call ? 'tool_use' : 'end_turn', block = call ? { type: 'tool_use', id: `toolu_${randomUUID().replaceAll('-', '')}`, ...call } : { type: 'text', text };
-    const msg = { id: 'msg_made_up', type: 'message', role: 'assistant', model: j.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 } };
+    const msg = { id: `msg_${randomUUID().replaceAll('-', '')}`, type: 'message', role: 'assistant', model: j.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 } };
     if (!j.stream) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ...msg, content: [block], stop_reason: reason })); }
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     const ev = (type, d) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...d })}\n\n`);

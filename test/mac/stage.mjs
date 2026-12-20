@@ -44,12 +44,14 @@ function start() {
   child.unref(); child.stdin.unref?.(); child.stdout.unref?.(); process.on('exit', () => child.kill());
   return { child, waiting };
 }
-const CODES = { return: 36, tab: 48, delete: 51, esc: 53, left: 123, right: 124, down: 125, up: 126, pgup: 116, pgdn: 121, space: 49, c: 8, f: 3, r: 15, s: 1, t: 17, w: 13, 1: 18, 2: 19, 3: 20, 4: 21, 5: 23, 6: 22, 7: 26, 8: 28, 9: 25, j: 38, o: 31 };
+const CODES = { return: 36, tab: 48, delete: 51, esc: 53, left: 123, right: 124, down: 125, up: 126, pgup: 116, pgdn: 121, space: 49, c: 8, f: 3, r: 15, s: 1, t: 17, w: 13, 1: 18, 2: 19, 3: 20, 4: 21, 5: 23, 6: 22, 7: 26, 8: 28, 9: 25, j: 38, l: 37, m: 46, o: 31, p: 35 };
 export const keys = async (...all) => { for (const k of all) { const parts = k.split('+'), name = parts.pop(); if (!(name in CODES)) throw new Error(`no key ${name}`); await ask('key', { code: CODES[name], with: parts }); await sleep(60); } };
 export const type = (text) => ask('type', { text });
 // The app in front, asked anew each time.
 export const front = async () => (await run('/bin/sh', ['-c', 'lsappinfo info -only bundleid "$(lsappinfo front)"'])).out.match(/"([^"]+)"\s*$/)?.[1] ?? '';
 export const shot = async (name) => { await sleep(350); await run('/usr/sbin/screencapture', ['-x', path.join(SHOTS, `${name}.png`)]); };
+// How light the page beside the list gets in the second after this key, from 0 to 255
+export const flash = async (key) => ask('flash', { code: CODES[key], at: (await ask('page')).at });
 const flat = (e) => [e, ...(e.in || []).flatMap(flat)];
 // What is on the panel, read as a screen reader reads it; null while it is closed. Rows are "1, title, folder, what happened, when".
 export async function panel() {
@@ -58,8 +60,10 @@ export async function panel() {
   const rows = [...inList].filter((e) => e.role === 'AXButton' && e.at && /^(\d+|✓|\+), /.test(e.label || '')).sort((a, b) => a.at[1] - b.at[1]).map((e) => ({ name: e.label.replace(/^\S+, /, ''), sign: e.label.match(/^\S+(?=,)/)[0], on: !!e.selected, at: e.at }));
   const field = rest.find((e) => e.role === 'AXTextField'), middle = rest.filter((e) => e.role === 'AXStaticText' && !low(e) && e.at[1] > y + 50).map((e) => e.value);
   const cut = all.filter((e) => e.at && /Button|Text|Unknown|Image/.test(e.role) && (e.at[0] < x || e.at[0] + e.at[2] > x + wide)).map((e) => e.label || e.value || e.role); // sticks out at the left or at the right
-  return { at: w.at, text: field?.value ?? '', asks: field?.placeholder, rows, list: rest.find((e) => e.role === 'AXButton' && e.selected && e.at[1] < y + 60)?.label, keys: rest.filter((e) => /^(\S+) \S/.test(e.label || '') && !/Text|Field/.test(e.role) && e.at[1] > y + 50).map((e) => e.label), note: rest.filter((e) => e.role === 'AXStaticText' && low(e)).map((e) => e.value).pop() ?? '', page: middle, cut };
+  return { at: w.at, text: field?.value ?? '', asks: field?.placeholder, rows, list: rest.find((e) => e.role === 'AXButton' && e.selected && e.at[1] < y + 60)?.label, lists: rest.filter((e) => e.role === 'AXButton' && e.at[1] < y + 60).map((e) => e.label), keys: rest.filter((e) => /^(\S+) \S/.test(e.label || '') && !/Text|Field/.test(e.role) && e.at[1] > y + 50).map((e) => e.label), note: rest.filter((e) => e.role === 'AXStaticText' && low(e)).map((e) => e.value).pop() ?? '', page: middle, cut };
 }
+// What sticks out of the panel at the left or at the right. While a line is laid out again it can, for a moment; what stays so is a mistake.
+export async function cut(p) { for (let i = 0; p?.cut.length && i < 8; i++) { await sleep(250); p = await panel(); } return p?.cut || []; }
 
 // ───────────────────────── Terminal ─────────────────────────
 

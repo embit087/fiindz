@@ -8,7 +8,7 @@ Forty terminal tabs. Nine of them are Claude. One solved today's problem last Tu
 
 Press one key, type what you remember, press return. You are there. The key is **Option+F** on a Mac and **Alt+Shift+Z** on Windows.
 
-![Option+F opens the panel; a search finds the tab, the arrows change the list and choose, return goes there, a new session starts from an artifact, a codebase and an older session, then the results are grouped and two old sessions are deleted](brand/tour.gif)
+![Option+F opens the panel; a search finds the tab, the arrows change the list and choose, return goes there, a new session starts from an artifact, a codebase and an older session, the results are grouped, two people compare how they got to two numbers, and two old sessions are deleted](brand/tour.gif)
 
 The data is made up, the panel is real. Try the keys yourself at [fiindz.com](https://fiindz.com), or read the [manual](https://fiindz.com/docs/what-is-fiindz).
 
@@ -44,7 +44,7 @@ Then press Alt+Shift+Z, in any program. Not Alt+F: that one opens the File menu,
 
 The `.cmd` is there because a fresh Windows does not let PowerShell run scripts, and npm puts one in front of every command, its own included. Once you allow them with `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, plain `fiindz` works too.
 
-**Linux**: the first of the two Mac lines. Ports, servers and past sessions, no panel.
+**Linux**: the first of the two Mac lines. Ports, servers, past sessions and frames, no panel.
 
 No account, no `.env` to fill in, no key to paste. `fiindz --doctor` tells you how it feels.
 
@@ -61,6 +61,8 @@ No account, no `.env` to fill in, no key to paste. `fiindz --doctor` tells you h
 | `⌘R` | `Ctrl+R` | On an artifact: back to the session that made it |
 | `⌘↩` | `Ctrl+Enter` | Marks everything that matches. Once more puts it in a group named after your search. Tab adds or removes one |
 | `⌘⌫` | `Ctrl+Backspace` | Picks a row to close or delete. Pick more the same way, return does it, `esc` keeps them |
+| `⌘M` | `Ctrl+M` | Makes a frame of this session: how you got to that result |
+| `⌘L` | `Ctrl+L` | Shares a frame with somebody |
 | `⌘↓` | `Ctrl+↓` | Scrolls the artifact beside the list |
 
 | List | Return | From the command line |
@@ -69,6 +71,7 @@ No account, no `.env` to fill in, no key to paste. `fiindz --doctor` tells you h
 | Past sessions | continues it in its own folder | `fiindz past 'csv export'` |
 | Artifacts | opens it in the browser | `fiindz artifacts 'roadmap'` |
 | Groups | shows that window, minimizes the rest | `fiindz group 'checkout'` |
+| Frames | goes on in yours, shows you somebody else's first | `fiindz frame use 'tax office'` |
 | Codebases | opens a new tab in the folder | `fiindz shop` |
 
 ## Old work in, new work out
@@ -84,6 +87,20 @@ An artifact says everything except who made it. Three weeks later you want one c
 `⌘R` or `Ctrl+R` on the artifact goes back to it: to its tab when it is still open, otherwise Claude Code continues it in its own folder. With nothing but the link, `fiindz https://claude.ai/artifact/…` does the same.
 
 This works for what Claude Code made on this computer, for as long as it keeps the session. For the rest fiindz says that it does not know, and `⌘S` starts a new session from the page.
+
+## Same question, two numbers
+
+You and Ada both ask Claude Code for the revenue of November. You get $431,905.20. Ada gets $482,310.45. Both are right, and neither of you knows why.
+
+A **frame** is what the question left out: the data, what was decided, the commands, the version of the code, and what came out. `⌘M` or `Ctrl+M` makes one from the session you are in.
+
+![Two frames side by side: another file with the same name, and three other decisions](site/docs/img/compare.jpg)
+
+- **Compare** the two, and you see why there are two numbers. Here: a newer export, tax, refunds.
+- **Go into** the frame of Ada. Claude Code starts in a folder of its own, with that data and those definitions, and gets the number of Ada. Then go back, and you are in your own session as you left it.
+- **Share** yours, ask about it, answer, take it back.
+
+Sharing needs a server, and that is one of you: `fiindz frame serve`. There is no public one. What goes through it is locked on your computer for the person you named, so the server sees who, when and how big, and not what. [How it works](https://fiindz.com/docs/frames), and [everything else about it](docs/MANUAL.md#frames-and-sharing-them).
 
 ## Who is busy
 
@@ -104,9 +121,9 @@ On macOS, Windows and Linux. On Linux it needs neither `lsof` nor `ps`. The firs
 
 ## What leaves your computer
 
-To OpenAI: nothing, until you run `fiindz --ai on`. That prints exactly what it would send and waits for a yes, even if your `OPENAI_API_KEY` has been sitting there all along. With it off, fiindz matches words. With it on, it also understands what you meant. [The details](docs/MANUAL.md#what-leaves-your-computer).
+To a model: nothing, until you run `fiindz --ai on`. That prints exactly what it would send and waits for a yes, even if your `OPENAI_API_KEY` has been sitting there all along. With it off, fiindz matches words. With it on, it also understands what you meant. The one it asks is OpenAI, or [Gemini](https://ai.google.dev/gemini-api/docs/decisions) after `fiindz --ai gemini`, or [Jev](https://docs.typesafe.ai) after `fiindz --ai jev`. [The details](docs/MANUAL.md#what-leaves-your-computer).
 
-Your artifacts come from claude.ai, through your own Claude Code.
+Your artifacts come from claude.ai, through your own Claude Code. Frames stay on your computer until you share one.
 
 ## The small print, in normal size
 
@@ -114,6 +131,7 @@ Your artifacts come from claude.ai, through your own Claude Code.
 - **On Windows** fiindz makes the part that talks to Windows on your computer, with the C# compiler that Windows has on board. It takes a few seconds the first time and downloads nothing. The result has no signature, so Smart App Control or a strict antivirus may refuse it.
 - **WSL** counts. Sessions, servers and folders in a Linux that is running are in the same lists, and return goes there. A Linux that is asleep is left asleep.
 - **The command** needs Node 20 or later.
+- **The frame of somebody else** is material from a stranger, even when the stranger is nice. fiindz shows its commands and never runs them. Claude Code works there without your rules, your keys and your files. On a Mac its commands run in a sandbox, on Linux too once you have `bubblewrap` and `socat`. On Windows there is none, so it asks before each command, and you should read them.
 - **The artifact list** uses a switch Claude Code does not document, so an update may break it.
 - **Deleting an artifact is for good.** Deleted sessions go to the Trash or the Recycle Bin.
 
@@ -132,14 +150,17 @@ No dependencies, no build step. Changes to `bin/` and `lib/` apply the next time
 | Where | What |
 | --- | --- |
 | `bin/fiindz.mjs` | every command, and the service behind the panel |
-| `lib/` | tabs, Claude Code sessions, artifacts; `win.mjs` is all that is different on Windows |
+| `lib/` | tabs, Claude Code sessions, artifacts; `win.mjs` is all that is different on Windows; `frame/` is all about frames |
 | `panel/` | the Mac panel, in one Swift file |
 | `windows/` | the Windows panel and what talks to Windows, in C# |
-| `test/` | `npm test`; in `windows/` the tests that use a real Windows Terminal |
+| `worker/` | the server for shared frames as a Cloudflare Worker, if you would rather not leave a computer on |
+| `test/` | `npm test`; in `windows/` and `mac/` the ones that press real keys |
 | `site/`, `brand/` | fiindz.com and the logo |
 | [`docs/MANUAL.md`](docs/MANUAL.md) | everything else, at length |
 
-Every push is tested on macOS, Ubuntu, Windows Server 2025 and Windows 11, with Node 20 and the current LTS, starting from the commands above. The panel is tested with real keys, on Windows and on macOS, with a picture of every step. Pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md).
+Every push is tested on macOS, Ubuntu, Windows Server 2025 and Windows 11, with Node 20 and the current LTS, starting from the commands above. The panel is tested with real keys, on Windows and on macOS, with a picture of every step. Frames are tested by Ada and Ben, who do not exist. Pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+**Update it**: the install lines again. On a Mac both of them, because the second one makes the panel.
 
 **Remove it**
 

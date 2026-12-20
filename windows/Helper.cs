@@ -228,6 +228,7 @@ static class Terminal {
   [DllImport("user32")] static extern bool EnumWindows(Each each, IntPtr l);
 
   public static Func<IntPtr> InFront = GetForegroundWindow; // the panel says which window it was opened over
+  public static Func<IntPtr, bool> Behind = h => false; // it has been opened again since Enter was pressed, so this window waits behind it
   public static string Cache; // which tab was matched to which pane, so that the same titles need not be told apart again
 
   static bool Until(int ms, Func<bool> done) { var end = Stopwatch.StartNew(); for (;;) { if (done()) return true; if (end.ElapsedMilliseconds > ms) return false; Thread.Sleep(15); } }
@@ -359,10 +360,13 @@ static class Terminal {
 
   // ── doing something ──
   static void Key(params byte[] keys) { foreach (var k in keys) keybd_event(k, 0, 0, IntPtr.Zero); foreach (var k in keys.Reverse()) keybd_event(k, 0, 2, IntPtr.Zero); }
-  public static bool Front(IntPtr h) {
+  public static bool Front(IntPtr h, bool politely = false) { // politely: not over a panel that has been opened again
+    Func<bool> waits = () => { if (!politely || !Behind(h)) return false; if (IsIconic(h)) ShowWindow(h, 4); return true; };
+    if (waits()) return false;
     if (IsIconic(h)) ShowWindow(h, 9);
     for (var i = 0; i < 6; i++) {
       if (GetForegroundWindow() == h) return true;
+      if (waits()) return false;
       // Windows lets a program change the window in front only right after it had some input. 0xE8 is a key that does nothing.
       if (i > 0) Key(0xE8);
       uint x; uint mine = GetCurrentThreadId(), theirs = GetWindowThreadProcessId(GetForegroundWindow(), out x); var joined = i > 2 && theirs != 0 && AttachThreadInput(mine, theirs, true);
@@ -378,6 +382,7 @@ static class Terminal {
   // where the keyboard is, and puts it into the terminal: into this half, when the tab has more than one.
   static void Keyboard(IntPtr h, AutomationElement half) {
     Until(700, () => {
+      if (Behind(h)) return true;
       try {
         var on = half ?? AutomationElement.FocusedElement; if (on != null && on.Current.ClassName == "TermControl" && on.Current.HasKeyboardFocus) return true;
         var pane = half ?? AutomationElement.FromHandle(h).FindFirst(TreeScope.Descendants, Panels); if (pane != null) pane.SetFocus();
@@ -419,7 +424,7 @@ static class Terminal {
       var h = sure ? p.tab.window.handle : p.window == IntPtr.Zero ? p.tab.window.handle : p.window;
       // before the window comes to the front: what is typed from then on belongs to the pane that was meant
       var half = sure && panes.Any(x => x != p && (x.tab == p.tab || x.tab == null && x.window == p.window)) ? Half(h, p) : null;
-      if (Front(h) && (sure || here)) Keyboard(h, half);
+      if (Front(h, true) && (sure || here)) Keyboard(h, half);
       if (sure || here) return null;
       Thread.Sleep(200); // a minimized window may tell its tabs only when it is there
     }
@@ -454,7 +459,7 @@ static class Terminal {
   public static void Only(IntPtr keep, IEnumerable<IntPtr> others) {
     if (!IsWindow(keep)) throw new Problem("gone");
     foreach (var h in others) if (IsWindow(h) && !IsIconic(h)) ShowWindow(h, 6);
-    if (Front(keep)) Keyboard(keep, null); else ShowWindow(keep, 9);
+    if (Front(keep, true)) Keyboard(keep, null); else if (!Behind(keep)) ShowWindow(keep, 9);
   }
 
   // Windows Terminal has an action that moves a tab into a window with a name, but no way to call it from outside. It does read

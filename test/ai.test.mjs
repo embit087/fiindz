@@ -1,5 +1,5 @@
-// npm test: what goes to OpenAI, and when. This is the table under "What leaves your computer" in the manual, as a test.
-import { execFile } from 'node:child_process';
+// npm test: what goes to OpenAI, to Gemini or to Jev, and when. This is the table under "What leaves your computer" in the manual, as a test.
+import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -12,7 +12,7 @@ const home = (WINDOWS ? realpathSync.native : String)(mkdtempSync(path.join(tmpd
 after(() => rmSync(home, { recursive: true, force: true, maxRetries: 5 }));
 beforeEach(() => rmSync(sentTo, { force: true }));
 const write = (file, text, mode) => { const to = path.join(home, file); mkdirSync(path.dirname(to), { recursive: true }); writeFileSync(to, text, { mode }); return to; };
-const { SystemRoot, TEMP } = process.env, env = { ...(WINDOWS ? { USERPROFILE: home, LOCALAPPDATA: path.join(home, 'AppData', 'Local'), SystemRoot, TEMP, PATH: `${SystemRoot}\\System32;${SystemRoot}` } : { HOME: home, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' }), LANG: 'en_US.UTF-8', OPENAI_API_KEY: KEY, SENT: sentTo, NODE_OPTIONS: `--import ${new URL('openai.mjs', import.meta.url)}` };
+const { SystemRoot, TEMP } = process.env, env = { ...(WINDOWS ? { USERPROFILE: home, LOCALAPPDATA: path.join(home, 'AppData', 'Local'), SystemRoot, TEMP, PATH: `${SystemRoot}\\System32;${SystemRoot}` } : { HOME: home, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' }), LANG: 'en_US.UTF-8', OPENAI_API_KEY: KEY, SENT: sentTo, NODE_OPTIONS: `--import ${new URL('answers.mjs', import.meta.url)}` };
 const run = (more, ...args) => new Promise((done) => execFile(process.execPath, [bin, ...args], { env: { ...env, ...more } }, (e, out, err) => done({ code: e?.code ?? 0, out, err })));
 const sent = () => (existsSync(sentTo) ? readFileSync(sentTo, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []);
 
@@ -58,15 +58,79 @@ test('on: the link of an artifact in the open tabs or the groups sends nothing e
   for (const [what, query, so] of [['tty', LINK, 0], ['group', LINK, 0], ['tty', 'laces', 1], ['group', 'laces', 2]]) { await run({ PATH: `${home}/stubs:${env.PATH}` }, what, query, '--json'); assert.equal(sent().length, so, `${what} ${query}`); }
 });
 test('on: a search of the open tabs sends title, folder, recap and prompts, without the credentials in them', async () => {
-  process.env.SENT = sentTo; await import('./openai.mjs'); const { rankByDecisions } = await import('../lib/tty.mjs');
+  process.env.SENT = sentTo; await import('./answers.mjs'); const { rankByDecisions } = await import('../lib/tty.mjs');
   const typed = { claude: true, typed: 2, cwd: shoes, usedAt: '2026-11-03T09:00:00Z' }, tabs = [{ ...typed, title: 'Size chart', reply: 'It is the right way up now', prompts: ['turn it around'] }, { ...typed, title: 'Money, password: hunter2', recap: 'Waiting for the bank', reply: 'I have asked', prompts: ['why is the refund late'] }, { title: 'zsh', cwd: home, process: 'top' }];
-  const { rows } = await rankByDecisions(tabs, 'money back', KEY), [{ what, asked }] = sent(), text = JSON.stringify(asked);
-  assert.deepEqual([what, rows[0].tab.title, rows[0].score, rows[1].score], ['decisions', tabs[1].title, 1, 0]);
-  has(text, ['Size chart', 'turn it around', 'It is the right way up now', 'Waiting for the bank', 'why is the refund late', 'running top', 'money back', `It is now ${new Date().getFullYear()}-`], ['hunter2', 'I have asked']);
+  for (const [id, what] of [['openai', 'decisions'], ['gemini', 'decisions'], ['jev', 'systemone']]) {
+    rmSync(sentTo, { force: true });
+    const { rows } = await rankByDecisions(tabs, 'money back', { id, key: KEY }), [one, ...more] = sent(), text = JSON.stringify(one.asked);
+    assert.deepEqual([one.to, one.what, one.key, more.length, rows[0].tab.title, rows[0].score, rows[1].score], [id, what, id === 'gemini' ? KEY : `Bearer ${KEY}`, 0, tabs[1].title, 1, 0]);
+    has(text, ['Size chart', 'turn it around', 'It is the right way up now', 'Waiting for the bank', 'why is the refund late', 'running top', 'money back', `It is now ${new Date().getFullYear()}-`], ['hunter2', 'I have asked']);
+  }
+});
+test('more tabs than Jev or Gemini can read at once: it is asked about them in parts, then which of the best ones it is', async () => {
+  const { rankByDecisions } = await import('../lib/tty.mjs'), many = Array.from({ length: 90 }, (_, i) => ({ claude: true, typed: 9, cwd: shoes, usedAt: '2026-11-03T09:00:00Z', title: `第${i}件`, prompts: Array.from({ length: 9 }, () => `${i === 71 ? 'refund' : 'laces'} ${'庫存報表每個月自動寄給倉庫'.repeat(9)}`) }));
+  for (const [id, from, to] of [['jev', 5, 8], ['gemini', 3, 3]]) {
+    rmSync(sentTo, { force: true }); const { rows } = await rankByDecisions(many, 'money back', { id, key: KEY }), asked = sent().map((x) => Object.keys(x.asked.questions));
+    assert.deepEqual([rows.length, rows[0].tab, rows[0].score, rows[1].score], [90, many[71], 1, 0]); assert.equal(asked.flat().filter((q) => /^T/.test(q)).length, 90); assert.deepEqual(asked.filter((q) => q.includes('forward')), [['forward', 'reverse']]);
+    assert.ok(asked.length >= from && asked.length <= to, `${id}: ${asked.length} requests`);
+    process.env.MOST = 9000; // what if its count is another one than ours
+    const dense = many.map((t) => ({ ...t, prompts: t.prompts.map((p) => p.replace(/[庫存報表每個月自動寄給倉庫]/g, 'x9')) })), again = await rankByDecisions(dense, 'money back', { id, key: KEY }); delete process.env.MOST;
+    assert.deepEqual([again.rows.length, again.rows[0].tab, again.rows[0].score], [90, dense[71], 1]);
+  }
 });
 test('when OpenAI says no, it says why and matches words', async () => {
   for (const [REFUSE, why] of [['401', /HTTP 401 Incorrect API key/], ['429', /HTTP 429 Your credit balance is too low/]]) {
     const r = await run({ REFUSE }, 'past', 'size chart', '--json'); assert.match(r.err, why); assert.match(r.err, /searching only for the words you typed/); assert.match(JSON.parse(r.out)[0].title, /size chart/);
   }
   const r = await run({ REFUSE: '401' }, 'shoes'); assert.match(r.err, /AI step skipped \(HTTP 401.*showing the exact results only/); assert.match(r.out, /web-7|shoes/i);
+});
+const config = path.join(home, '.config/fiindz/config.json'), kept = () => JSON.parse(readFileSync(config, 'utf8'));
+for (const { id, name, whose, what: at, model, env: variable, file, auth } of [
+  { id: 'gemini', name: 'Gemini', whose: 'Google', what: 'decisions', model: 'gemini-decision-2', env: 'GEMINI_API_KEY', file: 'geminiKeyFile', auth: (key) => key },
+  { id: 'jev', name: 'Jev', whose: 'TypeSafe, the company behind Jev', what: 'systemone', model: 'jev-1.16.0', env: 'TYPESAFE_API_KEY', file: 'jevKeyFile', auth: (key) => `Bearer ${key}` },
+]) {
+  const KEYS = { [variable]: `made-up-${id}` }, free = /With a key of the free tier Google uses what is sent/;
+  test(`${name} in place of OpenAI: it says what goes to whom, and waits for a yes of its own although AI is on`, async () => {
+    writeFileSync(config, JSON.stringify({ ...kept(), aiWith: undefined })); const no = await run(KEYS, '--ai', id); assert.equal(no.code, 2); assert.match(no.err, new RegExp(`run fiindz --ai ${id} in a terminal, or add --yes`)); assert.equal(kept().aiWith, undefined);
+    has(no.out.replace(/\s+/g, ' '), [`AI is on, with OpenAI. With ${name} fiindz sends this to ${whose}, with your key:`, 'looking up a project', 'searching the open tabs', 'sorting your sessions', 'making a frame', `${name} decides here and writes nothing.`, 'nothing is sent for these two'], ['naming a project', 'which languages you use', 'sends this to OpenAI']); assert.equal(free.test(no.out.replace(/\s+/g, ' ')), id === 'gemini');
+    const show = await run(KEYS, '--ai'); has(show.out.replace(/\s+/g, ' '), ['AI is on, with OpenAI. fiindz sends this to OpenAI, with your key:', 'naming a project', 'to ask another one: fiindz --ai gemini, fiindz --ai jev'], ['decides here', 'free tier']);
+    assert.match((await run(KEYS, '--ai', id, '--yes')).out, new RegExp(`AI is on, with ${name} · key from env ${variable}`)); assert.deepEqual([kept().ai, kept().aiFrames, kept().aiWith], [true, true, id]);
+    assert.ok((await run(KEYS, '--doctor')).out.includes(`on · model ${model} · key from env ${variable} · used for ties, loose queries and open tabs, and for frames`));
+    assert.ok((await run({}, '--doctor')).out.includes(`off (no key: set "${file}" in the config or ${variable})`)); // the key for OpenAI is there
+    assert.match((await run({}, '--ai', id, '--yes')).out.replace(/\s+/g, ' '), new RegExp(`AI is on, with ${name}, but there is no key: .*There is one for OpenAI: fiindz --ai openai`));
+    write(`${id}.txt`, `made-up-${id}\n`); writeFileSync(config, JSON.stringify({ ...kept(), [file]: `~/${id}.txt` })); assert.match((await run({}, '--doctor')).out, new RegExp(`key from ~[/\\\\]${id}\\.txt`));
+    assert.deepEqual(sent(), []);
+  });
+  test(`with ${name}: two projects that could be meant send the same as before, to ${name} alone. It names none, and other words are not asked for`, async () => {
+    rmSync(names, { force: true });
+    for (const [asks, query] of [['shoes', 'shoes'], ['45681', 'localhost:45681']]) {
+      const found = JSON.parse((await run({}, asks, '--json')).out); assert.deepEqual([found.length, found[0].path, found[0].ai], [2, shoes, { confidence: 1, reason: null }]);
+      const [{ to, what, key, asked }, ...more] = sent(); assert.deepEqual([to, what, key, asked.model, Object.keys(asked.questions), more.length], [id, at, auth(`made-up-${id}`), model, ['P1', 'P2', 'forward', 'reverse'], 0]);
+      has(JSON.stringify(asked), [`types \\"${query}\\"`, 'web-7', 'web-8', 'Northlight shoes', ':45681 from package.json › dev', ':45681 from .env'], ['1234', 'SAFE', 'next dev', 'mat', 'accountant', home]); rmSync(sentTo);
+    }
+    assert.match((await run({}, '45681')).out, /AI tie-break · top pick 100%\s/); rmSync(sentTo);
+    const past = JSON.parse((await run({}, 'past', 'spreadsheet download', '--json')).out); assert.equal(past.filter((r) => r.top).length, 0); assert.match(JSON.parse((await run({}, 'past', 'laces', '--json')).out)[0].title, /laces/);
+    assert.deepEqual(sent(), []); assert.equal(existsSync(names), false);
+  });
+  test(`with ${name}: the open tabs, the groups and the panel`, { skip: process.platform !== 'darwin' && 'macOS: it needs a Terminal, which is made up here', timeout: 60000 }, async (t) => {
+    const PATH = `${home}/stubs:${env.PATH}`;
+    for (const [what, so] of [['tty', 1], ['group', 2]]) { const r = await run({ PATH }, what, 'laces', '--json'); assert.equal(r.code, 0, r.err); assert.equal(sent().length, so, what); } assert.deepEqual([...new Set(sent().map((x) => x.to))], [id]);
+    rmSync(sentTo); const child = spawn(process.execPath, [bin, 'tty', '--serve'], { env: { ...env, PATH }, stdio: ['pipe', 'pipe', 'ignore'] }); t.after(() => child.kill()); let out = ''; child.stdout.on('data', (d) => { out += d; });
+    const answer = (n) => until(() => out.split('\n').slice(0, -1).map((l) => JSON.parse(l)).find((m) => m.type === 'rows' && m.id === n && m.final)), ask = (n, q, mode) => { child.stdin.write(`${JSON.stringify({ id: n, q, mode })}\n`); return answer(n); };
+    const tabs = await ask(1, 'laces', 'tabs'); assert.deepEqual([tabs.ranked, tabs.note, sent().length], [true, undefined, 1]);
+    const past = await ask(2, 'laces', 'past'); assert.deepEqual([past.plain, past.note?.includes('OpenAI') || false, sent().length], [true, false, 1]); child.stdin.end();
+  });
+  test(`when ${name} says no, it says why and goes by itself`, async () => {
+    const r = await run({ REFUSE: '401' }, 'shoes'); assert.match(r.err, new RegExp(`AI step skipped \\(${name} does not know this key\\); showing the exact results only`)); assert.match(r.out, /web-7|shoes/i);
+  });
+}
+test('a tab that Gemini does not read is left out of the question, and when it is the search it does not read, words are matched', async () => {
+  const { rankByDecisions } = await import('../lib/tty.mjs'), who = { id: 'gemini', key: KEY }, tab = (title) => ({ claude: true, typed: 2, cwd: shoes, usedAt: '2026-11-03T09:00:00Z', title, prompts: ['go on'] }), tabs = ['laces', 'BLOCKED refund', 'refund', 'soles'].map(tab);
+  const { rows } = await rankByDecisions(tabs, 'money back', who); assert.deepEqual([rows.length, rows[0].tab, rows[0].score, rows.filter((r) => r.score).length], [4, tabs[2], 1, 1]); assert.ok(sent().length <= 6, `${sent().length} requests`);
+  await assert.rejects(rankByDecisions(tabs.map((t) => ({ ...t, title: `BLOCKED ${t.title}` })), 'money back', who), { refused: true });
+});
+test('back to OpenAI, and a service that fiindz does not know is never asked', async () => {
+  assert.match((await run({}, '--ai', 'openai', '--yes')).out, /AI is on, with OpenAI · key from env OPENAI_API_KEY/); assert.equal(kept().aiWith, 'openai'); await run({}, 'shoes', '--json'); assert.deepEqual([...new Set(sent().map((x) => x.to))], ['openai']);
+  await until(() => existsSync(names)); rmSync(sentTo); writeFileSync(config, JSON.stringify({ ...kept(), aiWith: 'jeff' }));
+  assert.match((await run({}, '--doctor')).out, /AI +off \("aiWith" in the config has to be openai, gemini or jev, and not jeff\)/); for (const args of [['shoes'], ['past', 'spreadsheet download']]) await run({ TYPESAFE_API_KEY: 'made-up-jev', GEMINI_API_KEY: 'made-up-gemini' }, ...args, '--json'); assert.deepEqual(sent(), []);
 });

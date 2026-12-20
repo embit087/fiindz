@@ -1,7 +1,7 @@
 // Projects and sessions inside Linux (WSL), seen from fiindz on Windows. wsl.ps1 makes the Linux first.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { renameSync } from 'node:fs';
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { ask, at, CLAUDE, fiindz, inFront, json, keys, named, panel, plain, run, shell, shot, sleep, stage, terminals, type, until } from './stage.mjs';
@@ -38,6 +38,19 @@ test('a past session in Linux goes on in this tab, with every key', async () => 
   await t.list('fiindz tty menu', /❯ 1 .*Müller café menu[\s\S]*Enter/); await keys('^x', '{ENTER}'); await until('closed', async () => /closed 1 tab/.test(await t.text())); await keys('{ESC}', '{ESC}'); await until('the prompt', async () => /PS [^>]*>$/.test(await t.text()));
   await t.list('fiindz past menu', /❯ 1 .*Müller café menu.*Ubuntu:~\/Müller büro[\s\S]*Enter/); await keys('{ENTER}'); await until('the conversation', async () => /Is the menu of the café[\s\S]*correctly now/.test(await t.text()), 40);
   await type('and the invoice'); await keys('{ENTER}'); await until('an answer', async () => /❯ and the invoice\s[\s\S]*Invoices now export as PDF/.test(await t.text())); await shot('wsl-past'); await keys('^c', '^c'); await until('the prompt', async () => /PS [^>]*>$/.test(await t.text()));
+});
+test('a session in Linux that was in a frame goes on with the fiindz in there, which knows its limits', async () => {
+  const id = '00000000-0000-4000-8000-0000000000f1', dir = '/home/me/.config/fiindz/frames/visits/ben-monthly-revenue-v1', folder = LINUX + dir.slice(8).replaceAll('/', '\\'), kept = `${LINUX}\\.claude\\projects\\${dir.replace(/[^A-Za-z0-9]/g, '-')}`;
+  for (const d of [folder, kept, `${LINUX}\\.local\\bin`]) mkdirSync(d, { recursive: true });
+  const row = (o) => `${JSON.stringify({ cwd: dir, sessionId: id, version: '2.1.353', timestamp: new Date().toISOString(), ...o })}\n`;
+  writeFileSync(`${kept}\\${id}.jsonl`, row({ type: 'user', message: { role: 'user', content: 'What was the turnover of November?' } }) + row({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: '33,407.87 EUR.' }] } }) + row({ type: 'custom-title', customTitle: 'Turnover of November' }));
+  writeFileSync(`${LINUX}\\.local\\bin\\fiindz`, '#!/bin/bash\necho "$PWD: $*" > ~/went; echo it went on\n'); there('chmod +x ~/.local/bin/fiindz'); // stands in for the one in Linux
+  const went = async (how) => { await until(`it goes on ${how}`, () => there('cat ~/went 2> /dev/null || true') === `${dir}: frame resume ${id}`, 40); there('rm ~/went'); }, prompt = () => until('the prompt', async () => /PS [^>]*>$/.test(await t.text()));
+  const [found] = await json('past', 'turnover of November'); assert.equal(found.sessionId, id); assert.match(found.resume, new RegExp(`^wsl -d '?Ubuntu'? --cd '?${dir.replaceAll('.', '\\.')}'? -e bash -lic 'fiindz frame resume ${id}'$`));
+  await t.list('fiindz past turnover', /❯ 1 .*Turnover of November[\s\S]*Enter/); await keys('{ENTER}'); await went('in this tab'); await prompt();
+  await run(process.execPath, ['--input-type=module', '-e', `const w = await import(${JSON.stringify(new URL('../../lib/win.mjs', import.meta.url).href)}); await w.newTab(${JSON.stringify(folder)}, ['fiindz', 'frame', 'resume', '${id}']);`]);
+  await went('in a new tab'); await inFront('that tab', (w) => /it went on/.test(w.text)); await type('exit'); await keys('{ENTER}'); await until('only the tab of before', async () => (await terminals()).find((w) => w.window === t.window)?.tabs.length === 1);
+  there('rm ~/.local/bin/fiindz');
 });
 test('the panel: a tab in a folder of Linux, and a new session there with the paths of Linux', async () => {
   assert.equal((await fiindz('--panel', 'on')).code, 0);

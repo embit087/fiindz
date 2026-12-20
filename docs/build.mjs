@@ -8,7 +8,7 @@ const slug = (s) => s.toLowerCase().replace(/`/g, '').replace(/[^\p{L}\p{N} -]/g
 
 // ── the pages
 const GROUPS = { Windows: 'Reference', 'Finding a terminal tab': 'Terminal', 'Continuing a past session': 'Terminal', Usage: 'Terminal', 'Stopping servers': 'Terminal', 'Opening tabs': 'Terminal', 'Active codebases': 'Terminal',
-  'Option+F panel': 'In depth', 'Tabs in their own window': 'In depth', 'Groups: one window at a time': 'In depth', Artifacts: 'In depth', 'How it decides': 'In depth',
+  'Option+F panel': 'In depth', 'Tabs in their own window': 'In depth', 'Groups: one window at a time': 'In depth', Artifacts: 'In depth', 'Frames, and sharing them': 'In depth', 'How it decides': 'In depth',
   'What leaves your computer': 'Reference', 'What works with what': 'Reference', Files: 'Reference' };
 const NAMES = { Windows: 'On Windows', Usage: 'All commands', 'Option+F panel': 'The panel', 'Groups: one window at a time': 'Groups of tabs', Files: 'Files and settings' };
 const pages = [];

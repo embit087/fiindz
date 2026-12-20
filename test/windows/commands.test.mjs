@@ -22,6 +22,10 @@ for (const [name, sh] of Object.entries(shells)) describe(name, () => {
     assert.deepEqual([row.path, row.running, row.process], [at('shop'), true, 'node server.js -p 4310']);
     assert.equal(JSON.parse((await sh('fiindz --json .', { cwd: at('shop') })).out)[0].port, 4310);
   });
+  test('words in single quotes are one', async () => {
+    assert.match((await sh("fiindz frame open 'no such file.md'")).err, /no frame "no such file\.md", nor a file/);
+    assert.match((await sh("fiindz past 'checkout bug'")).out, /Fix checkout bug/);
+  });
   test('--ls, --dev and --active', async () => {
     assert.match((await sh('fiindz --ls')).out, /#1 .*Shop.*4310/s);
     assert.match((await sh('fiindz --dev 4000-4500 --path')).out, /^4310\tC:\\made up\\shop$/m);

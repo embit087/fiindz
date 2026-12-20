@@ -1,11 +1,12 @@
 // npm test: the command as a new user meets it, in an empty home folder
-import { execFile, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import { unquoted } from '../lib/win.mjs';
 
 const WINDOWS = process.platform === 'win32';
 const home = (WINDOWS ? realpathSync.native : String)(mkdtempSync(path.join(tmpdir(), 'fiindz-'))), bin = fileURLToPath(new URL('../bin/fiindz.mjs', import.meta.url)); // Windows may write this folder C:\Users\RUNNER~1\…
@@ -29,8 +30,27 @@ test('AI is off, also when a key is there, until it is turned on', async () => {
   assert.equal((await run('--ai', 'on')).code, 2, 'asks first, so it needs a terminal');
   await run('--ai', 'on', '--yes');
   assert.match((await run('--doctor')).out, /AI +on/);
-  await run('--ai', 'off');
-  assert.equal(JSON.parse(readFileSync(path.join(home, '.config/fiindz/config.json'), 'utf8')).ai, false);
+  const file = path.join(home, '.config/fiindz/config.json'), kept = () => JSON.parse(readFileSync(file, 'utf8'));
+  writeFileSync(file, JSON.stringify({ ...kept(), aiFrames: undefined })); // turned on before there were frames: asked again for those
+  const old = await run('--ai'); assert.match(old.out, /AI is on, with OpenAI, but not for frames yet[\s\S]*making a frame/); assert.equal((await run('--ai', 'on')).code, 2); assert.equal(kept().aiFrames, undefined);
+  assert.match((await run('--doctor')).out, /not for frames yet/);
+  await run('--ai', 'on', '--yes'); assert.deepEqual([kept().ai, kept().aiFrames], [true, true]); assert.doesNotMatch((await run('--ai')).out, /not for frames/);
+  await run('--ai', 'off'); assert.equal(kept().ai, false);
+});
+test('an update of fiindz does not change the panel of a Mac, and --doctor says so', { skip: process.platform !== 'darwin' && 'the panel of Windows is made again by itself, and Linux has none' }, async () => {
+  const at = fileURLToPath(new URL('../panel/', import.meta.url)), says = async () => (await run('--doctor')).out.match(/^panel +(.*)$/m)?.[1], app = path.join(home, 'Applications/Fiindz Panel.app/Contents');
+  const line = readFileSync(`${at}install.sh`, 'utf8').match(/^made=.*$/m)[0], made = execFileSync('/bin/bash', ['-c', `here=$1; ${line}\necho "$made"`, '-', at], { encoding: 'utf8' }).trim(); assert.match(made, /^[0-9a-f]{16}$/);
+  assert.equal(await says(), 'off (fiindz --panel on)'); mkdirSync(app, { recursive: true });
+  writeFileSync(path.join(app, 'Info.plist'), '<key>FiindzScript</key><string>x</string>'); assert.equal(await says(), 'on, but older than this fiindz: fiindz --panel on makes it again');
+  writeFileSync(path.join(app, 'Info.plist'), `<key>FiindzMade</key><string>${made}</string>`); assert.equal(await says(), 'on · Option+F'); rmSync(path.join(home, 'Applications'), { recursive: true });
+});
+test('words in single quotes are one, also where the shell does not know them', () => {
+  const cmd = (...words) => unquoted(words, true);
+  assert.deepEqual(cmd('frame', 'use', "'the", 'tax', "office'", '--new'), ['frame', 'use', 'the tax office', '--new']);
+  assert.deepEqual(cmd("'http://pc:4620/i#a_-'", "'#1,#3'"), ['http://pc:4620/i#a_-', '#1,#3']);
+  assert.deepEqual(cmd('send', 'ada', "'What", "is", "Ben''s", "number?'"), ['send', 'ada', "What is Ben's number?"]);
+  assert.deepEqual(cmd("don't", "'open", 'end', "'"), ["don't", 'open end ']); assert.deepEqual(cmd("'left", 'open'), ["'left", 'open']);
+  assert.deepEqual(unquoted(["'a", "b'"], false), ["'a", "b'"]);
 });
 test('settings with a mistake in them are said, and not written over', async () => {
   const file = path.join(home, '.config/fiindz/config.json'), before = readFileSync(file, 'utf8'), bad = `${before.trim().slice(0, -1)}, }`; writeFileSync(file, bad);
@@ -55,8 +75,8 @@ test('without Claude Code it says so', async () => {
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz', uuid = (c) => `${String(c).repeat(8)}-0000-4000-8000-${String(c).repeat(12)}`;
 const link = (n) => { let left = BigInt(`0x${uuid(n).replaceAll('-', '')}`), id = ''; for (; left; left /= 58n) id = B58[left % 58n] + id; return `https://claude.ai/artifact/${id}`; };
 const write = (file, text) => { const to = path.join(home, file); mkdirSync(path.dirname(to), { recursive: true }); writeFileSync(to, text, { mode: 0o755 }); return to; };
-const talk = ([name, hour, { via = 'cli', dir = shop } = {}], title, ...calls) => {
-  const row = (m, role, content) => ({ type: role, cwd: shop, entrypoint: via, timestamp: new Date(Date.UTC(2026, 10, 3, hour, m)).toISOString(), message: { role, content } });
+const talk = ([name, hour, { via = 'cli', dir = shop, cwd = shop } = {}], title, ...calls) => {
+  const row = (m, role, content) => ({ type: role, cwd, entrypoint: via, timestamp: new Date(Date.UTC(2026, 10, 3, hour, m)).toISOString(), message: { role, content } });
   const rows = calls.flatMap(([tool, input, answer, is_error], i) => [row(2 * i + 1, 'assistant', [{ type: 'tool_use', id: `toolu_${name[0]}${i}`, name: tool, input }]), row(2 * i + 2, 'user', [{ tool_use_id: `toolu_${name[0]}${i}`, type: 'tool_result', content: [{ type: 'text', text: answer }], is_error }])]);
   write(`.claude/projects/${dir.replace(/[^A-Za-z0-9]/g, '-')}/${name}.jsonl`, [...(title ? [row(0, 'user', title)] : []), ...rows].map((x) => `${JSON.stringify(x)}\n`).join(''));
 };
@@ -67,7 +87,7 @@ const makeUp = (at = Date.now()) => { // at: when claude.ai was asked for the li
   talk([uuid('d'), 12], 'Correct the roadmap', change(1)); talk([`${uuid('d')}/subagents/agent-2`, 8], '', change(1)); // the agent was there before
   talk([uuid('e'), 13, { via: 'sdk-cli' }], 'Write the report of the night', publish(5)); // claude -p, from a script
   talk([uuid('f'), 14, { dir: 'gone' }], 'Count the stock', publish(6)); // started in a folder that is not written down
-  talk([uuid('c'), 11], 'Explain how the invoices are numbered');
+  talk([uuid('c'), 11, { cwd: shop.replace(/^[A-Z]:/, (d) => d.toLowerCase()) }], 'Explain how the invoices are numbered'); // started by VS Code, which says c: for C:
   talk([`${uuid('c')}/subagents/agent-1`, 11], '', ['mcp__claude-artifacts__publish_version', { title: 'Billing' }, `{"url":"${link(2)}"}`]); // made by an agent this session has started
   const items = [[4, 'Not from here'], [1, 'Roadmap'], [2, 'Billing'], [3, 'Notes']].map(([n, title], i) => ({ id: link(n).split('/').pop(), title, url: link(n), kind: 'web page', updatedAt: `2026-11-0${9 - i}T09:00:00Z` }));
   write('.cache/fiindz/artifacts/list.json', JSON.stringify({ at, items, pages: {} }));
@@ -100,8 +120,8 @@ test('in a narrow window the help is broken between words, and no word is lost',
 test('Ctrl-R in the artifacts goes on with that session, and does not hide a question', { skip: WINDOWS && 'done in Windows Terminal, test/windows', timeout: 60000 }, async (t) => {
   makeUp(); write('stubs/claude', '#!/bin/sh\necho "claude in $PWD: $*"\n');
   const start = `"${process.execPath}" "${bin}" artifacts`, terminal = process.platform === 'darwin' ? `script -q /dev/null ${start}` : `script -qec '${start}' /dev/null`, said = []; // a terminal nobody sees
-  const child = spawn('/bin/sh', ['-c', `cat | ${terminal}`], { detached: true, env: { ...env, TERM: 'xterm', PATH: `${home}/stubs:${env.PATH}` } }); let out = '';
-  t.after(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* it has ended */ } });
+  const child = spawn('/bin/sh', ['-c', `"${process.execPath}" -e 'process.stdin.pipe(process.stdout)' | ${terminal}`], { detached: true, env: { ...env, TERM: 'xterm', PATH: `${home}/stubs:${env.PATH}` } }); let out = '';
+  const end = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* it has ended */ } }, late = setTimeout(end, 45000); t.after(() => { clearTimeout(late); end(); }); // then what was on the screen is said below
   const steps = [[/Ctrl-R its session/, '\x18'], [/for good, on claude/, '\x12\x1b[B'], [/for good, on claude/, '\x1b'], [/Ctrl-R its session/, '\x1b[A\x12'], [/no session on this computer made this artifact/, '\x1b[B\x12'], [/claude in/]]; // Ctrl-X, then Ctrl-R and down: Enter would still delete, so it still has to say that
   child.stdout.on('data', (d) => { out += d; if (!steps[0]?.[0].test(out)) return; const [, keys] = steps.shift(); said.push(out); if (keys) { out = ''; child.stdin.write(keys); } else child.stdin.end(); });
   await new Promise((done) => child.on('close', done));
@@ -110,9 +130,9 @@ test('Ctrl-R in the artifacts goes on with that session, and does not hide a que
 });
 // Terminal with two tabs: in one Claude goes on with session b, in the other is a shell. Session e is open in another app.
 const onMac = { skip: process.platform !== 'darwin' && 'macOS: what Windows does is in test/windows', timeout: 60000 }, inTerminal = { ...env, PATH: `${home}/stubs:${env.PATH}` };
-const madeUpTerminal = (wait = 0) => {
-  const windows = { id: [7, 8], shown: [true, true], bounds: [{ x: 0 }, { x: 9 }], tty: [['/dev/ttys901'], ['/dev/ttys902']], title: [[''], ['']], mini: [false, false], front: [true, false] };
-  write('stubs/osascript', `#!/bin/sh\ncase "$4" in *CGWindowList*) echo '${JSON.stringify(windows)}';; *NSPerformService*) printf "%s\\n" "$5" "$6" > "$HOME/tab.txt"; echo tab;; *) echo null;; esac\n`);
+const madeUpTerminal = (wait = 0, front = true) => {
+  const windows = { id: [7, 8], shown: [true, true], bounds: [{ x: 0 }, { x: 9 }], tty: [['/dev/ttys901'], ['/dev/ttys902']], title: [[''], ['']], mini: [false, false], front: [front, false] };
+  write('stubs/osascript', `#!/bin/sh\ncase "$4" in *CGWindowList*) echo '${JSON.stringify(windows)}';; *"return 'ok'"*) echo ok;; *NSPerformService*) printf "%s\\n" "$5" "$6" > "$HOME/tab.txt"; echo tab;; *) echo null;; esac\n`);
   write('stubs/ps', `#!/bin/sh\ncase "$*" in *pid=,ppid=,tty=,stat=*) printf '%s\\n' '901 1 ttys901 S+ claude' '902 1 ttys902 S+ zsh';; *pid=,tty=,comm=*) sleep ${wait}; printf '%s\\n' '901 ttys901 claude' '903 ?? claude';; *) exec /bin/ps "$@";; esac\n`);
   for (const [pid, id, name] of [[901, 'b', 'Change the roadmap'], [903, 'e', 'Write the report of the night']]) write(`.claude/sessions/${pid}.json`, JSON.stringify({ sessionId: uuid(id), name, cwd: shop, kind: 'interactive', entrypoint: 'cli', status: 'idle' }));
   write('.cache/fiindz/groups.json', '[{"name":"spring","ids":[7]},{"name":"other","ids":[8]}]');
@@ -121,7 +141,7 @@ const service = (t) => {
   const child = spawn(process.execPath, [bin, 'tty', '--serve'], { env: inTerminal }), said = []; let rest = '', err = '', more = () => {}; t.after(() => child.kill());
   child.stdout.on('data', (d) => { const lines = (rest + d).split('\n'); rest = lines.pop(); said.push(...lines.map((l) => JSON.parse(l))); more(); }); child.stderr.on('data', (d) => { err += d; });
   const ended = new Promise((done) => child.on('close', done)), until = (what) => Promise.race([new Promise((done) => { more = () => { const hit = said.find(what); if (hit) done(hit); }; more(); }), ended.then((code) => { throw new Error(`it stopped with ${code}: ${err}`); })]);
-  return { until, rows: (id, so = () => true) => until((m) => m.type === 'rows' && m.id === id && so(m)), send: (m) => child.stdin.write(`${JSON.stringify(m)}\n`), end: () => { child.stdin.end(); return ended; } };
+  return { until, said, rows: (id, so = () => true) => until((m) => m.type === 'rows' && m.id === id && so(m)), send: (m) => child.stdin.write(`${JSON.stringify(m)}\n`), end: () => { child.stdin.end(); return ended; } };
 };
 test('the link of an artifact finds the open tab and the group it was made in', onMac, async () => {
   makeUp(); madeUpTerminal(); const ask = async (...args) => JSON.parse(await new Promise((done) => execFile(process.execPath, [bin, ...args, '--json'], { env: inTerminal }, (e, out) => done(out))));
@@ -149,6 +169,39 @@ test('the panel goes on with that session in a new tab', onMac, async (t) => {
   send({ go: rows[0].id, mode: 'artifacts', back: true }); assert.equal((await until((m) => m.type === 'gone')).note, 'could not continue that session'); assert.ok(!existsSync(path.join(home, 'tab.txt')));
   send({ go: rows[1].id, mode: 'artifacts', back: true }); await until((m) => m.type === 'went'); await end();
   assert.equal(readFileSync(path.join(home, 'tab.txt'), 'utf8'), `${shop}\ncd ${shop} && claude --resume ${uuid('a')}\n`);
+});
+
+// The list itself is in test/frame/list.test.mjs. Here: that the panel reaches it, and that what its keys start arrives in a tab.
+test('the panel has the frames too, and goes to the open tab or starts fiindz in a new one', onMac, async (t) => {
+  makeUp(); madeUpTerminal(); rmSync(path.join(home, 'tab.txt'), { force: true }); const tab = () => readFileSync(path.join(home, 'tab.txt'), 'utf8').split('\n');
+  const { send, rows, until, end, said } = service(t), page = (id) => until((m) => m.type === 'page' && m.page === id), went = (n) => until(() => said.filter((m) => m.type === 'went').length === n);
+  send({ id: 1, q: '', mode: 'frames' }); let m = await rows(1); assert.deepEqual([m.rows, m.final], [[], true]); assert.equal(m.note, 'no frame yet'); assert.match(m.about, /⌘M makes one/);
+  send({ make: '', mode: 'frames' }); await went(1); // of the session in the tab in front
+  assert.equal(tab()[0], shop); assert.match(tab()[1], new RegExp(`^cd \\S+ && .* frame make ${uuid('b')}$`));
+  await new Promise((done) => execFile('/bin/sh', ['-c', tab()[1]], { env: inTerminal }, done)); // what is typed there works
+  send({ id: 2, q: '', mode: 'frames' }); m = await rows(2); assert.deepEqual([m.about, ...m.rows.map((r) => [r.kind, r.title, r.mine])], [undefined, ['frame', 'Change the roadmap', true]]);
+  const [{ id }] = m.rows; send({ preview: id, mode: 'frames' }); m = await page(id); assert.equal(m.state, 'ready'); assert.match(readFileSync(path.join(m.dir, 'index.html'), 'utf8'), /Change the roadmap/);
+  rmSync(path.join(home, 'tab.txt')); send({ go: id, mode: 'frames' }); await went(2); assert.ok(!existsSync(path.join(home, 'tab.txt')), 'its session is open in the tab in front, so no second one is started');
+  send({ share: id }); await went(3); assert.match(tab()[1], / frame share change-the-roadmap$/);
+  send({ make: 'ttys902', mode: 'tabs' }); assert.equal((await until((x) => x.type === 'gone')).note, 'there is no Claude session in this tab');
+  send({ remove: [id], mode: 'frames' }); assert.deepEqual((await until((x) => x.type === 'removed')).ids, [id]);
+  send({ id: 3, q: 'anything', mode: 'frames' }); assert.deepEqual((await rows(3)).rows, []);
+  const { dir } = m; assert.equal(await end(), 0); assert.ok(!existsSync(dir), 'the pages go with the panel');
+});
+test('opened from another app, the panel takes the tab that was used last for the one the person is in', onMac, async (t) => {
+  makeUp(); madeUpTerminal(0, false); rmSync(path.join(home, 'tab.txt'), { force: true });
+  const { send, rows, until, end } = service(t);
+  send({ id: 1, q: '', mode: 'frames' }); await rows(1); send({ make: '', mode: 'frames' }); await until((m) => m.type === 'went');
+  assert.match(readFileSync(path.join(home, 'tab.txt'), 'utf8'), new RegExp(`^${shop}\\ncd \\S+ && .* frame make ${uuid('b')}\\n$`)); await end();
+});
+test('a session that was in a frame goes on through fiindz, which gives it the limits it had there', onMac, async (t) => {
+  makeUp(); madeUpTerminal(); rmSync(path.join(home, 'tab.txt'), { force: true });
+  const there = path.join(realpathSync(home), '.config/fiindz/frames/visits/ben-x-v1'), dir = `.claude/projects/${there.replace(/[^A-Za-z0-9]/g, '-')}`; mkdirSync(there, { recursive: true }); t.after(() => rmSync(path.join(home, dir), { recursive: true }));
+  write(`${dir}/${uuid('9')}.jsonl`, `${JSON.stringify({ type: 'user', cwd: there, entrypoint: 'cli', timestamp: new Date().toISOString(), message: { role: 'user', content: 'What was sold in the frame of Ben?' } })}\n`);
+  const { send, rows, until, end } = service(t);
+  send({ id: 1, q: 'sold in the frame', mode: 'past' }); const { rows: [row] } = await rows(1, (m) => m.final); assert.match(row.title, /What was sold/);
+  send({ go: row.id, mode: 'past' }); await until((m) => m.type === 'went'); await end();
+  assert.match(readFileSync(path.join(home, 'tab.txt'), 'utf8'), new RegExp(`^${there}\\ncd \\S+ && .* frame resume ${uuid('9')}\\n$`));
 });
 
 test('a server that runs is found by its port, listed and stopped', { timeout: 60000 }, async (t) => {

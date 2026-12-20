@@ -29,6 +29,7 @@ const LISTS = {
     tab('Docs', '~/code/docs', ':3041', 'Astro, running', 'manual 3041'), tab('Infra', '~/code/infra', '2h ago', 'Terraform', 'postgres deploy'), tab('Mail', '~/code/mail', '5h ago', 'MJML', 'receipt newsletter'), tab('Web', '~/code/web', '1h ago', 'Next.js', 'settings landing')] },
   groups: { name: 'Groups', ask: 'Which group?', hints: [['↩', 'show only this group']], rows: [
     { ...tab('release', '', '6h ago', 'Release notes 2.4, Dark mode for settings', 'docs version'), of: ['Release notes 2.4', 'Dark mode for settings'] }, { ...tab('database', '', '1d ago', 'Postgres upgrade plan, Rename billing tables', 'postgres migration'), of: ['Postgres upgrade plan', 'Rename billing tables'] }] },
+  frames: { name: 'Frames', ask: 'Which frame? Say what it is for', hints: [], rows: FRAMES.map((r) => ({ did: [], ...r })) }, // site/frames.js
   artifacts: { name: 'Artifacts', ask: 'Which artifact?', hints: [['↩', 'open in the browser'], ['⌘C', 'copy link'], ['⌘↓', 'scroll']], rows: [
     by('Why staging went down', tab('System architecture', '', '2h ago', 'Every service, store and queue of the shop', 'diagram services gateway billing invoices postgres redis checkout')),
     tab('Business model', '', '5h ago', 'Where $482k a month comes from and goes', 'revenue margin plans cost profit sankey'),
@@ -37,6 +38,16 @@ const LISTS = {
     by('Rename billing tables', tab('Billing data model', '', '2d ago', 'Eight tables and the order of the renames', 'invoices payments schema postgres migration')),
     by('Why staging went down', tab('Reliability', '', '3d ago', '30 days of uptime, incidents and budget', 'error budget sla outage chart')),
     by('Release notes 2.4', tab('Spring roadmap', '', '6d ago', 'Five tracks and three promised dates', 'plan quarter gantt'))] },
+};
+
+// The tab that opens for a frame or a letter (↩), and to share a frame (⌘L)
+const opened = (r, share) => {
+  const of = (title) => r.page.find((b) => b.title === title)?.lines || [], name = `${r.kind === 'theirs' ? `${r.folder.slice(5)}/` : ''}${r.title.toLowerCase().replace(/ /g, '-')}`;
+  const t = (command, about, did, now) => ({ title: share ? `share: ${r.title}` : r.kind === 'theirs' ? `${r.folder.slice(5)}: ${r.title}` : r.title, folder: r.kind === 'mine' ? r.folder : '~/code/billing', when: 'now', command: `fiindz frame ${command}`, about, did, now });
+  if (share) return t(`share ${name}`, '', ['With          ada', `Goes along    ${of('Where the data came from')[0].split('  ').slice(0, 2).join('  ')}`, 'Stays here    your sessions, and where your folders are'], `ada has ${r.note.split(',')[0]} of ${name}, with its data.`);
+  if (r.kind === 'letter') return t('open letter-1', '', [`${r.title}, ${r.note}, ${r.page[0].lines[0]}`], r.now);
+  if (r.kind === 'mine') return t(`use ${name}`, of('Prompt')[0], [`going on with “${r.title}”`], `${of('What came out')[0]}.`);
+  return t(`use ${name}`, of('Prompt')[0], [`${r.note}. This is a copy: their code, their data and what they decided.`], `${of('What came out')[0]}.`);
 };
 
 // How the panel ranks with AI off: whole words from the start, in the title, what was typed, the folder or the recap

@@ -80,6 +80,8 @@ export const otherProgram = () => ask('other');
 export const panel = () => ask('panel');
 export const terminals = (text) => ask('terminals', text ? { text: true } : {});
 export const shot = async (name) => { await sleep(250); await ask('picture', { file: path.join(SHOTS, `${name}.png`) }); };
+// How light the page beside the list gets in the second after this key, from 0 to 255
+export const flash = async (key) => ask('flash', { key, at: (await panel()).pageat });
 // Waits until the tab on screen in the window in front is the one that is wanted.
 export const inFront = (what, test, seconds = 40) => until(what, async () => { const f = await front(), w = (await terminals(true)).find((x) => x.window === f.window); return w && await test(w) && w; }, seconds);
 // What is typed now arrives at the prompt on screen, every letter of it.
@@ -95,11 +97,11 @@ const PROMPT = /^(PS )?[A-Z]:\\[^>\n]*>\s*$/;
 let windows = 0;
 // A window of its own with a shell in it, ready for typing.
 export async function shell(dir, program = ['powershell.exe', '-NoLogo']) {
-  const name = `typing-${process.pid}-${++windows}`;
+  const name = `typing-${process.pid}-${++windows}`, before = new Set((await terminals()).map((w) => w.window));
   await run('wt.exe', ['-w', name, 'new-tab', '-d', dir, ...program]);
   const here = () => terminals(true).then((all) => all.find((w) => w.text !== undefined && w.window === own.window));
-  let own = null;
-  own = await until('a new window with a prompt', async () => { const f = await front(), w = (await terminals(true)).find((x) => x.window === f.window); return w && PROMPT.test(w.text.trimEnd().split('\n').pop()) && w; }, 40);
+  const own = await until('a new window with a prompt', async () => (await terminals(true)).find((w) => !before.has(w.window) && PROMPT.test(w.text?.trimEnd().split('\n').pop())), 40);
+  if ((await front()).window !== own.window) await ask('raise', { window: own.window }); // a question of the machine itself was in front
   const raise = async () => { if ((await front()).window !== own.window) { await run('wt.exe', ['-w', name, 'focus-tab', '-t', '0']); await until('the window in front', async () => (await front()).window === own.window, 5); } };
   const text = async () => (await here())?.text.replace(/[ \t]+$/gm, '').trimEnd() ?? '';
   return {

@@ -26,6 +26,7 @@ fi
 command -v swiftc >/dev/null || { echo 'the panel is built on this Mac and needs the Xcode command line tools: xcode-select --install' >&2; exit 1; }
 build=$(mktemp -d); trap 'rm -rf "$build"' EXIT
 mkdir -p "$build/Fiindz Panel.app/Contents/MacOS"
+made=$(/usr/bin/shasum -a 256 "$here/Panel.swift" | cut -c1-16) # fiindz --doctor compares it: an update of fiindz does not change the panel
 new="$build/Fiindz Panel.app"
 swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos14.0" "$here/Panel.swift" -o "$new/Contents/MacOS/FiindzPanel"
 cat > "$new/Contents/Info.plist" <<P
@@ -40,6 +41,7 @@ cat > "$new/Contents/Info.plist" <<P
   <key>NSHumanReadableCopyright</key><string>Copyright 2026 Hochien Wu</string>
   <key>LSUIElement</key><true/>
   <key>NSAppleEventsUsageDescription</key><string>Fiindz lists your Terminal tabs, switches to the one you choose and moves tabs into their own window.</string>
+  <key>FiindzMade</key><string>$made</string>
   <key>FiindzNode</key><string>$node</string>
   <key>FiindzScript</key><string>$script</string>
 </dict></plist>

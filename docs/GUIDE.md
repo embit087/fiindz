@@ -35,9 +35,11 @@ For files, stay with `find`. It has one i and fifty years of experience.
 
 **It keeps things together.** A search becomes a group: tabs move into one window, artifacts into one folder. See [Group and tidy up](#group-and-tidy-up).
 
+**It keeps how you got to a result.** The data, the decisions and the commands of a session become a frame. You can go back into it, or into the one of a colleague who got another number. See [Frames](#frames).
+
 ## How it is built
 
-One Node command without dependencies, and a panel that is made on your own computer: from one Swift file on a Mac, from a little C# on Windows. It reads what Claude Code already keeps on your disk, so there is no account, no server and nothing to sync.
+One Node command without dependencies, and a panel that is made on your own computer: from one Swift file on a Mac, from a little C# on Windows. It reads what Claude Code already keeps on your disk, so there is no account, no server and nothing to sync. The one exception is [sharing frames](#share-frames), with a server that one of you runs.
 
 Nothing goes to an AI model until you turn that on. See [What leaves your computer](#what-leaves-your-computer).
 
@@ -83,7 +85,7 @@ The first run takes a few seconds, because fiindz makes its Windows part on your
 
 **Why `.cmd`?** A fresh Windows does not let PowerShell run scripts, and npm puts one in front of every command it installs. The `.cmd` next to it always works. To leave it out, allow scripts for yourself: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
-**Work in WSL?** Install fiindz on Windows. It sees the sessions, servers and folders of a Linux that is running.
+**Work in WSL?** Install fiindz on Windows. It sees the sessions, servers and folders of a Linux that is running. To make [frames](#frames) of the sessions in there, install it in that Linux too.
 
 What is different from a Mac, and what Windows does not let fiindz do, is under [Windows](#windows).
 
@@ -93,7 +95,7 @@ What is different from a Mac, and what Windows does not let fiindz do, is under 
 npm install -g --allow-git=all github:embit087/fiindz
 ```
 
-The panel is for macOS and Windows. The command works on Linux without it: which project is behind a port, what is running, stopping servers, finding and continuing past sessions.
+The panel is for macOS and Windows. The command works on Linux without it: which project is behind a port, what is running, stopping servers, finding and continuing past sessions, and [frames](#frames), which `fiindz frame` shows as a list in the terminal.
 
 ![fiindz on a fresh Ubuntu 24.04](img/linux-install.png)
 
@@ -123,16 +125,25 @@ Word search works as it is. With an OpenAI key in `OPENAI_API_KEY` fiindz also u
 fiindz --ai on
 ```
 
-It prints exactly what it would send and waits for a yes.
+With a key for [Gemini](https://ai.google.dev/gemini-api/docs/decisions) in `GEMINI_API_KEY`, or for [Jev](https://docs.typesafe.ai) in `TYPESAFE_API_KEY`, it is one of these:
+
+```sh
+fiindz --ai gemini
+fiindz --ai jev
+```
+
+Each of them prints exactly what it would send and waits for a yes.
 
 ## Update and remove
 
-Run the install line again to update. To remove it: `fiindz --panel off`, then `npm uninstall -g fiindz`.
+To update, run the install lines again, on a Mac both of them: the first one brings the new command, the second one makes the panel again. `fiindz --doctor` tells you when the panel is older than the command.
+
+To remove it: `fiindz --panel off`, then `npm uninstall -g fiindz`.
 
 <!-- Start · around-the-panel -->
 # Around the panel
 
-Your hands stay on the keyboard. Nine keys do everything.
+Your hands stay on the keyboard. These keys do everything.
 
 | Key | What it does |
 | --- | --- |
@@ -145,10 +156,11 @@ Your hands stay on the keyboard. Nine keys do everything.
 | `⌘R` | On an artifact: back to the session that made it |
 | `⌘↩` | Marks what matches, then makes a group |
 | `⌘⌫` | Picks a row to close or delete |
+| `⌘M` `⌘L` | Makes a [frame](#frames) of a session, and shares it |
 
 The line at the bottom always says what the keys do for the row you are on.
 
-## The five lists
+## The six lists
 
 **Open tabs** is where it opens. Artifacts are one step to the left, past sessions one step to the right.
 
@@ -159,6 +171,7 @@ The line at the bottom always says what the keys do for the row you are on.
 | Past sessions | continues it in its own folder |
 | Codebases | opens a terminal tab there |
 | Groups | shows that window, minimizes the others |
+| Frames | goes on in yours, shows you that of someone else first |
 
 ## Getting out
 
@@ -282,3 +295,91 @@ Stopping takes the whole tree: `npm run dev`, the server and what it started. It
 A project that is not running is found by the port in its settings: the dev script, `.env`, the Vite or Wrangler config, Docker Compose.
 
 More detail: [Usage](#usage), [Stopping servers](#stopping-servers).
+
+<!-- Together · frames -->
+# Frames
+
+You and Ada both ask Claude Code for the revenue of November. You get $431,905.20. Ada gets $482,310.45. Both are right.
+
+Yours is for the tax office: without tax, minus the refunds. Ada's is for the board, which wants the number that is on the invoices, and it comes from a newer export with six more of them. The question says none of that, so nobody notices until the meeting on Thursday.
+
+A **frame** is what the question leaves out: the data, what was decided, the commands, the version of the code, and what came out. You make one from a session you already had. Weeks later you go back into it, or into the one of somebody else, and get that number and not a third one.
+
+![The frames: a letter, the frame of Ada and your own, with what is in it beside the list](img/frames.jpg)
+
+## Make one
+
+Press `⌘M` on an open tab or a past session. In a terminal, `fiindz frame make` takes the last session in this folder.
+
+A form shows what could belong to it: the lines you typed, the commands that ran, the files that were read. The space bar takes one in or leaves it out, `↩` keeps the frame. What you leave out stays out, and so does your question about the holiday in Spain.
+
+## Go back into it
+
+Your frames are a list in the panel, between groups and artifacts. Type what one is for: `tax office` finds it. `↩` goes on with the session it came from, in its tab when that is still open and in a new one when it is not.
+
+## Go into the frame of someone else
+
+`↩` shows what is in it and what is different on your computer. Nothing has started yet. A second `↩` starts Claude Code in a folder made for that frame, with their code at their version, their data and their definitions.
+
+Your rules and your memory stay outside, because they belong to your number. Mixing the two is how you got a third one in the first place.
+
+When you are done, the first row of the list is the way back. `↩`, and you are in your own session again, as you left it. The one in there is kept with your past sessions, if you want to ask it something more.
+
+## Why are the numbers different?
+
+`⇥` marks one frame, `↑` and `↓` go to the other, `⌘↩` compares them. The page says what can be the reason and what cannot: another file with the same name, a decision, a step, the version of the code.
+
+![Two frames compared: the same code, another file and other decisions](img/compare.jpg)
+
+Next: [Share frames](#share-frames).
+
+<!-- Together · share-frames -->
+# Share frames
+
+Frames and letters travel through a server that one of you runs. It carries locked boxes: it cannot read a title, a text or a row of data.
+
+## Once for everybody
+
+On one computer in the office:
+
+```sh
+fiindz frame serve 4620 0.0.0.0 --data ~/frames
+```
+
+It prints the invitation for the first account. Whoever has an account invites the others, one link each: `fiindz frame invite`.
+
+## Once for each person
+
+```sh
+fiindz frame join 'http://192.168.1.20:4620/i#…'
+```
+
+A name, a passphrase, done. The passphrase never leaves your computer, which also means that nobody can reset it for you.
+
+## Share, ask, answer
+
+`⌘L` on one of your frames asks with whom. The data goes along only when you mark it.
+
+What comes from others is counted behind the name of the list: **Frames 2**. A letter is a question, an answer, a result or a note, usually about a frame. `↩` opens it, and you write below it. You see all that goes out before it does.
+
+![A letter from Ada about a frame](img/letter.jpg)
+
+`fiindz frame unshare` takes a frame back. What somebody has opened by then, they have. Email works the same way, it just does not say so.
+
+## Ask from inside Claude Code
+
+```sh
+claude mcp add --scope user fiindz -- fiindz frame mcp
+```
+
+Then "Keep this as a frame" is an order Claude can follow, and "Why are our numbers different?" a question it can look into. On a Mac even "What does Ada get for November?" works: a session of its own answers it, inside the frame of Ada.
+
+Before anything is shared or sent, fiindz asks you and shows every word of it. It asks you and not Claude, so Claude cannot say yes for you.
+
+## What you should know
+
+- What a colleague sends is treated like mail from a stranger. The commands in a frame are shown, and never run by fiindz.
+- In the frame of someone else Claude Code has none of your rules, your keys and your files. On a Mac a sandbox keeps the commands away from them too. Linux has one with `bubblewrap` and `socat`, when the system lets it. Windows has none, so Claude Code asks before each command. Read them before you say yes.
+- There is no public server. For someone outside, `fiindz frame share NAME -o frame.md` makes a file.
+
+All commands, limits and what the server sees: [Frames, and sharing them](#frames-and-sharing-them).

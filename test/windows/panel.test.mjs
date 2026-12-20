@@ -11,7 +11,7 @@ const KEY = '%+z', titles = (p) => p.rows.map((r) => r.name.split(', ')[0]), on 
 const see = (what, test, seconds = 15) => until(`the panel: ${what}`, async () => { const p = await panel(); return p && test(p) && p; }, seconds);
 const gone = () => until('the panel to close', async () => !(await panel()), 10);
 const open = async (key = KEY) => { if (await panel()) { await keys('{ESC}', '{ESC}', '{ESC}', '{ESC}'); await gone(); } await otherProgram(); await keys(key); return see('open with its rows', (p) => p.rows.length && p.typing && !/…$/.test(p.note)); }; // at first it shows those of the last time
-const list = async (name) => { for (let i = 0; i < 5 && (await panel()).list !== name; i++) await keys('{RIGHT}'); return see(`the list ${name}`, (p) => p.list === name && !/…$/.test(p.note)); };
+const list = async (name) => { for (let i = 0; i < 6 && (await panel()).list !== name; i++) await keys('{RIGHT}'); return see(`the list ${name}`, (p) => p.list === name && !/…$/.test(p.note)); };
 const search = async (words, first) => { await type(words); return see(`${first} first`, (p) => titles(p)[0] === first && /match$/.test(p.note)); };
 
 before(async () => {
@@ -68,7 +68,7 @@ test('the arrows', async () => {
   await keys('{UP}'); assert.equal(on(await panel()), 1);
   await keys('{UP}', '{UP}'); await see('the last row', (p) => /highlighted/.test(p.rows.at(-1).status)); await keys('{DOWN}'); await see('the first row again', (p) => on(p) === 0);
   await keys('{PGDN}'); await see('six rows on', (p) => on(p) === Math.min(6, n - 1)); await keys('{PGUP}'); await see('back', (p) => on(p) === 0);
-  for (const name of ['Past sessions', 'Codebases', 'Groups', 'Artifacts', 'Open tabs']) { await keys('{RIGHT}'); await see(name, (p) => p.list === name); }
+  for (const name of ['Past sessions', 'Codebases', 'Groups', 'Frames', 'Artifacts', 'Open tabs']) { await keys('{RIGHT}'); await see(name, (p) => p.list === name); }
   await keys('{LEFT}'); await see('around the other way', (p) => p.list === 'Artifacts');
 });
 test('Enter goes to the tab: by its title, one renamed by hand, and one of two with the same title', async () => {
@@ -88,6 +88,15 @@ test('a number picks a row, Ctrl and a number goes there at once, and so does a 
   await type('3'); await see('row 3', (x) => on(x) === 2 && x.rows.length === p.rows.length); await keys('{ENTER}'); await gone(); await inFront('the third tab', (w) => plain(w.tab) === at3);
   const q = await open(), i = titles(q).indexOf(at3); await keys(`^${i + 1}`); await gone(); await inFront('the same tab', (w) => plain(w.tab) === at3);
   const r = await open(), j = titles(r).indexOf('Fix checkout bug'); await ask('click', { at: r.rows[j].at }); await gone(); await inFront('the clicked tab', (w) => plain(w.tab) === 'Fix checkout bug');
+});
+test('opened again while the tab that was chosen is still on its way, it stays and keeps the keyboard', { timeout: 120000 }, async () => {
+  const again = async (name) => { const p = await open(); await keys(`^${titles(p).indexOf(name) + 1}`); await gone(); await keys(KEY); for (let i = 0; i < 12; i++) { await sleep(200); assert.ok(await panel(), `${name}: gone after ${(i + 1) * 200} ms`); } };
+  for (const name of ['Draft the roadmap', 'Fix checkout bug', 'Draft the roadmap', 'Fix checkout bug']) {
+    await again(name); await type('inv'); await see('what is typed then', (p) => p.text === 'inv' && p.typing); await keys('{ESC}', '{ESC}'); await gone(); await inFront('the tab that was chosen', (w) => plain(w.tab) === name);
+  }
+  // a click on the terminal closes it, also then
+  const { window } = await front(); await ask('show', { window, how: 3 }); await sleep(500); await again('Draft the roadmap'); const [x, y, w, h] = (await terminals()).find((t) => t.window === window).at;
+  await ask('click', { at: [Math.round(x + w / 2), y + h - 60] }); await gone(); await sleep(1500); assert.equal(await panel(), null); assert.equal((await front()).window, window); await ask('show', { window, how: 9 });
 });
 test('Tab marks, and Ctrl+Enter moves the marked tabs into a window that is a group', async () => {
   await open(); await search('invoice', 'Export invoices as PDF');
@@ -192,6 +201,10 @@ test('the page beside the list gets the mouse, and the search every letter', asy
   // a link in it opens in the browser of Windows
   await keys('{ESC}'); await words('strange'); await see('it again', (x) => said(x)); forget(seen); await ask('click', { at: spot(p, .9, .9) }); await gone(); await until('a visit', () => existsSync(seen) && /Edg/.test(readFileSync(seen, 'utf8')), 60);
   execFileSync('powershell.exe', ['-NoProfile', '-Command', 'Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0']); await sleep(500);
+});
+test('Ctrl counts, also when Windows has forgotten that it was held', async () => { // so Ctrl+M was an m, when the first page of the day got its window meanwhile
+  await open(); for (let i = 0; i < 5; i++) await ask('late'); assert.equal((await panel()).text, '', 'Ctrl+B is no letter');
+  await type('b'); await see('b is one', (p) => p.text === 'b'); await keys('{ESC}', '{ESC}'); await gone();
 });
 test('a page that loads without end does not take a letter', async () => { // two ways to lose one: .NET waited after a collection of garbage, and a space came before the letter that was typed before it
   await open(); await list('Artifacts'); await type('strange'); let text = 'strange'; const more = ' s t r a n g e'.repeat(4), p = await see('the page, with its script', (x) => x.pagetitle.startsWith('Strange page') && said(x), 40);

@@ -1,0 +1,74 @@
+# Two people on computers with different systems and the server on a third one, over the internet (test/frame/apart.mjs). Not on every
+# push, because the way in is a quick tunnel of Cloudflare: free, without an account, and without a promise.
+name: apart
+on:
+  workflow_dispatch:
+  push:
+    branches: ['release/**']
+permissions:
+  contents: read
+  actions: read
+env:
+  GH_TOKEN: '${{ github.token }}'
+
+jobs:
+  server:
+    name: server, ${{ matrix.server }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { server: node, pairs: one two }
+          - { server: worker, pairs: three four }
+    env: { SERVER: '${{ matrix.server }}', PAIRS: '${{ matrix.pairs }}' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: lts/* }
+      - if: matrix.server == 'worker'
+        run: npm install -g wrangler && wrangler --version
+      - run: |
+          curl -sSfLo cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          sudo install cloudflared /usr/local/bin && cloudflared --version
+      - run: |
+          nohup node test/frame/apart.mjs server > server.log 2>&1 &
+          for i in $(seq 150); do [ -s out/links-$SERVER.txt ] && break; sleep 1; done
+          cat server.log; [ -s out/links-$SERVER.txt ]
+      - uses: actions/upload-artifact@v7
+        with: { name: 'links-${{ matrix.server }}', path: 'out/links-${{ matrix.server }}.txt', retention-days: 1 }
+      - run: node test/frame/apart.mjs end
+      - if: always()
+        run: cat server.log
+
+  person:
+    name: ${{ matrix.pair }}, ${{ matrix.who }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { pair: one, server: node, who: ada, os: macos-latest }
+          - { pair: one, server: node, who: ben, os: windows-11-arm }
+          - { pair: two, server: node, who: ada, os: windows-latest }
+          - { pair: two, server: node, who: ben, os: macos-15 }
+          - { pair: three, server: worker, who: ada, os: ubuntu-latest }
+          - { pair: three, server: worker, who: ben, os: windows-latest }
+          - { pair: four, server: worker, who: ada, os: macos-latest }
+          - { pair: four, server: worker, who: ben, os: ubuntu-latest }
+    env: { SERVER: '${{ matrix.server }}', PAIR: '${{ matrix.pair }}', WHO: '${{ matrix.who }}' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: lts/* }
+      - if: matrix.who == 'ada'
+        run: node test/frame/apart.mjs invite
+      - if: matrix.who == 'ada'
+        uses: actions/upload-artifact@v7
+        with: { name: 'invite-${{ matrix.pair }}', path: 'out/invite-${{ matrix.pair }}.txt', retention-days: 1 }
+      - run: node test/frame/apart.mjs story
+      - if: always() # the server waits for this
+        uses: actions/upload-artifact@v7
+        with: { name: 'done-${{ matrix.pair }}-${{ matrix.who }}', path: package.json, retention-days: 1 }

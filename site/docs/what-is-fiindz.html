@@ -20,9 +20,10 @@
 <details class="toc" open><summary>All pages</summary>
 <nav aria-label="Manual"><h2>Start</h2><ul><li><a href="what-is-fiindz.html" aria-current="page">What is fiindz</a><ul><li><a href="#who-it-is-for">Who it is for</a></li><li><a href="#why-not-just-find">Why not just find</a></li><li><a href="#what-it-does">What it does</a></li><li><a href="#how-it-is-built">How it is built</a></li><li><a href="#what-you-need">What you need</a></li></ul></li><li><a href="install.html">Install</a></li><li><a href="around-the-panel.html">Around the panel</a></li></ul>
 <h2>Use</h2><ul><li><a href="find-a-session.html">Find a session</a></li><li><a href="look-at-artifacts.html">Look at artifacts</a></li><li><a href="start-something-new.html">Start something new</a></li><li><a href="group-and-tidy-up.html">Group and tidy up</a></li><li><a href="ports-and-servers.html">Ports and servers</a></li></ul>
+<h2>Together</h2><ul><li><a href="frames.html">Frames</a></li><li><a href="share-frames.html">Share frames</a></li></ul>
 <h2>Reference</h2><ul><li><a href="windows.html">On Windows</a></li><li><a href="what-leaves-your-computer.html">What leaves your computer</a></li><li><a href="what-works-with-what.html">What works with what</a></li><li><a href="files.html">Files and settings</a></li></ul>
 <h2>Terminal</h2><ul><li><a href="finding-a-terminal-tab.html">Finding a terminal tab</a></li><li><a href="continuing-a-past-session.html">Continuing a past session</a></li><li><a href="usage.html">All commands</a></li><li><a href="stopping-servers.html">Stopping servers</a></li><li><a href="opening-tabs.html">Opening tabs</a></li><li><a href="active-codebases.html">Active codebases</a></li></ul>
-<h2>In depth</h2><ul><li><a href="optionf-panel.html">The panel</a></li><li><a href="tabs-in-their-own-window.html">Tabs in their own window</a></li><li><a href="groups-one-window-at-a-time.html">Groups of tabs</a></li><li><a href="artifacts.html">Artifacts</a></li><li><a href="how-it-decides.html">How it decides</a></li></ul></nav>
+<h2>In depth</h2><ul><li><a href="optionf-panel.html">The panel</a></li><li><a href="tabs-in-their-own-window.html">Tabs in their own window</a></li><li><a href="groups-one-window-at-a-time.html">Groups of tabs</a></li><li><a href="artifacts.html">Artifacts</a></li><li><a href="frames-and-sharing-them.html">Frames, and sharing them</a></li><li><a href="how-it-decides.html">How it decides</a></li></ul></nav>
 </details>
 </aside>
 <main id="text">
@@ -43,8 +44,9 @@
 <p><strong>It shows artifacts where you work.</strong> The page appears beside the list: an architecture diagram, a business model, a roadmap. No browser needed to check which one it was.</p>
 <p><strong>It starts new work from old work.</strong> Pick an artifact, a codebase and an earlier session, and a new Claude Code session opens that has all three. See <a href="start-something-new.html">Start something new</a>.</p>
 <p><strong>It keeps things together.</strong> A search becomes a group: tabs move into one window, artifacts into one folder. See <a href="group-and-tidy-up.html">Group and tidy up</a>.</p>
+<p><strong>It keeps how you got to a result.</strong> The data, the decisions and the commands of a session become a frame. You can go back into it, or into the one of a colleague who got another number. See <a href="frames.html">Frames</a>.</p>
 <h2 id="how-it-is-built"><a href="#how-it-is-built">How it is built</a></h2>
-<p>One Node command without dependencies, and a panel that is made on your own computer: from one Swift file on a Mac, from a little C# on Windows. It reads what Claude Code already keeps on your disk, so there is no account, no server and nothing to sync.</p>
+<p>One Node command without dependencies, and a panel that is made on your own computer: from one Swift file on a Mac, from a little C# on Windows. It reads what Claude Code already keeps on your disk, so there is no account, no server and nothing to sync. The one exception is <a href="share-frames.html">sharing frames</a>, with a server that one of you runs.</p>
 <p>Nothing goes to an AI model until you turn that on. See <a href="what-leaves-your-computer.html">What leaves your computer</a>.</p>
 <h2 id="what-you-need"><a href="#what-you-need">What you need</a></h2>
 <ul><li><strong>The panel:</strong> macOS 14 or later with Apple's Terminal app, or Windows 11 with Windows Terminal.</li><li><strong>The command:</strong> Node 20 or later, on macOS, Windows or Linux.</li></ul>

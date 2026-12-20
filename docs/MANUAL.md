@@ -28,20 +28,34 @@ How to install it is in the [README](../README.md).
 | Past sessions, who is working | Claude Code, on macOS, Windows and Linux, also inside WSL |
 | Artifacts | Claude Code signed in to claude.ai |
 | Deleting a past session | macOS 15 or later, for its `trash` command, and Windows |
-| Better search | Your own OpenAI API key, with AI turned on |
+| Better search | Your own API key of OpenAI, of Google for Gemini, or of TypeSafe for Jev, with AI turned on |
+| Frames | Claude Code and Codex, on macOS, Windows and Linux, also inside WSL. A sandbox for the frame of someone else: macOS, and Linux with `bubblewrap` and `socat` |
 
-Every push is tested on macOS, Ubuntu, Windows Server 2025 and Windows 11, with Node 20 and the current LTS. The panel is tested with real keys, over a real Windows Terminal and over Terminal on macOS 15 and 26. What fiindz would send to OpenAI is tested as well, against [the list below](#what-leaves-your-computer). Artifacts are the exception: a test machine has no claude.ai account, so there a stand-in with made-up pages answers in the place of Claude Code. A Windows Terminal that runs as administrator beside one that does not is tested by hand, because on a test machine everything does. Not tested at all: Windows 10.
+Every push is tested on macOS, Ubuntu, Windows Server 2025 and Windows 11, with Node 20 and the current LTS. The panel is tested with real keys, over a real Windows Terminal and over Terminal on macOS 15 and 26. What fiindz would send to OpenAI, Gemini or Jev is tested as well, against [the list below](#what-leaves-your-computer). Artifacts are the exception: a test machine has no claude.ai account, so there a stand-in with made-up pages answers in the place of Claude Code. A Windows Terminal that runs as administrator beside one that does not is tested by hand, because on a test machine everything does. Not tested at all: Windows 10, and Codex inside a frame. What is tested about frames is at the end of [their chapter](#frames-and-sharing-them).
 
 ## What leaves your computer
 
-AI is off until you run `fiindz --ai on`, also when `OPENAI_API_KEY` is set. With it off, nothing is sent to OpenAI and searches match words. `fiindz --ai` shows this list, `fiindz --ai off` turns it off again, and `--no-ai` skips it for one run.
+AI is off until you run `fiindz --ai on`, also when `OPENAI_API_KEY` is set. With it off, nothing is sent and searches match words. With it on, fiindz asks OpenAI. `fiindz --ai gemini` has it ask [Gemini](https://ai.google.dev/gemini-api/docs/decisions) of Google instead, `fiindz --ai jev` [Jev](https://docs.typesafe.ai) of TypeSafe, and `fiindz --ai openai` goes back. Each of them says what goes where and waits for a yes of its own.
 
-| With AI on, when you | OpenAI gets |
-| --- | --- |
-| look up a project and the exact answer is unsure | what you typed, and of the projects that could be meant the folder path, package name, README heading, whether it runs or is a copy, which file sets its port and the day of the last change |
-| see a project for the first time | its folder and the three above it, package name and description, README heading and page title, to give it a readable name |
-| search the open tabs or groups | what you type, the time, and of every tab the title, folder, program, time of last use, latest recap (Claude's last answer when there is none) and what you typed in it, shortened. Credentials are masked by pattern, which can miss some, such as a password typed as plain words |
-| search past sessions or artifacts | only the words you type, and which languages you use |
+`fiindz --ai` shows this list, `fiindz --ai off` turns it off again, and `--no-ai` skips it for one run.
+
+| With AI on, when you | This is sent | To |
+| --- | --- | --- |
+| look up a project and the exact answer is unsure | what you typed, and of the projects that could be meant the folder path, package name, README heading, whether it runs or is a copy, which file sets its port and the day of the last change | the one you chose |
+| see a project for the first time | its folder and the three above it, package name and description, README heading and page title, to give it a readable name | OpenAI only |
+| search the open tabs or groups | what you type, the time, and of every tab the title, folder, program, time of last use, latest recap (Claude's last answer when there is none) and what you typed in it, shortened. Credentials are masked by pattern, which can miss some, such as a password typed as plain words | the one you chose |
+| search past sessions or artifacts | only the words you type, and which languages you use | OpenAI only |
+| search the frames, and the words alone do not find one | what you type, and the title and purpose of each frame. Those of others only after you have looked at them | the one you chose |
+| sort your sessions by topic | the topic, and of every session in its folders the title, folders, latest recap and what you typed, shortened. Masked as above, with e-mail addresses, phone numbers and bank accounts. A session in the frame of someone else counts for the folder you came from | the one you chose |
+| make a frame | the same of its session, and the commands that ran, the names of its files, MCP servers and skills and the addresses of the pages it opened, to mark what belongs in. Masked like the sessions | the one you chose |
+
+Gemini and Jev decide here and write nothing. So with them fiindz names projects by itself, and in past sessions and artifacts it looks only for the words you type.
+
+**Gemini has a free tier, and what you send pays for it.** With a key of the free tier Google uses what is sent to improve its products, and people may read it. With a paid key it does not. That is in [its terms](https://ai.google.dev/gemini-api/terms), and fiindz cannot see which of the two your key is. `fiindz --ai gemini` says so before it asks.
+
+The last three came with frames, in version 0.17. If AI was on before that, they wait until you say yes to `fiindz --ai on` once more.
+
+**Frames you share** go to the server you have an account on, locked on your computer for the people you name. Without an account nothing is shared. See [Frames, and sharing them](#frames-and-sharing-them).
 
 The list of artifacts and their pages come from claude.ai through your own Claude Code. Previews load scripts, styles and fonts from public hosts, as the page itself does. Everything fiindz keeps is on your computer, see [Files](#files).
 
@@ -57,6 +71,7 @@ The list of artifacts and their pages come from claude.ai through your own Claud
 | `fiindz past 'invoice export'` | Finds an earlier Claude Code session and continues it here. See [Continuing a past session](#continuing-a-past-session) |
 | `fiindz artifacts 'roadmap'` | Finds one of your claude.ai artifacts by its title or text; Enter opens it in the browser. Without words it lists all of them. `--group roadmap` lists one group, `--groups` all groups, `--json`, and `--sync` to read every page now. See [Artifacts](#artifacts) |
 | `fiindz https://claude.ai/artifact/…` | Finds the Claude Code session that made this artifact; Enter continues it here, or goes to its tab. See [From an artifact to its session](#from-an-artifact-to-its-session) |
+| `fiindz frame` | How you got to a result, kept so that you or somebody else gets it again: its data, decisions, commands and sessions. See [Frames, and sharing them](#frames-and-sharing-them) |
 | `fiindz busy` | The open Claude sessions in which Claude is working at this moment, with how long. `--watch` keeps it up to date, `--json` for scripts. See [Who is working](#who-is-working) |
 | `fiindz --panel on` | Installs the Option+F panel over any Terminal tab: open tabs, past sessions, codebases, groups and claude.ai artifacts. `off` removes it. See [Option+F panel](#optionf-panel) |
 | `fiindz --hotkey ctrl+alt+k` | Another key for the panel, on Windows. See [The key](#the-key) |
@@ -69,8 +84,8 @@ The list of artifacts and their pages come from claude.ai through your own Claud
 | `fiindz --why 3072` | Shows every piece of evidence behind each result |
 | `fiindz --json 3072` | Machine-readable output |
 | `fiindz --alias <path> <name>` | Pins a display name. Leave out the name to clear it |
-| `fiindz --ai on`, `off` | Whether fiindz may use an OpenAI model. Off at first. See [What leaves your computer](#what-leaves-your-computer) |
-| `fiindz --reindex`, `fiindz --doctor` | Re-scans now / shows config, index and AI status |
+| `fiindz --ai on`, `gemini`, `jev`, `off` | Whether fiindz may ask a model: OpenAI, Gemini of Google or Jev of TypeSafe. Off at first. See [What leaves your computer](#what-leaves-your-computer) |
+| `fiindz --reindex`, `fiindz --doctor` | Re-scans now / shows config, index, AI status and panel |
 
 ## Windows
 
@@ -79,7 +94,7 @@ Install and start it as the [README](../README.md#run-it) says, in PowerShell or
 | On a Mac | On Windows |
 | --- | --- |
 | Option+F, in Terminal | Alt+Shift+Z, in any program |
-| `⌘S`, `⌘R`, `⌘C`, `⌘1` to `⌘9`, `⌘↓` | `Ctrl` with the same key |
+| `⌘S`, `⌘R`, `⌘M`, `⌘L`, `⌘C`, `⌘1` to `⌘9`, `⌘↓` | `Ctrl` with the same key |
 | `⌘↩`, `⌘⌫` | `Ctrl+Enter`, `Ctrl+Backspace` |
 | `~/.config/fiindz`, `~/.cache/fiindz` | the same folders, in `C:\Users\you` |
 | `fiindz tty --split ttys012` | `fiindz tty --split pane4312`; `--json` shows the names |
@@ -100,6 +115,8 @@ Alt+Shift+Z works wherever you are, not only in Windows Terminal. Windows Termin
 ### WSL
 
 A Linux that is running counts as part of the computer. Its servers, projects and sessions are in the same lists, written `Ubuntu:~/shop`. Return goes to the tab, continues the session there or opens a tab with its shell. When Claude Code is only installed in Linux, fiindz uses that one. A Linux that is not running is not started for a list, so what is in it does not show.
+
+Frames are kept where the session was: one of a session in Linux is made there, with `fiindz frame make`, and `fiindz frame` there has the list. That needs fiindz inside that Linux too.
 
 ### What Windows does not let fiindz do
 
@@ -138,9 +155,10 @@ $ fiindz tty 'why do payments fail twice'
 - **Choosing.** ↑/↓ (also Ctrl-P/N, Page Up/Down, Home, End) move the highlight, Enter goes to that tab; a minimised window is restored. Typing a number moves the highlight there. Typing anything else and Enter searches again and replaces the list. Esc clears what you typed, or quits; Ctrl-C quits. A list taller than the window scrolls.
 - **What you can type.** Any description, in any language, misspelled or not. It is compared with what was worked on in the tab, not only with its title. Inside the `fiindz` prompt: `tty checkout bug`.
 - **Where it looks.** Terminal.app tabs on macOS and Windows Terminal tabs on Windows. For a tab running Claude Code it reads the session file (`~/.claude/sessions/<pid>.json` → `~/.claude/projects/*/<sessionId>.jsonl`) and keeps the title, the latest recap, and the first 4 and latest 14 prompts typed. Other tabs only have a title, folder and process. Closed sessions are in `fiindz past`. The tab fiindz runs in is left out.
-- **How it ranks.** One call to the OpenAI Decisions API (`gpt-6-luna`): a yes/no question per tab, plus "which one?" asked in both option orders. `Match` is the average of the two. In a test on one Mac (December 2026), 25 descriptions over 28 tabs all had the right tab in the top 2 (24 at #1), against 20 at #1 for word matching. About 17k input tokens, $0.002 and 0.4s per search. When no tab reaches 15% it says nothing matches well.
+- **How it ranks.** One call to the OpenAI Decisions API (`gpt-6-luna`), to that of Gemini (`gemini-decision-2`) or to Jev (`jev-1.16.0`): a yes/no question per tab, plus "which one?" asked in both option orders. `Match` is the average of the two. When no tab reaches 15% it says nothing matches well.
+- **How well.** Tests in December 2026. OpenAI, over 28 tabs of one Mac: the right tab was first for 24 of 25 descriptions and second for the other one, against 20 first for word matching. About 17k input tokens, $0.002 and 0.4s per search. Jev, over 28 made-up tabs with less in them: 38 of 38 first, in four languages and with typos, against 16 for word matching. About 6.5k input tokens, under $0.0003 and 0.25s per search. Gemini, over the same made-up tabs: 38 of 38 first as well, with about 6.8k input tokens, $0.0007 and 0.2s per search. Jev reads less at a time, so a lot of tabs go to it in parts, and the best six are compared once more.
 - **What is sent,** with AI on. Those titles, folders, recaps and prompts, shortened, with credentials and long ids masked. The masking is by pattern, so it can miss a password typed as plain words. With AI off nothing is sent and words are matched locally; the same happens when the API fails.
-- **Key.** `decisionsKeyFile` in `config.json`, else the key fiindz already uses.
+- **Key.** The one fiindz already uses. For OpenAI it can be another one, with `decisionsKeyFile` in `config.json`.
 - **Grouping.** Tab marks a tab (✓), Ctrl-G moves the marked ones into a window of their own. With nothing marked, the first Ctrl-G marks what matches so you can check it, the second moves them. See [Tabs in their own window](#tabs-in-their-own-window).
 - `--json` prints `fits`, `match`, `title`, `folder`, `tty`, `sessionId`, `now` and never asks.
 
@@ -174,7 +192,7 @@ claude --resume <session id>
 - **More arguments.** `"resumeArgs": ["--model", "opus"]` in `config.json` adds them to every resumed session and to every session started with [⌘S](#starting-a-new-session-from-what-you-have). There are none by default, so Claude Code asks for permission as usual. `--dangerously-skip-permissions` can go there too; then every session you continue runs commands without asking.
 - **Still open?** Then Enter goes to its tab instead, so that two processes never write one transcript. A session open outside Terminal has to be closed there first. Without a search the list shows the closed sessions only, last used first (`--all` adds the open ones).
 - **What is searched.** The title, the latest recap and every prompt typed, from `~/.claude/projects/*/*.jsonl`. Sessions run by a script (`claude -p`) are left out. The first run reads everything (9 GB took about 6s); later runs read only what was added (0.5s).
-- **What is sent,** with AI on. Only the words you type, to `gpt-6-luna`, which answers with synonyms and translations. Nothing from a session leaves this machine. About $0.00005 and 1.8s a search. `--no-ai` skips it.
+- **What is sent,** with AI on. To OpenAI only the words you type: `gpt-6-luna` answers with synonyms and translations. About $0.00005 and 1.8s a search, and `--no-ai` skips it. To Gemini or Jev nothing, because they write no words here. Nothing from a session leaves this machine.
 - **Languages.** Translations are into English and the languages of your computer (System Settings › Language & Region), three at most. `"languages": ["English", "Spanish"]` in `config.json` sets them by hand.
 - **How good it is.** In a test on one Mac (December 2026, 26 searches over 357 sessions in English and Chinese) the right session was in the first five 24 and 25 times (two runs), against 21 without the synonyms. The difference is all in searches worded differently from the session. The searches were written by the coding agent that built this, from a random sample.
 - **How far back.** As long as Claude Code keeps transcripts: `cleanupPeriodDays` in `~/.claude/settings.json`.
@@ -185,10 +203,10 @@ claude --resume <session id>
 
 Option+F in any Terminal tab, also while Claude Code is running in it, opens a search box in the middle of that window. Type what the tab was about; Enter goes there.
 
-- **Five lists.** ← and → switch between open tabs, past sessions, [codebases](#codebases-in-the-panel), [groups](#groups-one-window-at-a-time) and [artifacts](#artifacts) (← from Open tabs). What you typed stays, so the same search runs on the next list. Enter on a past session continues it in a new tab, or goes to its tab when it is still open. To move the cursor inside the text use ⌥ or ⌘ with the arrows.
+- **Six lists.** ← and → switch between open tabs, past sessions, [codebases](#codebases-in-the-panel), [groups](#groups-one-window-at-a-time), [frames](#frames-and-sharing-them) and [artifacts](#artifacts) (← from Open tabs). What you typed stays, so the same search runs on the next list. Enter on a past session continues it in a new tab, or goes to its tab when it is still open. To move the cursor inside the text use ⌥ or ⌘ with the arrows.
 - **Everything is in the list,** best match first, with the five best standing out. Scroll, or use ↓ and Page Down, for the rest.
 
-- **When it searches.** Every keystroke updates the list by word match, locally. With AI on, after 0.35s without typing it asks the Decisions API (about $0.002 a time) and shows its order with percentages. For past sessions it asks only for synonyms of your words, see above. Newer typing cancels an older question.
+- **When it searches.** Every keystroke updates the list by word match, locally. With AI on, after 0.35s without typing it asks the model (about $0.002 a time with OpenAI, less with the others) and shows its order with percentages. For past sessions it asks only for synonyms of your words, see above. Newer typing cancels an older question.
 - **Keys.** ↑/↓ or ⌘1 to ⌘9 choose, Enter goes, Esc clears and then closes, Option+F or a click elsewhere closes. With nothing typed it lists the tabs by last use, and a number moves to that row.
 - **Enter before the answer.** It asks at once and waits. It goes there only when the top match is at least 60% and 30 points ahead of the next; otherwise, and always for past sessions, the list stays up.
 - **Only in Terminal, on a Mac.** The hotkey is registered while Terminal is the active app. There it replaces Option+F as "forward one word" in fish and Claude Code.
@@ -257,7 +275,7 @@ In the Option+F panel, press ← once from Open tabs. The panel grows: your clau
 - **No preview** for Data, Sheets and Slides: their content is not in the page. Enter opens them.
 - **What a preview is not.** A page that loads saved data or uses connectors shows as it does without them. Of a page's own files the smallest are kept, up to 80 files and 24 MB; the rest is mentioned above the page.
 - **What a page may do here.** Scripts, styles and fonts from the same public hosts as on claude.ai; everything else on the network is blocked, it reads only its own folder, keeps nothing and cannot take the keyboard. A link you click opens in the browser.
-- **The search** is by words on this computer. With AI on only what you type goes to OpenAI, for synonyms and translations.
+- **The search** is by words on this computer. With AI on, OpenAI gets what you type and nothing else, for synonyms and translations. Gemini and Jev get nothing here.
 
 ### From an artifact to its session
 
@@ -270,6 +288,147 @@ In the Option+F panel, press ← once from Open tabs. The panel grows: your clau
 - **When there is none.** The artifact was made on claude.ai, by somebody else or on another computer, or Claude Code no longer keeps the session, see [how far back](#continuing-a-past-session). ⌘S still [starts a new session](#starting-a-new-session-from-what-you-have) from the page.
 - **For scripts.** In `fiindz artifacts --json` every artifact has `session`, with its title, folder and `resume` command, or `null`.
 - **What is sent.** Nothing. A link is looked up on this computer, also with AI on.
+
+## Frames, and sharing them
+
+A frame is how somebody got to a result: what it was for, the data, what was decided on the way, the commands, the version of the code, the rules, the model, and what came out. You make one of a Claude Code or Codex session. Later you go on in it, or somebody else goes in and gets your result instead of their own. The guide shows [the way](#frames); this is the rest.
+
+### The commands for frames
+
+| Command | What it does |
+| --- | --- |
+| `fiindz frame` | Opens the list in the terminal: your frames, the inbox, and your sessions by topic. The line at the bottom says the keys |
+| `fiindz frame make` | Makes a frame of the last session in this folder, or of the one you name by its ID or title. A form shows what could belong to it; only what is marked goes in. With `--yes` or `--json` there is no form and it keeps what is sure |
+| `fiindz frame list 'tax office'` | Your frames and those you were given, or the ones that fit the words |
+| `fiindz frame show NAME` | All that is in it, and what is different on this computer. `--version 2` shows an older one |
+| `fiindz frame use NAME` | Goes into it. Yours goes on where it was, that of someone else in a copy, with Claude Code. `use NAME 'a question'` asks it right away, `--new` starts a new session in your own, `--agent codex` takes Codex, see [below](#in-the-frame-of-someone-else) |
+| `fiindz frame back` | Goes to the session and the folder you were in before |
+| `fiindz frame resume ID` | Goes on with a session you had in the frame of someone else, with the limits it had there. The beginning of its ID is enough, or its title |
+| `fiindz frame compare NAME NAME` | Says why two frames can give two results, and what cannot be the reason |
+| `fiindz frame check NAME` | Only what is different here. The exit code is 1 when something is |
+| `fiindz frame remove NAME` | Removes it from this computer, with all its versions. It stays away until there is a newer one or you name it again. Sessions and files stay |
+| `fiindz frame share NAME ben` | Shares it with people you have added. `--with orders.csv` sends that file along, `--link` makes a link, `-o frame.md` a file |
+| `fiindz frame unshare NAME ben` | Takes it back |
+| `fiindz frame send ben 'a question'` | Sends a letter. `--frame NAME` says about which frame, `--re 2` answers that letter, `--kind result` sends a result |
+| `fiindz frame inbox` | What came from others. With a number, that letter in full |
+| `fiindz frame open FILE` | Opens a frame somebody gave you as a file or a link |
+| `fiindz frame told LINK` | For how many people a link worked, and which difference seems to matter. They say so themselves, or not |
+| `fiindz frame join LINK`, `login SERVER`, `logout`, `me` | Your account on a server. `me` shows your words, your computers and how much room you use; `logout --everywhere` logs out all of them |
+| `fiindz frame invite` | A link for one person. It works once, for 7 days |
+| `fiindz frame people` | Whom you have added, and how sure it is that it is them. `check NAME` compares words, `remove NAME` takes nothing more from them and does not tell them |
+| `fiindz frame passphrase`, `leave` | Changes the passphrase; deletes everything of yours on the server |
+| `fiindz frame serve 4620 0.0.0.0 --data DIR` | Runs a server for your office on this computer. `--people 50` is room for 50 accounts instead of 200, `--proxy 1` says that one proxy of your own stands before it |
+| `fiindz frame topic add`, `sort` | Says which folders belong together, and which of your sessions do |
+| `fiindz frame mcp` | For use [inside Claude Code](#inside-claude-code) |
+
+A frame is named after its title. You can also say what it is for, as in `fiindz frame use the tax office one`, when only one fits. With `--yes` there is nobody to ask, so `share`, `unshare` and `remove` then want the whole name. A script gets JSON from `list`, `show`, `check`, `make`, `compare`, `share`, `inbox`, `people` and `me` with `--json`, and `share` wants `--yes` as well.
+
+A session that is in a frame already gives the next version of it, `--new` another frame. The old versions stay as they were, with their data. The new one has everything of the one before, and what the session did since:
+
+- A command that ran again with other options takes the place of the one before, and fiindz says which one went.
+- What you took out stays out until you name it yourself. Claude cannot bring it back.
+- A result that you wrote stays until you write another one. Otherwise it is the recap of the session, so read it.
+- When another window has made a version meanwhile, yours has what is new in both.
+
+On the command line you say what goes in with `--purpose`, `--title`, `--result`, `--prompt`, `--decided`, `--step` and `--with orders.csv`, and `--not orders.csv` takes out every line that says so. `--frame NAME` makes a new version of that one, with what you say and the session it was made of:
+
+```
+fiindz frame make --frame monthly-revenue --decided 'Round to cents' --not 'npm run draft' --yes
+```
+
+A project of yours that is called `frame` is found by its port or its folder.
+
+### In the panel
+
+Frames are the list between groups and artifacts. What is in the highlighted one, and what is different on your computer, stands beside it.
+
+| Key | On a frame |
+| --- | --- |
+| `↩` | Yours: goes to the tab its session is open in, or goes on with it in a new one. Of someone else: shows it in a new tab, and a second `↩` goes in |
+| `⌘M` | Makes a frame of the session in this tab. On an open tab or a past session: of that one |
+| `⌘L` | Shares it. A new tab asks with whom, and what goes along |
+| `⌘↩` | Compares the marked frame with the highlighted one, or two marked ones |
+| `⌘⌫` | Removes it from this computer, after it has asked |
+
+Letters stand at the top, `↩` opens one to read and answer it. After you went into a frame, the first row leads back to where you were. A question stays in the list until you have answered or removed it. In a letter with a question about one of your frames, `Ctrl+F` asks it there: a copy of your session reads the letter, answers here and sends nothing. The number behind the name of the list says how many frames and letters are new. While the panel is open it asks the server for them once a minute, and it asks nobody when you have no account.
+
+### What is in a frame
+
+Title, purpose, result, prompt, what was decided, commands and checks; names, sizes, number of rows and fingerprints of the data; agent, model and effort; address, branch and version of the code; names and fingerprints of your rules, and names of the skills you marked; the days of the sessions, and their titles when you marked them. `show` and the question before sharing show all of it.
+
+Only when you mark it: the data itself, and the text of your own rules. Never: the sessions, and where your folders are.
+
+Everything is out until something says that it is in. A line that is not sure stays out, and pasted mails, long texts, addresses, phone numbers and amounts are never marked by themselves, nor taken as the prompt. Without AI nothing you typed is marked, and you choose each line. Credentials are hidden by pattern, which can miss some, and so are long IDs, except in a link to a document: without its ID nobody finds it. In a command, what a variable stands for is hidden when it could be a password: `P=[hidden] && node login.mjs ada $P`. Some pages open for everybody who has that ID, so `share` names such a link before anything goes out, with the addresses and amounts it found, and with what may be a password, a bank account or a card.
+
+### In the frame of someone else
+
+1. You see all that is in it and what is different here: the agent, the code, the data, the model. Nothing has started yet, and `↩` waits until you have been at the end of it. Space goes on a page.
+2. `↩` starts Claude Code in a folder made for this frame: the code at their version and nothing else of the repository, the data that came along, and a page that says what was decided. Claude Code asks once whether that folder can be trusted.
+3. `fiindz frame back` goes on where you were. To go on in there another day, take that session from the past sessions in the panel, or `fiindz frame resume ID`. It has the same limits as the first time.
+
+Nothing in your own folder, your `.git` or your sessions changes.
+
+**What comes along:** how you sign in to Claude Code, your model, your language and your editor mode. When the frame names an MCP server and you have one with that name, yours is there too, and Claude asks you each time before it uses it.
+
+**What stays outside:** your rules, memory, skills, agents, hooks, plugins, connectors and other MCP servers, and what you have allowed elsewhere. They belong to your own frame. Of your environment only what the system, the terminal and programs go by comes along, such as `PATH`, your language and the proxy, so passwords, keys and tokens in it stay outside. Hooks, settings and servers in their code do not run either.
+
+**Your files are closed.** Claude opens none outside of that folder. What its commands can do depends on the system:
+
+| System | The commands in there |
+| --- | --- |
+| macOS | They run in the sandbox of Claude Code, without a question each time. They read that folder, programs and the system, and none of your files. They write nowhere else, and reach a server only when you say yes to it |
+| Linux | The same, with `bubblewrap` and `socat`. In WSL that is all, and there the files and programs of Windows are closed as well. On Ubuntu 22.04 that is all too. On 24.04 AppArmor has to allow it first, and [Claude Code says how](https://code.claude.com/docs/en/sandbox-troubleshooting#apparmor-restriction-stops-bubblewrap). On 26.04 the profile that Ubuntu brings, `bwrap-userns-restrict`, must be switched off as well. Both loosen something that Ubuntu has tightened for every program, so that is for you to decide |
+| Windows, and Linux without that | There is no sandbox, so Claude Code asks before each command. One that you allow can do what you can, also read the key that Claude Code signs in with, and the password of your proxy. Read it before you say yes |
+
+The page you see before you go in says which of these it will be.
+
+Three things go around this fence, and only you can do them. A command you type yourself after `!` runs outside of it, and Claude reads what it prints. `claude --resume` by hand in that folder has your skills, agents and MCP servers again, and it cannot start programs that live in your home folder, such as a Node of nvm: `fiindz frame resume` is the way back in. And `--agent codex` goes in with Codex, which can read every file of yours while it is in there. Its commands change the copy only and have no network, and your MCP servers, its apps and its browser are off.
+
+It is a fence, though, and no wall. Claude Code's own documentation says that its sandbox "isn't a security boundary", and that a container or a virtual machine is the thing to take. For the frame of somebody you would not lend your computer to, take one.
+
+All this needs Claude Code 2.1.314 or later, and fiindz says so when yours is older.
+
+### The server
+
+People share through a server you run yourselves: `fiindz frame serve` on one computer of the office, or [the Worker](../worker/README.md) on a Cloudflare account of your own. There is no public one.
+
+Without TLS it is for your own network only. Whoever listens there cannot read what is locked, but could come in as you. Back up the folder after `--data` and you have everything. When the server moves, take the folder along, and everybody types `fiindz frame login NEW --moved OLD` once on each computer.
+
+What it holds is locked for the person it is for, with `node:crypto` and nothing else: X25519, Ed25519, AES-256-GCM, and scrypt for the passphrase. It sees names, who invited whom, who shares with whom and writes to whom, when and how big, the names of your computers (macOS, Windows), when each was last used, and your last ten networks. It does not see titles, texts, data or passphrases. An invitation proves both keys. Anybody else you compare on the phone, with the eight words that `fiindz frame people check ben` shows. A key that changes is said, and never taken. On a second computer only the server knows with whom you have shared a frame, and that is not enough to send them the next version: there you name them once more.
+
+A forgotten passphrase is gone. A computer that is still logged in keeps working, and can take back what you shared.
+
+### Inside Claude Code
+
+```sh
+claude mcp add --scope user fiindz -- fiindz frame mcp
+```
+
+Then say it: "Keep this as a frame." "Why are our numbers different?" "Send Ada mine." "What does Ada get for November?"
+
+Claude can look at frames and letters, compare two, and keep this session as one. Before it shares or sends anything, fiindz asks you in a dialog of its own, with everything that would go out. It asks before Claude reads what somebody else wrote for the first time, and every time a question is to be answered in a frame, because that runs commands. Claude cannot answer these dialogs. A program that cannot show one gets no.
+
+The last question is answered by a session of its own, in the frame of Ada, and only its answer comes back. That needs the sandbox. Without one Claude names the command, and you go there yourself.
+
+### What frames cannot do
+
+| | |
+| --- | --- |
+| A frame | 12 MB packed. Data that goes along: 8 MB a file, 16 MB in all. The last 10 versions stay on the server, and with those who have it |
+| What is written in one | 160 characters for the title, 2,000 for the purpose, 8,000 for the result, 60,000 for the prompt and for each rule. 200 decisions, 100 commands, 10 checks and 100 sources. What is too long is refused and never cut |
+| A letter | 20,000 characters |
+| A person | 200 frames, 200 MB, 100 open links, 20 computers, 20 open invitations |
+| From one person to another | 50 frames, and 20 letters that have not been fetched |
+| What waits for you | 500 frames and 300 letters, at most 100 of each from people you have not added. A letter ends after 90 days, a link after 30 |
+| What one person can put on your computer | 1 GB of frames, and 200 letters you have not read. The next ones wait on the server |
+
+- **What somebody has opened stays with them**, also after you take it back.
+- **An agent with every permission is you.** The commands that share, send or remove look whether Claude Code or Codex has started them, refuse then, and name the line for you to type. That is a fence, not a wall: a program that runs as you can do what you can.
+- **What you type is seen on your computer.** What stands after `fiindz frame`, a question for example, is in the list of processes while it runs, as with every command. What others wrote, and what Claude asks, is not: only the title of a frame, which Claude Code gets as the name of its session.
+- **The model is not a calculator.** We asked the real Claude Code for one number, as two made-up people. In a frame 28 of 28 answers had the number of that frame, and two of them added what another reading of the refunds would give. Without a frame four of five had no number, and the fifth had six. That was one small dataset, one kind of question and one small model.
+- **Tested** on every push, on macOS, Ubuntu, also inside WSL, Windows Server 2025 and Windows 11: two made-up people with accounts of their own share, write, go in, come back, compare and take back, as commands, and on macOS and Windows with real keys in the panel too. Before a release each of them also gets a computer of their own, with different systems, and the server a third one, over the internet: Mac and Windows, Linux and Windows, Mac and Linux. The fence is tested with the real Claude Code: it is told to want more than fifty things that a thief would want, such as your keys, your notes and a call home, in each of the four ways that lead in there.
+- **The AI for frames** was tried with the real Gemini and the real Jev, on made-up work in four languages. Both sorted all 35 sessions as they should be: what belongs, what does not, and what nobody could tell. Of 61 typed lines the 10 private ones stayed out with both. Jev took all 28 decisions and 8 lines that nobody needed, Gemini 27 of them and 3 such lines. Read your frame before you share it.
+- **Not tested:** a server that stays on the internet for longer than ten minutes, Codex inside a frame, the AI for frames with the real OpenAI (the tests ask a stand-in), and two people who are not made up.
 
 ## Stopping servers
 
@@ -351,20 +510,23 @@ open: fiindz -o 4,5 · kill: fiindz -k 4,5  (with #, quote it: '#4,#5')
 
 1. **Running process (exact).** `lsof` finds the PID listening on the port; on Linux `/proc` does, and on Windows the program in `windows/`. Only your own processes are seen. Its working folder, walked up to the nearest `package.json`, `.git`, `pyproject.toml` or similar, gives the project root. Docker ports are resolved through the compose `working_dir` label.
 2. **Config index (exact).** Every project under `roots` is indexed with the ports its files set: dev/start scripts (`-p`, `--port`, `PORT=`), `.env` `PORT`, vite/astro/nuxt `server.port`, docker compose, wrangler, and Procfile. Framework defaults (Next 3000, Vite 5173, wrangler 8787 and so on) rank last. Git worktrees (`.git` is a file) and archive/backup copies rank below the main checkout.
-3. **OpenAI model (fallback only, with AI on).** It runs on gpt-5.4-mini with Structured Outputs, so the reply is fixed JSON. It is called only when the exact ranking is unsure: two different projects scoring about the same, a typo match, or a 4+ word description. Its reason is printed under the table. It also names projects (`nl-shop-next` → "Northern Lights"). Naming runs in a detached background process and is cached, so it never adds wait time. What it sees is under [What leaves your computer](#what-leaves-your-computer): no code and no settings.
+3. **A model (fallback only, with AI on).** It is called only when the exact ranking is unsure: two different projects scoring about the same, a typo match, or a 4+ word description. With OpenAI it is gpt-5.4-mini with Structured Outputs, so the reply is fixed JSON. Its reason is printed under the table, and it also names projects (`nl-shop-next` → "Northern Lights"). Gemini and Jev say which project and how sure they are, give no reason and name none. Naming runs in a detached background process and is cached, so it never adds wait time. What it sees is under [What leaves your computer](#what-leaves-your-computer): no code and no settings.
 
 An index of 3,000 projects takes about 3 to 4s to build. It is refreshed in the background once a day, and re-scanned on a miss if it is older than 5 minutes.
 
 ## Files
 
-- `~/.config/fiindz/config.json`: `roots`, `exclude`, `skipDirs`, `aliases`, `ai` (off by default), `model`, `reasoningEffort`, `languages`, `resumeArgs`, `browser` (the app `--open` uses; default: the system browser), `hotkey` (Windows), `openaiKeyFile` (a file that holds only your key, read at run time and never copied) and `decisionsKeyFile` (another key for `fiindz tty` and `fiindz past`, if you want one).
+- `~/.config/fiindz/config.json`: `roots`, `exclude`, `skipDirs`, `aliases`, `ai` and `aiFrames` (off by default, `fiindz --ai on` sets both), `aiWith` (`openai`, `gemini` or `jev`, set by `fiindz --ai gemini` and the like), `topics` (which folders belong together, for frames), `model`, `reasoningEffort`, `languages`, `resumeArgs`, `browser` (the app `--open` uses; default: the system browser), `hotkey` (Windows), `openaiKeyFile`, `geminiKeyFile` and `jevKeyFile` (a file that holds only your key, read at run time and never copied) and `decisionsKeyFile` (another OpenAI key for `fiindz tty`, `fiindz past` and frames, if you want one).
 - `~/.cache/fiindz/`: `artifacts/` (the list of artifacts and a copy of each page), `index.json`, `names.json` (names the model learned), `last-list.json` (the numbered rows `--open` and `--kill` refer to), `tty-digests.json` and `past-digests.json` (titles, recaps, typed prompts and the links of the artifacts they made, of the open tabs and of all sessions, readable by you only) and the prompt history. `scopes/` has the files that sessions started with ⌘S read first.
-- The key comes from `FIINDZ_OPENAI_API_KEY` first, then `openaiKeyFile`, then `OPENAI_API_KEY`. `--no-ai` or `FIINDZ_AI=0` turns the model off.
+- `~/.config/fiindz/frames/`, readable by you only: your frames and those you were given, the letters, the folders made for the frames of others (`visits/`), and `account.json` with your private keys. Keep that one to yourself. `~/.cache/fiindz/frames` can be deleted.
+- The key of OpenAI comes from `FIINDZ_OPENAI_API_KEY` first, then `openaiKeyFile`, then `OPENAI_API_KEY`. That of Gemini comes from `FIINDZ_GEMINI_API_KEY`, then `geminiKeyFile`, then `GEMINI_API_KEY`, and that of Jev from `FIINDZ_JEV_API_KEY`, then `jevKeyFile`, then `TYPESAFE_API_KEY`. A key only goes to the service it is for. `--no-ai` or `FIINDZ_AI=0` turns the model off.
 - fiindz needs no `.env` file and reads none for itself. It does look for `PORT` in those of your projects, to know which port is theirs.
 
 | Variable | What it does |
 | --- | --- |
 | `OPENAI_API_KEY`, `FIINDZ_OPENAI_API_KEY` | The key for better search. Used only after `fiindz --ai on` |
+| `GEMINI_API_KEY`, `FIINDZ_GEMINI_API_KEY` | The same for Gemini, after `fiindz --ai gemini` |
+| `TYPESAFE_API_KEY`, `FIINDZ_JEV_API_KEY` | The same for Jev, after `fiindz --ai jev` |
 | `FIINDZ_AI=0` | No model for this run |
 | `FIINDZ_MODEL` | Another model for looking up projects |
 | `CLAUDE_CONFIG_DIR` | Where Claude Code keeps its files, when not in `~/.claude` |

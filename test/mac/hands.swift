@@ -48,6 +48,16 @@ func answer(_ q: [String: Any]) throws -> Any {
     func said(_ e: AXUIElement, _ n: Int = 0) -> [String] { (text(e, kAXRoleAttribute) == "AXStaticText" ? [text(e, kAXValueAttribute)] : []) + (n > 12 ? [] : kids(e).flatMap { said($0, n + 1) }) }
     guard let a = app(panelID), let w = web(a), let v = get(w, kAXParentAttribute).flatMap({ get($0 as! AXUIElement, kAXPositionAttribute) }), let z = get(w, kAXParentAttribute).flatMap({ get($0 as! AXUIElement, kAXSizeAttribute) }) else { return NSNull() }
     var at = CGPoint.zero, size = CGSize.zero; AXValueGetValue(v as! AXValue, .cgPoint, &at); AXValueGetValue(z as! AXValue, .cgSize, &size); return ["at": [at.x, at.y, size.width, size.height], "text": said(w)]
+  case "flash": // the lightest this part of the screen gets in the second after a key, from 0 for black to 255 for white
+    let at = (q["at"] as! [Double]).map { String(Int($0)) }.joined(separator: ","), file = NSTemporaryDirectory() + "flash.png", end = Date() + 1; var most = 0.0
+    press(CGKeyCode(q["code"] as! Int), [])
+    while Date() < end {
+      let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture"); p.arguments = ["-x", "-R", at, file]; try p.run(); p.waitUntilExit()
+      guard let d = FileManager.default.contents(atPath: file), let b = NSBitmapImageRep(data: d) else { continue }
+      var sum = 0.0; for x in 0..<20 { for y in 0..<20 { if let c = b.colorAt(x: x * b.pixelsWide / 20, y: y * b.pixelsHigh / 20)?.usingColorSpace(.deviceRGB) { sum += (c.redComponent + c.greenComponent + c.blueComponent) / 3 } } }
+      most = max(most, sum / 400 * 255)
+    }
+    return Int(most)
   case "clipboard":
     if let t = q["text"] as? String { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(t, forType: .string) }
     return NSPasteboard.general.string(forType: .string) ?? ""

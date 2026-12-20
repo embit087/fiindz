@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>fiindz</title>
-<meta name="claude:search" content="The home page and manual of fiindz, a free panel over Terminal on macOS and Windows Terminal on Windows 11 to manage Claude Code sessions and artifacts across every window. One screen in a restrained developer tool style: a headline, the install command for macOS, Windows or Linux, a recording of the panel that any key takes over, and a row of keys. The manual has a search and 23 pages. Also: landing page, product page, documentation, session manager, keyboard shortcuts.">
-<meta name="description" content="One panel for every Claude Code session and artifact, on macOS and Windows. Find, group and close them, or start a new session from any of them.">
+<meta name="claude:search" content="The home page and manual of fiindz, a free panel over Terminal on macOS and Windows Terminal on Windows 11 to manage Claude Code sessions and artifacts across every window. One screen in a restrained developer tool style: a headline, the install command for macOS, Windows or Linux, a recording of the panel that any key takes over, and a row of keys. The manual has a search and 26 pages. Also: landing page, product page, documentation, session manager, keyboard shortcuts.">
+<meta name="description" content="One panel for every Claude Code session and artifact, on macOS and Windows. Find, group and close them, start a new session from any of them, and share how you got to a result.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9ebed">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101216">
@@ -50,23 +50,23 @@
       </div>
       <div class="found">
         <ul id="rows" role="listbox" aria-label="Results"></ul>
-        <div class="paper"><div class="top"><p id="title" aria-hidden="true"></p><button type="button" id="maker" hidden></button></div><div id="page" aria-hidden="true"></div></div>
+        <div class="paper"><div class="top"><p id="title" aria-hidden="true"></p><button type="button" id="maker" hidden></button><span id="same"></span></div><div id="page" aria-hidden="true"></div></div>
       </div>
       <div class="hints"><p id="hints"></p><p id="note" role="status"></p></div>
     </form>
     </div>
     <div class="float" id="float" aria-hidden="true" hidden></div>
-    <video id="tour" poster="tour.jpg" muted loop playsinline preload="none" aria-label="A recording of the panel: opening it, searching, switching lists, choosing, going there, starting a new session from an artifact, a codebase and an older session, grouping, and deleting old sessions" hidden></video>
+    <video id="tour" poster="tour.jpg" muted loop playsinline preload="none" aria-label="A recording of the panel: opening it, searching, switching lists, choosing, going there, starting a new session from an artifact, a codebase and an older session, grouping, comparing and sharing how two people got to a result, and deleting old sessions" hidden></video>
   </div>
 
   <div class="keys" role="group" aria-label="How to get around. Each one plays its part of the recording.">
     <button type="button" data-step="open"><kbd data-keys="⌥ F">⌥ F</kbd>Open</button>
     <button type="button" data-step="type"><kbd>abc</kbd>Search</button>
-    <button type="button" data-step="lists"><kbd>← →</kbd>Switch list</button>
-    <button type="button" data-step="choose"><kbd>↑ ↓</kbd>Choose</button>
+    <button type="button" data-step="look"><kbd>← ↓ →</kbd>Look around</button>
     <button type="button" data-step="go"><kbd class="low" data-keys="↩">↩&#xFE0E;</kbd>Go there</button>
     <button type="button" data-step="combine"><kbd data-keys="⌘ S">⌘ S</kbd>Combine</button>
     <button type="button" data-step="gather"><kbd data-keys="⌘ ↩">⌘ ↩&#xFE0E;</kbd>Group</button>
+    <button type="button" data-step="share"><kbd data-keys="⌘ L">⌘ L</kbd>Share</button>
     <button type="button" data-step="remove"><kbd data-keys="⌘ ⌫">⌘ ⌫</kbd>Delete</button>
   </div>
 </main>
@@ -74,6 +74,7 @@
 <footer><p><button type="button" id="pause">Pause</button> <span id="say">Press any key to take over.</span></p><p class="by"><span class="free">Free, for macOS and Windows. </span>By <a href="https://hochienwu.com">Hochien Wu</a>. <span class="aff">Not affiliated with Anthropic.</span></p><button type="button" id="send">Send to your Mac</button></footer>
 
 <script src="system.js"></script>
+<script src="frames.js"></script>
 <script src="data.js"></script>
 <script src="pages.js"></script>
 <script src="chapters.js"></script>

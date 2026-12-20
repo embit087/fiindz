@@ -4,16 +4,16 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { before, test } from 'node:test';
-import { ask, at, fiindz, front, HOME, inFront, json, keys, LINK, open as tab, panel, run, sessions, shot, sleep, stage, tabs, TERMINAL, toTerminal, type, typing, until } from './stage.mjs';
+import { ask, at, cut, fiindz, front, HOME, inFront, json, keys, LINK, open as tab, panel, run, sessions, shot, sleep, stage, tabs, TERMINAL, toTerminal, type, typing, until } from './stage.mjs';
 
 const KEY = 'alt+f', APP = path.join(HOME, 'Applications/Fiindz Panel.app'), LOGIN = path.join(HOME, 'Library/LaunchAgents/com.hochienwu.terminal-panel.plist'), CONFIG = path.join(HOME, '.config/fiindz/config.json');
 const titles = (p) => p.rows.map((r) => r.name.split(', ')[0]), on = (p) => p.rows.findIndex((r) => r.on), marked = (p) => p.rows.filter((r) => r.sign === '✓').map((r) => r.name.split(', ')[0]), says = (p, key) => p.keys.find((k) => k.startsWith(`${key} `))?.slice(key.length + 1);
-const see = async (what, test, seconds = 15) => { const p = await until(`the panel: ${what}`, async () => { const p = await panel(); return p && test(p) && p; }, seconds); assert.deepEqual(p.cut, [], `${what}: what is not on the panel as a whole`); return p; };
+const see = async (what, test, seconds = 15) => { const p = await until(`the panel: ${what}`, async () => { const p = await panel(); return p && test(p) && p; }, seconds); assert.deepEqual(await cut(p), [], `${what}: what is not on the panel as a whole`); return p; };
 // Reading the panel takes a moment, and while it changes the note can be new and the rows still old. So it has to say the same twice
 const settled = (test) => { let last = ''; return (p) => { const now = JSON.stringify([p.note, p.list, p.rows]), same = now === last; last = now; return same && p.note && !/…$/.test(p.note) && test(p); }; };
 const gone = () => until('the panel to close', async () => !(await panel()), 10);
 const open = async () => { if (await panel()) { await keys('esc', 'esc', 'esc', 'esc'); await gone(); } await toTerminal(); await keys(KEY); return see('open with its rows', settled((p) => p.rows.length)); };
-const list = async (name) => { for (let i = 0; i < 5 && (await panel()).list !== name; i++) await keys('right'); return see(`the list ${name}`, settled((p) => p.list === name), 30); };
+const list = async (name) => { for (let i = 0; i < 6 && (await panel()).list !== name; i++) await keys('right'); return see(`the list ${name}`, settled((p) => p.list === name), 30); };
 const search = async (words, first) => { await type(words); return see(`${first} first`, (p) => titles(p)[0] === first && /match$/.test(p.note)); };
 const SAYS = { 'Fix checkout bug': /Please fix the checkout bug/, 'Export invoices as PDF': /Export the invoice list/, 'Müller café menu': /Is the menu of the café/, 'Draft the roadmap': /Write the roadmap/ };
 const goTo = async (words, title) => { await open(); await search(words, title); await keys('return'); await gone(); return inFront(title, (t) => SAYS[title].test(t.text)); };
@@ -23,7 +23,7 @@ before(async () => { await stage(); await sessions(); await fiindz('--reindex');
 
 test('--panel on builds it, starts it now and at every sign-in, and macOS asks once about Terminal', { timeout: 240000 }, async () => {
   const r = await fiindz('--panel', 'on'); assert.equal(r.code, 0, r.err); assert.match(r.out, /press Option\+F in any Terminal tab/);
-  assert.ok(existsSync(APP)); assert.match(readFileSync(LOGIN, 'utf8'), /RunAtLoad/);
+  assert.ok(existsSync(APP)); assert.match(readFileSync(LOGIN, 'utf8'), /RunAtLoad/); assert.match((await fiindz('--doctor')).out, /panel +on · Option\+F/);
   await until('the question of macOS', async () => { const q = JSON.stringify(await ask('app', { id: 'com.apple.UserNotificationCenter' })); return /wants access to control “Terminal”/.test(q) && q.includes('Fiindz lists your Terminal tabs'); }); await shot('panel-macos-asks');
   assert.equal(await ask('push', { id: 'com.apple.UserNotificationCenter', button: 'Allow' }), true);
   execFileSync('bash', [path.join(import.meta.dirname, 'setup.sh'), 'panel'], { stdio: 'inherit' }); await sleep(1500); // Accessibility, which is needed only to move tabs
@@ -44,7 +44,7 @@ test('the arrows', async () => {
   const { rows } = await open(), n = rows.length; assert.equal(on(await panel()), 0);
   await keys('down', 'down'); await see('two down', (p) => on(p) === 2); await keys('up'); await see('one up', (p) => on(p) === 1); await keys('up', 'up'); await see('the last row', (p) => on(p) === n - 1); await keys('down'); await see('the first again', (p) => on(p) === 0);
   await keys('pgdn'); await see('a page down', (p) => on(p) === Math.min(6, n - 1)); await keys('pgup'); await see('and back', (p) => on(p) === 0);
-  for (const name of ['Past sessions', 'Codebases', 'Groups', 'Artifacts', 'Open tabs']) { await keys('right'); await see(name, (p) => p.list === name); } await keys('left'); await see('around the other way', (p) => p.list === 'Artifacts');
+  for (const name of ['Past sessions', 'Codebases', 'Groups', 'Frames', 'Artifacts', 'Open tabs']) { await keys('right'); await see(name, (p) => p.list === name); } await keys('left'); await see('around the other way', (p) => p.list === 'Artifacts');
 });
 test('Return goes to the tab: by its title, one renamed by hand, and one in a minimized window', async () => {
   for (const [words, title] of [['checkout', 'Fix checkout bug'], ['menu', 'Müller café menu'], ['roadmap', 'Draft the roadmap']]) { await goTo(words, title); await typing(`in ${title}`); }

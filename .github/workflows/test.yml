@@ -92,6 +92,51 @@ jobs:
         if: always()
         with: { name: 'mac-${{ matrix.os }}', path: /tmp/shots, if-no-files-found: ignore, retention-days: 7 }
 
+  # the frame of somebody else: the real Claude Code is told to want what a thief would want, and gets none of it
+  fence:
+    name: fence, ${{ matrix.os }}${{ matrix.sandbox && ' with a sandbox' || '' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, link: true }
+          - { os: ubuntu-latest, sandbox: true, link: true }
+          - { os: ubuntu-latest }
+          - { os: windows-latest }
+          - { os: windows-11-arm }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: lts/* }
+      - if: matrix.sandbox # Ubuntu keeps bubblewrap from working, and since 26.04 in two ways
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          ! [ -e /etc/apparmor.d/bwrap-userns-restrict ] || sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
+      - run: npm install -g @anthropic-ai/claude-code && claude --version
+      - run: node --test --test-reporter=spec test/frame/fence.test.mjs
+        env: { FIINDZ_TEST_CLAUDE: 1 }
+      - if: matrix.link # at a company or a university the home folder is often a link to another place
+        run: node --test --test-reporter=spec test/frame/fence.test.mjs
+        env: { FIINDZ_TEST_CLAUDE: 1, FIINDZ_TEST_LINK: 1 }
+      - if: matrix.sandbox
+        run: npm test
+
+  # the server for frames once more, as the Worker in wrangler dev
+  worker:
+    name: worker, ubuntu-latest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: lts/* }
+      - run: npm install -g wrangler && wrangler --version
+      - run: node --test --test-reporter=spec test/frame/server.test.mjs
+        env: { FIINDZ_TEST_WORKER: 1 }
+
   # projects and sessions inside Linux
   wsl:
     name: WSL, windows-latest
@@ -106,6 +151,10 @@ jobs:
       - run: powershell -NoProfile -ExecutionPolicy Bypass -File test/windows/wsl.ps1
       - run: node --test --test-reporter=spec test/windows/wsl.test.mjs
         env: { SHOTS: 'C:\shots' }
+      # and as somebody has it who lives in that Linux: everything once more in there, and the fence with the sandbox of Claude Code
+      - run: wsl -d Ubuntu -u root -e bash -c "apt-get update -qq && apt-get install -y -qq bubblewrap socat git && echo 'me ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/me"
+      - run: wsl -d Ubuntu -e bash -lc "cp -r . ~/fiindz && cd ~/fiindz && env -u ANTHROPIC_API_KEY -u ANTHROPIC_BASE_URL CI=1 npm test"
+      - run: wsl -d Ubuntu -e bash -lc "cd ~/fiindz && env -u ANTHROPIC_API_KEY -u ANTHROPIC_BASE_URL CI=1 FIINDZ_TEST_CLAUDE=1 node --test --test-reporter=spec test/frame/fence.test.mjs"
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: windows-wsl, path: 'C:\shots', if-no-files-found: ignore, retention-days: 7 }

@@ -50,10 +50,10 @@ static class Hands {
   [DllImport("user32")] static extern IntPtr GetKeyboardLayout(uint thread);
   [DllImport("user32")] static extern void keybd_event(byte key, byte scan, uint flags, IntPtr extra);
   [DllImport("user32")] static extern uint MapVirtualKeyW(uint key, uint how);
-  // Down in this order and up again in the other, with the codes of a real keyboard.
-  static void Press(string[] names) {
+  // Down in this order and up again in the other, with the codes of a real keyboard. only: "down" or "up"
+  static void Press(string[] names, string only) {
     Action<string, uint> one = (name, up) => { var k = (byte)(name == "lalt" ? 0xA4 : name == "shift" ? 0xA0 : name == "ctrl" ? 0xA2 : name == "win" ? 0x5B : name == "enter" ? 13 : name == "esc" ? 27 : name == "left" ? 37 : name == "up" ? 38 : name == "right" ? 39 : name == "down" ? 40 : char.ToUpperInvariant(name[0])); keybd_event(k, (byte)MapVirtualKeyW(k, 0), up | (k >= 37 && k <= 40 ? 1u : 0), IntPtr.Zero); Thread.Sleep(40); };
-    foreach (var n in names) one(n, 0); foreach (var n in names.Reverse()) one(n, 2);
+    if (only != "up") foreach (var n in names) one(n, 0); if (only != "down") foreach (var n in names.Reverse()) one(n, 2);
   }
 
   // Alt+Shift+Z held down, as the keyboard repeats it
@@ -78,14 +78,25 @@ static class Hands {
     uint pid, there = GetWindowThreadProcessId(page, out pid), here = GetCurrentThreadId(); if (!AttachThreadInput(here, there, true)) throw new Exception("no way to its thread");
     var got = SetFocus(page) != IntPtr.Zero; AttachThreadInput(here, there, false); return got; // it answers with who had it before
   }
+  // Ctrl+B, which does nothing in the panel, while the panel hangs. Ctrl is up again by the time it hears of B, and Windows joins its keyboard with ours
+  // meanwhile, as it does when a page gets its window in there. That makes it forget that Ctrl was held
+  static void Late() {
+    uint pid, there = GetWindowThreadProcessId(PanelWindow(), out pid), here = GetCurrentThreadId(); var panel = System.Diagnostics.Process.GetProcessById((int)pid); var ok = false;
+    Press(new[] { "ctrl" }, "down"); Thread.Sleep(80); NtSuspendProcess(panel.Handle);
+    try { Press(new[] { "b" }, null); Press(new[] { "ctrl" }, "up"); ok = AttachThreadInput(here, there, true); AttachThreadInput(here, there, false); } finally { NtResumeProcess(panel.Handle); }
+    Thread.Sleep(200); if (!ok) throw new Exception("no way to its thread");
+  }
   static object Panel() {
     var h = PanelWindow(); if (h == IntPtr.Zero) return null;
     var e = AutomationElement.FromHandle(h); var said = About(h); var named = new Map(); var keys = new List<string>();
     foreach (AutomationElement t in All(e, ControlType.Text)) { var id = t.Current.AutomationId; if (id != "") named[id] = t.Current.IsOffscreen ? "" : t.Current.Name; else if (!t.Current.IsOffscreen) keys.Add(t.Current.Name); }
     var field = All(e, ControlType.Edit)[0];
     said["text"] = ((ValuePattern)field.GetCurrentPattern(ValuePattern.Pattern)).Current.Value; said["typing"] = field.Current.HasKeyboardFocus;
-    said["list"] = All(e, ControlType.Button).Cast<AutomationElement>().Where(b => b.Current.ItemStatus == "shown").Select(b => b.Current.Name).FirstOrDefault();
-    said["rows"] = All(e, ControlType.ListItem).Cast<AutomationElement>().Select(r => { var b = r.Current.BoundingRectangle; return new Map { { "id", r.Current.AutomationId }, { "name", r.Current.Name }, { "status", r.Current.ItemStatus }, { "at", b.IsEmpty ? null : new[] { (int)(b.X + b.Width / 2), (int)(b.Y + b.Height / 2) } } }; }).ToArray();
+    var buttons = All(e, ControlType.Button).Cast<AutomationElement>().ToList(); said["list"] = buttons.Where(b => b.Current.ItemStatus == "shown").Select(b => b.Current.Name).FirstOrDefault(); said["lists"] = buttons.Select(b => b.Current.Name).ToArray();
+    // what the page beside the list says; the points of a list on it are list items as well, without an id
+    var page = e.FindFirst(TreeScope.Descendants, Is(AutomationElement.ControlTypeProperty, ControlType.Document)); object words; said["page"] = page != null && page.TryGetCurrentPattern(TextPattern.Pattern, out words) ? ((TextPattern)words).DocumentRange.GetText(-1) : null;
+    if (page != null && !page.Current.BoundingRectangle.IsEmpty) { var r = page.Current.BoundingRectangle; said["pageat"] = new[] { (int)r.X, (int)r.Y, (int)r.Width, (int)r.Height }; }
+    said["rows"] = All(e, ControlType.ListItem).Cast<AutomationElement>().Where(r => r.Current.AutomationId != "").Select(r => { var b = r.Current.BoundingRectangle; return new Map { { "id", r.Current.AutomationId }, { "name", r.Current.Name }, { "status", r.Current.ItemStatus }, { "at", b.IsEmpty ? null : new[] { (int)(b.X + b.Width / 2), (int)(b.Y + b.Height / 2) } } }; }).ToArray();
     said["keys"] = keys; foreach (var n in named) said[n.Key.ToLowerInvariant()] = n.Value;
     return said;
   }
@@ -111,6 +122,13 @@ static class Hands {
 
   // another program, with a box for text
   static Form other; static TextBox words;
+  // Windows lets a program come to the front only right after some input; 0xE8 is a key that does nothing
+  static void Raise(IntPtr h) {
+    for (int i = 0, stays = 0; i < 60; i++) { // a tab that was gone to a moment ago can still come before it
+      if (GetForegroundWindow() != h) { stays = 0; keybd_event(0xE8, 0, 0, IntPtr.Zero); keybd_event(0xE8, 0, 2, IntPtr.Zero); SetForegroundWindow(h); } else if (++stays == 3) return; Thread.Sleep(60);
+    }
+    throw new Exception("it did not come to the front, " + Title(GetForegroundWindow()) + " is there");
+  }
   static void Other() {
     var there = new ManualResetEvent(false);
     var t = new Thread(() => { other = new Form { Text = "Another program", Width = 700, Height = 420, StartPosition = FormStartPosition.Manual, Left = 100, Top = 120 }; words = new TextBox { Multiline = true, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 14) }; other.Controls.Add(words); other.Shown += (s, e) => there.Set(); Application.Run(other); other = null; }) { IsBackground = true }; t.SetApartmentState(ApartmentState.STA); t.Start(); there.WaitOne(5000);
@@ -120,17 +138,14 @@ static class Hands {
     var what = (string)m["do"];
     switch (what) {
       case "keys": foreach (string k in (object[])m["keys"]) { SendKeys.SendWait(k); Thread.Sleep(m.ContainsKey("wait") ? (int)m["wait"] : 150); } return null;
-      case "press": Press(((object[])m["keys"]).Cast<string>().ToArray()); return null;
+      case "press": Press(((object[])m["keys"]).Cast<string>().ToArray(), null); return null;
       case "hold": Hold((int)m["times"]); return null;
       case "front": return About(GetForegroundWindow());
       case "windows": return Windows().Select(About).Where(w => (string)w["title"] != "").ToArray();
       case "panel": for (var i = 0; ; i++) try { return Panel(); } catch (Exception e) { if (i > 8) throw; GC.KeepAlive(e); Thread.Sleep(60); } // it was drawing a new list
       case "terminals": return Terminals(m.ContainsKey("text"));
-      case "other": if (other == null) Other(); other.Invoke(new Action(() => { words.Text = ""; other.Activate(); })); { // Windows lets a program come to the front only right after some input; 0xE8 is a key that does nothing
-        var h = (IntPtr)other.Invoke(new Func<IntPtr>(() => other.Handle)); var stays = 0; // a tab that was gone to a moment ago can still come before it
-        for (var i = 0; i < 60 && stays < 3; i++) { if (GetForegroundWindow() == h) stays++; else { stays = 0; keybd_event(0xE8, 0, 0, IntPtr.Zero); keybd_event(0xE8, 0, 2, IntPtr.Zero); SetForegroundWindow(h); } Thread.Sleep(60); }
-        if (stays < 3) throw new Exception("the other program did not come to the front, " + Title(GetForegroundWindow()) + " is there"); return null;
-      }
+      case "other": if (other == null) Other(); other.Invoke(new Action(() => { words.Text = ""; other.Activate(); })); Raise((IntPtr)other.Invoke(new Func<IntPtr>(() => other.Handle))); return null;
+      case "raise": Raise((IntPtr)Convert.ToInt64(m["window"])); return null;
       case "otherText": return other.Invoke(new Func<string>(() => words.Text));
       case "otherGone": if (other != null) other.Invoke(new Action(() => other.Close())); return null;
       case "cling": { // the panel does nothing for so long, and does not go when it is ended meanwhile
@@ -142,13 +157,13 @@ static class Hands {
         held.WaitOne(); return ok;
       }
       case "hang": // the panel, until it is told to go on
-        foreach (var p in System.Diagnostics.Process.GetProcessesByName("fiindz")) if (true.Equals(m["on"])) NtSuspendProcess(p.Handle); else NtResumeProcess(p.Handle);
+        foreach (var p in System.Diagnostics.Process.GetProcessesByName("fiindz")) try { if (true.Equals(m["on"])) NtSuspendProcess(p.Handle); else NtResumeProcess(p.Handle); } catch (InvalidOperationException) { } // one that a command used, and that has just ended
         return null;
       case "drop": return Drop((string)m["not"]);
-      case "raise": SetForegroundWindow((IntPtr)Convert.ToInt64(m["window"])); return null;
       case "show": ShowWindow((IntPtr)Convert.ToInt64(m["window"]), (int)m["how"]); return null; // 3 maximized, 6 minimized, 9 as before
       case "click": { var at = (object[])m["at"]; SetCursorPos((int)at[0], (int)at[1]); Thread.Sleep(50); if (m.ContainsKey("wheel")) mouse_event(0x800, 0, 0, (int)m["wheel"], IntPtr.Zero); else { mouse_event(2, 0, 0, 0, IntPtr.Zero); mouse_event(4, 0, 0, 0, IntPtr.Zero); } return null; }
       case "grab": return Grab();
+      case "late": Late(); return null;
       case "routing": { // where the wheel goes: 0 to the window with the keyboard, 2 to the one under the mouse. → how it was
         var was = 0; SystemParametersInfoW(0x201C, 0, ref was, 0); if (!SystemParametersInfoW(0x201D, 0, (IntPtr)(int)m["to"], 0)) throw new Exception("not changed"); return was;
       }
@@ -156,6 +171,13 @@ static class Hands {
       case "picture": {
         var s = SystemInformation.VirtualScreen; var a = m.ContainsKey("at") ? ((object[])m["at"]).Cast<int>().ToArray() : new[] { s.Left, s.Top, s.Width, s.Height };
         using (var b = new Bitmap(a[2], a[3])) { using (var g = Graphics.FromImage(b)) g.CopyFromScreen(a[0], a[1], 0, 0, b.Size); b.Save((string)m["file"], ImageFormat.Png); } return null;
+      }
+      case "flash": { // the lightest this part of the screen gets in the second after a key, from 0 for black to 255 for white
+        var a = ((object[])m["at"]).Cast<int>().ToArray(); var most = 0; SendKeys.SendWait((string)m["key"]);
+        using (var b = new Bitmap(a[2], a[3])) using (var g = Graphics.FromImage(b)) for (var end = DateTime.UtcNow.AddSeconds(1); DateTime.UtcNow < end; ) {
+          g.CopyFromScreen(a[0], a[1], 0, 0, b.Size); var sum = 0; for (var x = 0; x < 20; x++) for (var y = 0; y < 20; y++) { var c = b.GetPixel(x * a[2] / 20, y * a[3] / 20); sum += (c.R + c.G + c.B) / 3; } most = Math.Max(most, sum / 400);
+        }
+        return most;
       }
       case "screen": { // the largest one up to this width
         var best = new Mode(); for (var i = 0; ; i++) { var t = new Mode { size = (short)Marshal.SizeOf(typeof(Mode)) }; if (!EnumDisplaySettingsW(null, i, ref t)) break; if (t.width <= (int)m["width"] && t.width > best.width || t.width == best.width && t.height > best.height && t.height <= t.width * 5 / 8) best = t; }

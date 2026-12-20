@@ -1,0 +1,15 @@
+{
+  // A Worker of its own, with storage of its own. Nothing is shared with a site. Nothing of it is deployed yet: see README.md
+  "name": "fiindz-frames",
+  "main": "index.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "durable_objects": { "bindings": [{ "name": "SHELF", "class_name": "Shelf" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Shelf"] }],
+  "r2_buckets": [{ "binding": "FRAMES", "bucket_name": "fiindz-frames" }],
+  "vars": { "PEOPLE": "1000" }, // how many accounts there can be
+  // No log: who talks to whom is nobody's business, also not ours.
+  "observability": { "enabled": false }
+}

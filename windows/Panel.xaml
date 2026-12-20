@@ -33,6 +33,7 @@
         <Button Style="{StaticResource Tab}" Content="Past sessions" Tag="past"/>
         <Button Style="{StaticResource Tab}" Content="Codebases" Tag="code"/>
         <Button Style="{StaticResource Tab}" Content="Groups" Tag="groups"/>
+        <Button x:Name="Frames" Style="{StaticResource Tab}" Content="Frames" Tag="frames"/>
         <Button Style="{StaticResource Tab}" Content="Artifacts" Tag="artifacts"/>
       </StackPanel>
     </Grid>
@@ -56,7 +57,7 @@
           <TextBlock x:Name="PageNote" Grid.Column="1" Margin="10,1,0,0"/>
           <Button x:Name="Maker" Grid.Column="2" Style="{StaticResource Tab}" FontWeight="Normal" Margin="3,-4,-9,-6"/>
         </Grid>
-        <Border Grid.Row="1" CornerRadius="8" Background="#0DFFFFFF"/>
+        <Border x:Name="Box" Grid.Row="1" CornerRadius="8" Background="#0DFFFFFF"/>
         <Border x:Name="Web" Grid.Row="1"/>
         <StackPanel x:Name="Wait" Grid.Row="1" MaxWidth="460" VerticalAlignment="Center" HorizontalAlignment="Center">
           <TextBlock x:Name="WaitAbout" FontFamily="Segoe UI" FontSize="13" Foreground="#BFEBEBEB" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,10"/>

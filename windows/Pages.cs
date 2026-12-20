@@ -36,10 +36,20 @@ namespace Fiindz {
     void _7(); void _8(); void _9(); void _10(); void _11(); void _12(); void _13(); void _14(); void _15(); void _16(); void _17(); void _18(); void _19(); void _20(); void _21();
     void Close(); void get_CoreWebView2(out IWeb web);
   }
+  [ComImport, Guid("d33a35bf-1c49-4f98-93ab-006e0533fe1c"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface ILoaded { [PreserveSig] int Invoke(IntPtr sender, ILoadedArgs args); }
+  [ComImport, Guid("30d68b7d-20d9-4752-a9ca-ec8448fbb5c1"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface ILoadedArgs { void get_IsSuccess(out int yes); }
+  public struct Shade { public byte a, r, g, b; }
+  [ComImport, Guid("c979903e-d4ca-4228-92eb-47ee3fa96eab"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface IWebController2 {
+    void _1(); void _2(); void _3(); void _4(); void _5(); void _6(); void _7(); void _8(); void _9(); void _10(); void _11(); void _12(); void _13(); void _14(); void _15(); void _16(); void _17(); void _18(); void _19(); void _20(); void _21(); void _22(); void _23(); void _24();
+    void put_DefaultBackgroundColor(Shade shade);
+  }
   [ComImport, Guid("76eceacb-0462-4d94-ac83-423a6793775e"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
   public interface IWeb {
     void get_Settings(out IWebSettings settings); void _2(); void Navigate([MarshalAs(UnmanagedType.LPWStr)] string uri); void _4();
-    void add_NavigationStarting(INavigating handler, out long token); void _6(); void _7(); void _8(); void _9(); void _10(); void _11(); void _12(); void _13(); void _14();
+    void add_NavigationStarting(INavigating handler, out long token); void _6(); void _7(); void _8(); void _9(); void _10(); void _11(); void _12(); void add_NavigationCompleted(ILoaded handler, out long token); void _14();
     void add_FrameNavigationStarting(INavigating handler, out long token); void _16(); void _17(); void _18(); void _19(); void _20();
     void add_PermissionRequested(IAsking handler, out long token); void _22(); void _23(); void _24();
     void AddScriptToExecuteOnDocumentCreated([MarshalAs(UnmanagedType.LPWStr)] string script, IntPtr handler); void _26();
@@ -67,7 +77,7 @@ namespace Fiindz {
   [ComImport, Guid("ab00b74c-15f1-4646-80e8-e76341d25d71"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] public interface IRequesting { [PreserveSig] int Invoke(IntPtr sender, IRequestArgs args); }
   [ComImport, Guid("15e1c6a3-c72a-4df3-91d7-d097fbec6bfd"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] public interface IAsking { [PreserveSig] int Invoke(IntPtr sender, IAskArgs args); }
 
-  public sealed class Pages : HwndHost, IEnvironmentMade, IControllerMade, IOpening, IRequesting, IAsking {
+  public sealed class Pages : HwndHost, IEnvironmentMade, IControllerMade, IOpening, IRequesting, IAsking, ILoaded {
     static readonly HashSet<string> Hosts = new HashSet<string> { "cdnjs.cloudflare.com", "cdn.tailwindcss.com", "code.jquery.com", "unpkg.com", "cdn.plot.ly", "cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com" };
     static readonly Dictionary<string, string> Types = new Dictionary<string, string> {
       { ".html", "text/html; charset=utf-8" }, { ".htm", "text/html; charset=utf-8" }, { ".css", "text/css; charset=utf-8" }, { ".js", "text/javascript; charset=utf-8" }, { ".mjs", "text/javascript; charset=utf-8" }, { ".json", "application/json" }, { ".svg", "image/svg+xml" },
@@ -75,6 +85,7 @@ namespace Fiindz {
       { ".mp4", "video/mp4" }, { ".webm", "video/webm" }, { ".mp3", "audio/mpeg" }, { ".wav", "audio/wav" }, { ".pdf", "application/pdf" }, { ".txt", "text/plain; charset=utf-8" }, { ".md", "text/plain; charset=utf-8" }, { ".csv", "text/csv; charset=utf-8" }, { ".xml", "text/xml; charset=utf-8" }, { ".wasm", "application/wasm" } };
     static readonly string Rules = "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: {0}; style-src 'self' 'unsafe-inline' data: blob: {0}; font-src 'self' data: blob: {0}; form-action 'none'; sandbox allow-scripts allow-same-origin allow-forms allow-popups".Replace("{0}", string.Join(" ", Hosts.Select(h => "https://" + h)));
     const string Own = ".fiindz.invalid";
+    static readonly Shade Ground = new Shade { a = 255, r = 0x26, g = 0x2B, b = 0x38 }; // lib/frame/beside.mjs
 
     [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(int ex, string type, string name, int style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr data);
     [DllImport("user32")] static extern bool DestroyWindow(IntPtr h);
@@ -87,6 +98,7 @@ namespace Fiindz {
     struct Spot { public int x, y; }
     [DllImport("user32")] static extern int SetWindowRgn(IntPtr h, IntPtr region, bool draw);
     [DllImport("gdi32")] static extern IntPtr CreateRoundRectRgn(int l, int t, int r, int b, int w, int h);
+    [DllImport("gdi32")] static extern IntPtr CreateRectRgn(int l, int t, int r, int b);
     [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibraryW(string file);
     [DllImport("kernel32", CharSet = CharSet.Ansi)] static extern IntPtr GetProcAddress(IntPtr library, string name);
     [DllImport("shlwapi")] static extern IStream SHCreateMemStream(byte[] from, uint size);
@@ -94,12 +106,14 @@ namespace Fiindz {
 
     public Action Left = delegate { }; // a link was followed
     public Action<string> Failed = delegate { };
+    public Action Made = delegate { }; // it can show a page now
+    public bool Ready { get { return controller != null; } }
     readonly string data;
-    readonly DispatcherTimer next = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
+    readonly DispatcherTimer next = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) }, late = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
     IntPtr box; IWebEnvironment environment; IWebController controller; IWeb web;
-    Page wanted, shown; bool gone, on; Spot last;
+    Page wanted, shown, drawn; bool gone, on, ours, seen; Spot last;
 
-    public Pages(string keep) { data = keep; next.Tick += (s, e) => { next.Stop(); Load(); }; GetCursorPos(out last); }
+    public Pages(string keep) { data = keep; next.Tick += (s, e) => { next.Stop(); Load(); }; late.Tick += (s, e) => See(false); GetCursorPos(out last); }
 
     // Where Windows keeps it. Updates put a new one beside the old one and change this entry.
     static string Library() {
@@ -138,11 +152,11 @@ namespace Fiindz {
         controller = made; controller.get_CoreWebView2(out web); long token;
         IWebSettings s; web.get_Settings(out s); s.put_IsWebMessageEnabled(0); s.put_AreDefaultScriptDialogsEnabled(0); s.put_IsStatusBarEnabled(0); s.put_AreDevToolsEnabled(0); s.put_AreDefaultContextMenusEnabled(0); s.put_AreHostObjectsAllowed(0); s.put_IsZoomControlEnabled(0); s.put_IsBuiltInErrorPageEnabled(0);
         web.AddWebResourceRequestedFilter("*", 0); web.add_WebResourceRequested(this, out token);
-        web.add_NavigationStarting(new Navigating(this, false), out token); web.add_FrameNavigationStarting(new Navigating(this, true), out token); web.add_NewWindowRequested(this, out token); web.add_PermissionRequested(this, out token);
+        web.add_NavigationStarting(new Navigating(this, false), out token); web.add_FrameNavigationStarting(new Navigating(this, true), out token); web.add_NavigationCompleted(this, out token); web.add_NewWindowRequested(this, out token); web.add_PermissionRequested(this, out token);
         controller.put_ZoomFactor(0.7);
         // what claude.ai offers a page (saved data, connectors) is not here: it finds nothing instead of failing
         web.AddScriptToExecuteOnDocumentCreated("window.claude ||= { use: async () => null }", IntPtr.Zero);
-        Fit(); Load();
+        Fit(); Load(); Made();
       } catch (Exception e) { No(e); }
       return 0;
     }
@@ -153,7 +167,7 @@ namespace Fiindz {
     static readonly int[] Presses = { 0x201, 0x204, 0x207, 0x20B }, Wheels = { 0x20A, 0x20E };
     internal bool Mouse(int what, IntPtr w) { // what the panel hears of it: beside the page, or over one that is off. → it is for the page
       Spot p; Box r; if (!GetCursorPos(out p) || (what == 0x200 && p.x == last.x && p.y == last.y)) return false; // Windows says "moved" also when what is under it has
-      Win32.GetWindowRect(box, out r); last = p; var was = on; Turn(Win32.IsWindowVisible(box) && p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom);
+      Win32.GetWindowRect(box, out r); last = p; var was = on; Turn(seen && Win32.IsWindowVisible(box) && p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom);
       // A key was the last thing and the mouse has not moved since, or Windows is set to give the wheel to the window with the keyboard. Not what the page itself sends up: that would go round in a circle
       var wheel = Wheels.Contains(what); if (!on || (wheel ? InSendMessage() : was || !Presses.Contains(what))) return false;
       var page = WindowFromPoint(p); if (!wheel) ScreenToClient(page, ref p); return Win32.PostMessageW(page, (uint)what, w, (IntPtr)(p.y << 16 | (p.x & 0xFFFF)));
@@ -163,16 +177,27 @@ namespace Fiindz {
     void Fit() {
       Box r; if (box == IntPtr.Zero || !GetClientRect(box, out r)) return;
       var source = PresentationSource.FromVisual(this); var round = (int)(16 * (source == null ? 1 : source.CompositionTarget.TransformToDevice.M11));
-      SetWindowRgn(box, CreateRoundRectRgn(0, 0, r.right + 1, r.bottom + 1, round, round), true);
+      SetWindowRgn(box, seen ? CreateRoundRectRgn(0, 0, r.right + 1, r.bottom + 1, round, round) : CreateRectRgn(0, 0, 0, 0), true);
       if (controller != null) { controller.put_Bounds(r); controller.put_IsVisible(1); }
     }
     protected override void OnWindowPositionChanged(Rect r) { base.OnWindowPositionChanged(r); Fit(); }
 
-    internal void Show(Page page) { // after a moment, so that holding the arrow does not load every page on the way
-      if (page == null || page.dir == null || page.state != "ready" || (wanted != null && wanted.id == page.id && wanted.rev == page.rev)) return;
-      wanted = page; next.Stop(); next.Start();
+    // A page of ours about a frame is dark, and WebView2 is white until it has drawn its first page. So one of ours is seen when it has been loaded, and the
+    // one before it stays until then. A hidden window would begin white again: this one is there all the time, and what is not to be seen has no area.
+    void See(bool to) { late.Stop(); if (to == seen) return; seen = to; Fit(); }
+    static bool Same(Page a, Page b) { return a != null && b != null && a.id == b.id && a.rev == b.rev; }
+    int ILoaded.Invoke(IntPtr sender, ILoadedArgs args) { int yes; args.get_IsSuccess(out yes); if (yes == 0) return 0; drawn = shown; if (Same(wanted, shown)) See(true); return 0; }
+    // beside the frames: there is nothing for this row, or (now is false) it is on its way
+    internal void Empty(bool now) { wanted = null; next.Stop(); if (now || !ours) See(false); else if (seen && !late.IsEnabled) late.Start(); }
+
+    internal void Show(Page page, bool dark) { // after a moment, so that holding the arrow does not load every page on the way
+      if (page == null || page.dir == null || page.state != "ready") return;
+      late.Stop(); if (Same(page, drawn)) { wanted = page; next.Stop(); See(true); return; }
+      if (Same(page, wanted)) return;
+      if (!dark) See(true); else if (!ours) See(false);
+      wanted = page; ours = dark; next.Stop(); next.Start();
     }
-    void Load() { if (web == null || wanted == null || wanted == shown || gone) return; shown = wanted; web.Navigate("https://" + shown.id.ToLowerInvariant() + Own + "/index.html"); }
+    void Load() { if (web == null || wanted == null || Same(wanted, shown) || gone) return; shown = wanted; drawn = null; var c = controller as IWebController2; if (c != null) c.put_DefaultBackgroundColor(ours ? Ground : new Shade { a = 255, r = 255, g = 255, b = 255 }); web.Navigate("https://" + shown.id.ToLowerInvariant() + Own + "/index.html"); }
     public void Scroll(double by) { if (web != null) web.ExecuteScript("scrollBy({ top: innerHeight * " + by.ToString(System.Globalization.CultureInfo.InvariantCulture) + ", behavior: 'smooth' })", IntPtr.Zero); }
 
     int IRequesting.Invoke(IntPtr sender, IRequestArgs args) {
@@ -211,7 +236,7 @@ namespace Fiindz {
     }
 
     protected override void DestroyWindowCore(HandleRef h) {
-      gone = true; next.Stop();
+      gone = true; next.Stop(); late.Stop();
       try { if (controller != null) controller.Close(); } catch (Exception) { }
       foreach (var o in new object[] { web, controller, environment }) if (o != null) Marshal.FinalReleaseComObject(o);
       web = null; controller = null; environment = null; DestroyWindow(h.Handle); box = IntPtr.Zero;

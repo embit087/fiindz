@@ -9,6 +9,9 @@
   let scope = [];    // what a new session will start from: [{ r, mode }]
   let group = null;  // the group of artifacts on screen
   let only = null;   // a group of tabs in a window of its own: { title, tabs }
+  let away = null;   // the tab I was in before I went into the frame of somebody else
+  let news = LISTS.frames.rows.filter((r) => r.kind === 'letter' || /^new /.test(r.now)).length, pair = null; // what nobody has looked at yet; the two frames that stand side by side: their key in COMPARED
+  const wide = () => mode === 'artifacts' || mode === 'frames', isFrame = (r) => r?.kind === 'mine' || r?.kind === 'theirs';
   const small = matchMedia('(max-width: 760px), (max-height: 480px)'); // the layout for a phone, as in style.css
   const artGroups = [], busy = (r) => /^working/.test(r.when), tabsOpen = () => TABS.filter((t) => !gone.has(t)), byTitle = (t) => TABS.find((x) => x.title === t);
 
@@ -26,39 +29,47 @@
     const asks = !!q.value.trim(), all = mode === 'artifacts' ? (group ? LISTS.artifacts.rows.filter((r) => group.of.includes(r)) : LISTS.artifacts.rows) : LISTS[mode].rows;
     rows = rank(all.filter((r) => !gone.has(r) && (asks || mode !== 'tabs' || r !== here)), q.value); // the tab you are in only shows up in a search
     if (mode === 'artifacts' && !group) rows = [...rank(artGroups, q.value).filter((x) => x.s || !asks), ...rows];
-    at = 0; draw();
+    if (mode === 'frames') { news = 0; if (asks) rows = rows.filter((x) => isFrame(x.r)); else if (away) rows.unshift({ r: { ...tab(`Back to “${away.title}”`, away.folder, '1m', 'where you were before you went into a frame'), id: 'back', kind: 'back', note: '', page: [{ title: 'You were in', lines: [`“${away.title}”`] }, { title: 'Its folder', lines: [path(away.folder)] }] }, s: 0 }); }
+    pair = null; at = 0; draw();
   }
   // what ↩ would do to the red rows, in the panel's own words
-  const VERB = { tabs: ['close', 'tab'], past: ['delete', 'session'], artifacts: ['delete', 'artifact'] };
-  const verb = () => { const [does, what] = VERB[mode], one = asked.size === 1; return `${does} ${one ? `“${[...asked][0].title}”` : `${asked.size} ${what}s`}${mode === 'artifacts' ? ' for good' : ''}`; };
-  const means = () => { const one = asked.size === 1; return mode === 'past' ? keys(one ? 'it goes to the Trash' : 'they go to the Trash') : mode === 'artifacts' ? (one ? 'its link stops working' : 'their links stop working') : [...asked].some(busy) ? 'Claude is still working there' : `Past sessions can continue ${one ? 'it' : 'the Claude ones'}`; };
+  const VERB = { tabs: ['close', 'tab'], past: ['delete', 'session'], artifacts: ['delete', 'artifact'], frames: ['remove', 'frame'] };
+  const verb = () => { const [does, what] = VERB[mode], one = asked.size === 1; if (mode === 'frames') return one && [...asked][0].kind === 'letter' ? 'remove this letter' : `remove ${one ? `“${[...asked][0].title}”` : `these ${asked.size}`} from this computer`; return `${does} ${one ? `“${[...asked][0].title}”` : `${asked.size} ${what}s`}${mode === 'artifacts' ? ' for good' : ''}`; };
+  const means = () => { const one = asked.size === 1; return mode === 'frames' ? (!one || [...asked][0].kind === 'mine' ? 'sessions and files stay' : [...asked][0].kind === 'letter' ? 'only here' : 'who made it still has it') : mode === 'past' ? keys(one ? 'it goes to the Trash' : 'they go to the Trash') : mode === 'artifacts' ? (one ? 'its link stops working' : 'their links stop working') : [...asked].some(busy) ? 'Claude is still working there' : `Past sessions can continue ${one ? 'it' : 'the Claude ones'}`; };
   const inScope = () => [['artifact', scope.filter((x) => x.mode === 'artifacts' && !x.r.of)], ['codebase', scope.filter((x) => x.mode === 'code')], ['session', scope.filter((x) => x.mode === 'tabs' || x.mode === 'past')], ['group', scope.filter((x) => x.r.of)]].filter(([, l]) => l.length).map(([n, l]) => `${l.length} ${n}${l.length > 1 ? 's' : ''}`).join(', ');
   function hints() {
     const name = q.value.trim(), list = LISTS[mode], n = scope.length;
     if (n) return [['↩', `start Claude with ${n === 1 ? 'this' : `these ${n}`}`], ['⌘S', 'add or drop'], ['← →', 'switch list'], ['esc', name ? 'clear search' : 'drop all']];
     if (asked.size) return [['↩', verb()], ['⌘⌫', 'select more'], ['esc', 'keep']];
+    if (marked.size && mode === 'frames') return [['⌘↩', marked.size === 2 ? 'compare the two' : 'compare with this one'], ['⇥', 'mark or unmark'], ['⌘⌫', 'remove'], ['esc', 'clear']];
     if (marked.size) return [['⌘↩', `group ${marked.size} as “${name}”`], ['esc', 'clear']];
+    if (mode === 'frames') {
+      const r = rows[at]?.r, common = [['← →', 'switch list'], ['esc', name ? 'clear' : 'close']];
+      if (r?.kind === 'back') return [['↩', 'go back'], ...common];
+      if (r?.kind === 'letter') return [['↩', 'read and answer'], ['⌘⌫', 'remove'], ...common];
+      return [['↩', r?.kind === 'mine' ? 'go on in it' : 'look, then go in'], ...(r?.kind === 'mine' ? [['⌘L', 'share']] : []), ['⌘↓', 'scroll'], ['⇥', 'mark'], ['⌘⌫', 'remove'], ...common];
+    }
     if (mode === 'artifacts' && rows[at]?.r.of) return [['↩', 'show the group'], ['⌘S', 'start from'], ['← →', 'switch list'], ['esc', name ? 'clear' : 'close']];
     return [...list.hints.filter(([k]) => k !== '⌘↩' || name), ...(VERB[mode] ? [['⌘⌫', VERB[mode][0]]] : []), ['⌘S', 'start from'], ['← →', 'switch list'], ['esc', name ? 'clear' : group ? 'all artifacts' : 'close']];
   }
   function draw() {
     const list = LISTS[mode], hits = rows.filter((x) => x.s).length, name = q.value.trim();
-    panel.dataset.mode = mode; q.placeholder = group ? 'Which one in this group?' : small.matches ? `${list.ask.split('?')[0]}?` : list.ask; chip.hidden = !group; chip.textContent = group?.title || '';
+    panel.dataset.mode = mode; panel.toggleAttribute('data-wide', wide()); q.placeholder = group ? 'Which one in this group?' : small.matches ? `${list.ask.split('?')[0]}?` : list.ask; chip.hidden = !group; chip.textContent = group?.title || '';
     box.replaceChildren(...rows.map(({ r, s }, n) => {
-      const added = scope.some((x) => x.r === r), li = el('li', '', [hits && !s ? 'dim' : hits && n < 5 ? 'top' : '', marked.has(r) && 'marked', asked.has(r) && 'asked', added && 'picked', r.of && 'folder'].filter(Boolean).join(' ')), top = el('p');
+      const added = scope.some((x) => x.r === r), li = el('li', '', [hits && !s ? 'dim' : hits && n < 5 ? 'top' : '', marked.has(r) && 'marked', asked.has(r) && 'asked', added && 'picked', r.of && 'folder', r.kind === 'letter' && 'letter'].filter(Boolean).join(' ')), top = el('p');
       li.id = `row-${n}`; li.setAttribute('role', 'option'); li.setAttribute('aria-selected', n === at);
       top.append(el('b', r.title), el('span', mode === 'tabs' && r === here ? 'this tab' : path(r.folder))); li.append(el('i', added ? '+' : marked.has(r) ? '✓' : String(n + 1)), top, el('em', r.when, busy(r) ? 'good' : ''), el('small', r.now));
-      li.onclick = () => { stop(); at = n; scope.length ? pick() : asked.size ? remove() : mode === 'artifacts' ? draw() : go(); };
+      li.onclick = () => { stop(); at = n; scope.length ? pick() : asked.size ? remove() : wide() ? draw() : go(); };
       li.ondblclick = () => go();
       return li;
     }));
     q.setAttribute('aria-activedescendant', `row-${at}`);
     const now = box.children[at]; if (now) box.scrollTop = Math.max(0, now.offsetTop + now.offsetHeight - box.clientHeight + 4);
-    $$('#modes button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === mode));
+    $$('#modes button').forEach((b) => { b.setAttribute('aria-pressed', b.dataset.mode === mode); if (b.dataset.mode === 'frames') b.dataset.news = news ? ` ${news}` : ''; });
     $('#hints').replaceChildren(...hints().map(([k, text]) => { const s = el('span'); s.append(el('kbd', keys(k)), ` ${text}`); return s; }));
-    const working = mode === 'tabs' ? tabsOpen().filter(busy).length : 0, count = name ? `${hits} of ${rows.length} match` : mode === 'tabs' ? `${tabsOpen().length} tabs open` : group ? `${rows.length} artifacts in “${group.title}”` : `${rows.filter((x) => !x.r.of || mode === 'groups').length} ${list.name.toLowerCase()}`;
+    const working = mode === 'tabs' ? tabsOpen().filter(busy).length : 0, count = name ? `${hits} of ${rows.length} match` : mode === 'tabs' ? `${tabsOpen().length} tabs open` : group ? `${rows.length} artifacts in “${group.title}”` : mode === 'frames' ? `${rows.filter((x) => isFrame(x.r)).length} frames${rows.some((x) => x.r.kind === 'letter') ? ', 1 new in the inbox' : ''}` : `${rows.filter((x) => !x.r.of || mode === 'groups').length} ${list.name.toLowerCase()}`;
     $('#note').replaceChildren(...(scope.length ? [el('span', inScope(), 'pick')] : asked.size ? [el('span', means(), 'bad')] : [el('span', working ? `${working} working` : '', 'good'), ` ${count}`]));
-    if (mode === 'artifacts' && rows[at]) { show(page, rows[at].r); $('#title').textContent = rows[at].r.title; }
+    if (wide() && rows[at]) { const r = pair ? { id: pair, ...COMPARED[pair], note: 'two frames' } : rows[at].r; show(page, r); $('#title').textContent = r.title; $('#same').textContent = r.note || ''; $('#same').className = /^(\d+) of \1 /.test(r.note) ? 'good' : ''; }
     const m = maker(); madeBy.hidden = !m; if (m) madeBy.replaceChildren(el('kbd', keys('⌘R')), ` ${back()}`);
   }
   // the session that made the artifact on screen: an open tab, or a past session
@@ -69,9 +80,21 @@
     m.open ? (here = m.r) : newTab({ ...m.r, resumed: true }); terminal(); close();
   }
   function show(into, r) {
-    const p = PAGES[r.title] || { bg: '#2b3038', svg: '' }; if (into.dataset.title === r.title && !r.of) return;
-    into.dataset.title = r.title; into.style.background = p.bg; into.innerHTML = p.svg; into.scrollTop = 0;
+    const p = r.page ? { bg: '#262b38', svg: '' } : PAGES[r.title] || { bg: '#2b3038', svg: '' }, id = r.id || r.title; if (into.dataset.title === id && !r.of) return;
+    into.dataset.title = id; into.style.background = p.bg; into.innerHTML = p.svg; into.scrollTop = 0;
+    if (r.page) into.replaceChildren(sheet(r.page));
     if (r.of) into.replaceChildren(...r.of.map((x) => el('p', x.title || x, 'member')));
+  }
+  // what is in a frame, as the app writes it (lib/frame/beside.mjs)
+  function sheet(blocks) {
+    const all = el('div', '', 'sheet');
+    for (const b of blocks) {
+      const s = el('section', '', [b.kind, b.ink].filter(Boolean).join(' ')), ul = el('ul'); if (b.title) s.append(el('h2', b.title));
+      for (const i of b.items || []) { const li = el('li', `${i.what} ${path(i.name)}`, i.state); if (i.note) li.append(el('small', ` ${path(i.note)}`)); if (i.fix) li.append(el('br'), el('small', i.fix)); ul.append(li); }
+      if (b.list) ul.append(...b.lines.map((l) => el('li', l)));
+      s.append(...(ul.children.length ? [ul] : b.lines.map((l) => el('p', l)))); all.append(s);
+    }
+    return all;
   }
   function list(name) { if (name !== mode) { marked.clear(); asked.clear(); } mode = name; group = null; search(); const b = $(`#modes [data-mode=${name}]`), m = $('#modes'); m.scrollLeft = b.offsetLeft - m.offsetLeft - 40; }
   $('#modes').append(...ORDER.map((n) => { const b = el('button'); b.append(el('span', LISTS[n].name, 'long'), el('span', LISTS[n].short || LISTS[n].name, 'short')); b.setAttribute('aria-label', LISTS[n].name); b.type = 'button'; b.dataset.mode = n; b.onclick = () => { stop(); list(n); }; return b; }));
@@ -84,7 +107,9 @@
     if (t.picks) { body.replaceChildren(...CLAUDE.at(t.ms, t.picks).map(([cls, text]) => p(text, cls))); body.scrollTop = body.scrollHeight; return; }
     const prompt = System.name === 'windows' ? `PS ${path(t.folder)}> ` : `${t.folder} $ `;
     if (t.empty) return body.replaceChildren(p(prompt, 'you caret'));
-    body.replaceChildren(...(t.resumed ? [p(`${prompt}claude --resume 7c1e0b52`, 'you')] : []), p(`> ${t.about.split('|')[0]}`, 'you'), ...t.did.map((d) => p(d, 'did')), ...(t.now ? [p(t.now)] : []), p('> ', 'you caret'));
+    const command = t.command || (t.resumed && 'claude --resume 7c1e0b52');
+    if (t.command) return body.replaceChildren(p(prompt + command, 'you'), ...t.did.map((d) => p(d, 'did')), ...(t.about ? [p(`> ${t.about}`, 'you')] : []), p(t.now, 'say'), p('> ', 'you caret'));
+    body.replaceChildren(...(command ? [p(prompt + command, 'you')] : []), p(`> ${t.about.split('|')[0]}`, 'you'), ...t.did.map((d) => p(d, 'did')), ...(t.now ? [p(t.now)] : []), p('> ', 'you caret'));
   }
   function close() { panel.hidden = true; again.hidden = false; stage.classList.add('bare'); }
   function open(name = 'tabs', focus) {
@@ -92,9 +117,9 @@
     if (!tabsOpen().includes(here)) here = tabsOpen()[0];
     q.value = ''; mode = name; list(name); terminal(); if (focus) q.focus({ preventScroll: true });
   }
-  const newTab = (t) => { here = { did: [], about: '', now: '', win: here.win, when: 'now', ...t }; TABS.unshift(here); };
+  const newTab = (t) => { const old = TABS.findIndex((x) => x.added && x.title === t.title); if (old >= 0) TABS.splice(old, 1); here = { did: [], about: '', now: '', win: here.win, when: 'now', added: true, ...t }; TABS.unshift(here); }; // the demo plays again and again
   function pick() { // ⌘S, in any list
-    const r = rows[at]?.r; if (!r || asked.size) return;
+    const r = rows[at]?.r; if (!r || asked.size || mode === 'frames') return;
     const i = scope.findIndex((x) => x.r === r); i < 0 ? scope.push({ r, mode }) : scope.splice(i, 1); marked.clear(); draw();
   }
   function start() {
@@ -112,7 +137,7 @@
     beat();
   }
   function remove() { // ⌘⌫ picks rows, ↩ does it, esc keeps them
-    const r = rows[at]?.r; if (!VERB[mode] || !r || r.of || scope.length) return;
+    const r = rows[at]?.r; if (!VERB[mode] || !r || r.of || r.kind === 'back' || scope.length) return;
     asked.has(r) ? asked.delete(r) : asked.add(r); draw();
   }
   function go() {
@@ -125,13 +150,22 @@
     if (mode === 'artifacts' && r.of) { group = r; q.value = ''; return search(); }
     if (mode === 'tabs') here = r;
     if (mode === 'past') newTab({ ...r, resumed: true });
+    if (mode === 'frames') {
+      if (r.kind === 'back') { here = tabsOpen().includes(away) ? away : here; away = null; }
+      else { if (r.kind === 'theirs') away = here; newTab(opened(r)); }
+    }
     if (mode === 'code') newTab({ ...r, title: r.folder.split('/').pop(), empty: true });
     if (mode === 'groups') { only = { title: r.title, tabs: r.of.map(byTitle).filter((t) => t && !gone.has(t)) }; here = only.tabs[0] || (only = null, here); }
     terminal();
     if (mode === 'artifacts') { web.hidden = false; show(web, r); strip.replaceChildren(el('span', `${r.title}, in your browser`, 'on')); }
     close();
   }
+  // the frames: ⇥ marks one, ⌘↩ says why two of them give two results, ⌘L shares one of mine
+  function mark() { const r = rows[at]?.r; if (!isFrame(r) || asked.size) return; marked.has(r) ? marked.delete(r) : marked.size < 2 && marked.add(r); if (marked.has(r) && isFrame(rows[at + 1]?.r)) at++; pair = null; draw(); }
+  function compare() { const r = rows[at]?.r, [a, b] = marked.size === 1 && isFrame(r) && !marked.has(r) ? [...marked, r] : [...marked]; if (!b) return; pair = `${a.id} ${b.id}`; draw(); }
+  function share() { const r = rows[at]?.r; if (r?.kind !== 'mine') return; newTab(opened(r, true)); terminal(); close(); }
   function gather() { // ⌘↩ marks what matches, and once more makes the group
+    if (mode === 'frames') return compare();
     const name = q.value.trim(); if (!['tabs', 'artifacts'].includes(mode) || !name || scope.length || group) return;
     if (!marked.size) { rows.filter((x) => x.s >= 0.9 && !x.r.of).forEach((x) => marked.add(x.r)); return draw(); }
     const of = [...marked];
@@ -146,23 +180,26 @@
   // ── keys, as in the real panel where a browser allows it
   const press = (step) => $$('[data-step]').forEach((b) => b.toggleAttribute('aria-current', b.dataset.step === step));
   const afterwards = () => { if (panel.hidden) again.focus({ preventScroll: true }); };
-  const whatEnter = () => (scope.length ? 'start Claude with these' : asked.size ? verb() : mode === 'artifacts' ? (rows[at]?.r.of ? 'show the group' : 'open in the browser') : mode === 'past' ? 'continue it' : mode === 'code' ? 'open in a new tab' : mode === 'groups' ? 'show only this group' : 'go there');
+  const whatEnter = () => (scope.length ? 'start Claude with these' : asked.size ? verb() : mode === 'artifacts' ? (rows[at]?.r.of ? 'show the group' : 'open in the browser') : mode === 'frames' ? ({ back: 'back to your own', letter: 'read and answer', mine: 'go on in it' }[rows[at]?.r.kind] || 'go into it') : mode === 'past' ? 'continue it' : mode === 'code' ? 'open in a new tab' : mode === 'groups' ? 'show only this group' : 'go there');
   q.oninput = () => { stop(); press('type'); strike(q.value || '⌫', 'search', true); marked.clear(); search(); };
   panel.onsubmit = (e) => { e.preventDefault(); stop(); press(scope.length ? 'combine' : asked.size ? 'remove' : 'go'); strike('↩', whatEnter()); go(); afterwards(); };
   q.onkeydown = (e) => {
     if (e.isComposing) return;
     const { key } = e, down = { ArrowDown: 1, ArrowUp: -1 }[key], side = { ArrowRight: 1, ArrowLeft: -1 }[key], cmd = e.metaKey || e.ctrlKey;
     const does = (step, keys, what, f) => { e.preventDefault(); stop(); press(step); f(); strike(keys, typeof what === 'function' ? what() : what); };
+    if (key === 'Tab' && !e.shiftKey && !cmd && isFrame(rows[at]?.r) && !marked.size && mode === 'frames') return does('share', '⇥', 'mark it', mark); // the second one leaves the box, as anywhere else on a page
+    if (cmd && key === 'Enter' && mode === 'frames') return does('share', '⌘ ↩', marked.size ? 'why two results?' : 'mark one first', compare);
+    if (cmd && !e.shiftKey && key.toLowerCase() === 'l' && rows[at]?.r.kind === 'mine' && mode === 'frames') return does('share', '⌘ L', 'share it', () => { share(); afterwards(); });
     if (cmd && key === 'Enter') return does('gather', '⌘ ↩', marked.size ? 'make the group' : 'mark what matches', () => { gather(); afterwards(); });
-    if (cmd && key === 'Backspace') return does('remove', '⌘ ⌫', mode === 'tabs' ? 'pick to close' : 'pick to delete', remove);
+    if (cmd && key === 'Backspace') return does('remove', '⌘ ⌫', mode === 'tabs' ? 'pick to close' : mode === 'frames' ? 'pick to remove' : 'pick to delete', remove);
     if (cmd && !e.shiftKey && key.toLowerCase() === 'r' && maker()) { const what = back(); return does('', '⌘ R', what, () => { goBack(); afterwards(); }); } // only where the panel shows it: anywhere else it reloads the page
     if (cmd && key.toLowerCase() === 's') return does('combine', '⌘ S', () => (scope.length ? `start from ${inScope()}` : 'dropped'), pick);
-    if (cmd && down && mode === 'artifacts') return does('choose', down > 0 ? '⌘ ↓' : '⌘ ↑', 'scroll the page', () => page.scrollBy({ top: down * 0.8 * page.clientHeight, behavior: still.matches ? 'auto' : 'smooth' }));
+    if (cmd && down && wide()) return does('look', down > 0 ? '⌘ ↓' : '⌘ ↑', 'scroll the page', () => page.scrollBy({ top: down * 0.8 * page.clientHeight, behavior: still.matches ? 'auto' : 'smooth' }));
     if (e.altKey || cmd || e.shiftKey) return;
-    if (down && rows.length) does('choose', down > 0 ? '↓' : '↑', () => rows[at].r.title, () => { at = (at + down + rows.length) % rows.length; draw(); });
-    else if (side) does('lists', side > 0 ? '→' : '←', () => LISTS[mode].name.toLowerCase(), () => list(ORDER[(ORDER.indexOf(mode) + side + ORDER.length) % ORDER.length]));
+    if (down && rows.length) does('look', down > 0 ? '↓' : '↑', () => rows[at].r.title, () => { at = (at + down + rows.length) % rows.length; pair = null; draw(); });
+    else if (side) does('look', side > 0 ? '→' : '←', () => LISTS[mode].name.toLowerCase(), () => list(ORDER[(ORDER.indexOf(mode) + side + ORDER.length) % ORDER.length]));
     else if (key === 'Escape') does('', 'esc', q.value ? 'clear' : scope.length ? 'drop all' : asked.size ? 'keep them' : marked.size ? 'unmark' : group ? 'all artifacts' : 'close', () => {
-      if (q.value) { q.value = ''; return search(); } if (scope.length) scope = []; else if (asked.size) asked.clear(); else if (marked.size) marked.clear(); else if (group) { group = null; return search(); } else { close(); return afterwards(); }
+      if (q.value) { q.value = ''; return search(); } if (scope.length) scope = []; else if (asked.size) asked.clear(); else if (marked.size) { marked.clear(); pair = null; } else if (group) { group = null; return search(); } else { close(); return afterwards(); }
       draw();
     });
   };
@@ -170,7 +207,7 @@
   madeBy.onclick = () => { const what = back(); stop(); goBack(); strike('⌘ R', what); afterwards(); };
 
   // ── watching or driving. The recording plays; any key, or a click in the window, hands the panel over.
-  const tour = $('#tour'), live = $('#live'), pause = $('#pause'), say = $('#say'), tall = matchMedia('(max-aspect-ratio: 1/1)'), LIST_OF = { lists: 'artifacts', choose: 'artifacts', remove: 'past' };
+  const tour = $('#tour'), live = $('#live'), pause = $('#pause'), say = $('#say'), tall = matchMedia('(max-aspect-ratio: 1/1)'), LIST_OF = { look: 'artifacts', share: 'frames', remove: 'past' };
   const TAKE = matchMedia('(hover: none)').matches ? 'Tap the window to take over.' : 'Press any key to take over.', YOURS = 'The keys work here as in the app.';
   const films = () => System.name === 'mac' && !small.matches && !tall.matches; // the recording is wide, and of the panel on a Mac
   let run = 0, recorded = films(), driving = !recorded;
@@ -216,11 +253,17 @@
     const STEPS = {
       async open() { close(); await wait(700); await key('⌥ F', 'open the panel', open); },
       async type() { open(); await type('payments fail twice'); },
-      async lists() { open(); await type('checkout'); await to('past'); await to('tabs'); await to('artifacts'); },
-      async choose() { open('artifacts'); for (let i = 1; i < 4; i++) await down(i); },
+      async look() { open(); await type('checkout'); await to('past'); await to('tabs'); await to('artifacts'); await key('esc', 'clear the search', () => { q.value = ''; search(); }, 700); for (let i = 1; i < 4; i++) await down(i); },
       async go() { open(); await type('payments fail twice'); await key('↩', 'go there', go); },
       async combine() { open('artifacts'); await wait(500); await key('⌘ S', 'add this artifact', pick); await to('code'); await key('⌘ S', 'and this codebase', pick); await to('past'); await key('⌘ S', 'and this session', pick); await key('↩', 'start Claude with these', go, CLAUDE.long + 2600); },
       async gather() { open(); await type('checkout'); await key('⌘ ↩', 'mark what matches', gather, 1200); await key('⌘ ↩', 'into one window', gather); },
+      async share() {
+        const row = (r) => rows.findIndex((x) => x.r === r), [letter, theirs, mine] = LISTS.frames.rows, go_ = (what, ms) => key('↩', what, go, ms), step = (r, ms, what = r.title) => key('↓', what, () => { at = row(r); pair = null; draw(); }, ms);
+        here = TABS.find((t) => t.title === 'Flaky login test') || here; away = null; open('frames'); strike('⌘ L', 'a question from ada'); await wait(2400);
+        await step(theirs, 2400, 'how ada got there'); await key('⇥', 'mark it', mark, 900); await key('⌘ ↩', 'why two results?', compare, 3200); marked.clear();
+        await step(theirs, 700, 'the one of ada'); await go_('go into it, in a copy', 2800); open('frames'); strike('⌥ F', 'the way back is on top'); await wait(1500); await go_('back to my own', 1500);
+        open('frames'); await step(mine, 1100, 'this one is mine'); await key('⌘ L', 'share it', share, 2400);
+      },
       async remove() { open('past'); await wait(500); await down(1); await key('⌘ ⌫', 'pick to delete', remove); await down(3); await key('⌘ ⌫', 'and this one', remove); await key('↩', verb(), go); },
     }, names = Object.keys(STEPS);
     try {
