@@ -190,7 +190,7 @@ export async function closeAll() {
 // From here on `claude` is an npm install of a program that has artifacts without an account (claude.mjs).
 export const NPM = path.join(TOOLS, 'npm');
 export function standIn() {
-  const dir = NPM; forget(dir, path.join(HOME, '.stand-in.json'), path.join(CACHE, 'artifacts'), path.join(path.dirname(CONFIG), 'artifact-groups.json'));
+  const dir = NPM; forget(dir, path.join(HOME, '.stand-in.json'), path.join(HOME, '.stand-in-since'), path.join(CACHE, 'artifacts'), path.join(path.dirname(CONFIG), 'artifact-groups.json'));
   execFileSync(process.execPath, [path.join(HERE, 'claude.mjs'), '--shim', dir, CLAUDE]);
   process.env.PATH = `${dir};${process.env.PATH}`;
   // the panel and the tabs it opens have the variables that are set in Windows

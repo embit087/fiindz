@@ -479,6 +479,7 @@ namespace Fiindz {
     [DllImport("user32", CharSet = CharSet.Unicode)] public static extern int GetClassNameW(IntPtr h, StringBuilder s, int n);
     [DllImport("user32", CharSet = CharSet.Unicode)] public static extern bool SetWindowTextW(IntPtr h, string s);
     [DllImport("user32")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32")] public static extern bool PeekMessageW(out System.Windows.Interop.MSG m, IntPtr h, uint first, uint last, uint take);
     [DllImport("user32")] public static extern bool PostMessageW(IntPtr h, uint what, IntPtr w, IntPtr l);
     [DllImport("user32")] public static extern int GetWindowLongW(IntPtr h, int what);
     [DllImport("user32")] public static extern int SetWindowLongW(IntPtr h, int what, int value);
@@ -590,6 +591,9 @@ namespace Fiindz {
 
     public static void Run(string[] said) {
       if (Running() != IntPtr.Zero) return;
+      // After a garbage collection .NET lets go of what WebView2 gave it, and waits for that in a loop of COM which throws away what is typed
+      // meanwhile. So it does not do that by itself on this thread: see Hide
+      Thread.CurrentThread.DisableComObjectEagerCleanup();
       if (said.Length == 0) said = File.ReadAllLines(Notes(Here)); string node = said[0], script = said[1], keys = said[2];
       for (var i = 0; i < 120 && !Directory.Exists(Path.GetPathRoot(script)); i++) Thread.Sleep(1000); // a drive that needs a moment after the sign-in
       if (!File.Exists(script)) { if (Directory.Exists(Path.GetPathRoot(script))) using (var k = Registry.CurrentUser.OpenSubKey(SignIn, true)) if (k != null) k.DeleteValue(Name, false); return; } // fiindz has been removed, and this was left
@@ -630,6 +634,9 @@ namespace Fiindz {
       window.Closing += (s, e) => { e.Cancel = true; Hide(true); };
       window.Deactivated += (s, e) => { if (DateTime.UtcNow < held) Back(); else Hide(false); };
       // Chinese, Japanese and Korean input takes some keys first (the arrows too): they are for a word only while there is one
+      // When there is much to do, Windows hands over a key before the letter of the key before it. WPF takes that letter for one of the second key,
+      // and drops it when the box has used that key itself, such as a space. So the letters that wait come first
+      ComponentDispatcher.ThreadFilterMessage += (ref MSG m, ref bool done) => { MSG letter; if (m.message == 0x100) while (Win32.PeekMessageW(out letter, handle, 0x102, 0x103, 1)) ComponentDispatcher.RaiseThreadMessage(ref letter); };
       window.PreviewKeyDown += (s, e) => { if (pages != null) pages.Turn(false); var ime = e.Key == Key.ImeProcessed; if (!(ime && composing) && Pressed(ime ? e.ImeProcessedKey : e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers)) e.Handled = true; };
 
       // while a word is put together (Chinese, Japanese, Korean) its letters are in the box, but they are no search yet
@@ -744,6 +751,7 @@ namespace Fiindz {
       if (!window.IsVisible) return;
       if (back && before != IntPtr.Zero) Win32.SetForegroundWindow(before); if (!window.IsVisible) return; // that has hidden it already
       window.Hide(); search.End(); Part<Border>("Web").Child = null; if (pages != null) pages.Dispose(); pages = null;
+      window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => { if (!window.IsVisible) Marshal.CleanupUnusedObjectsInCurrentContext(); })); // nobody types here now
     }
   }
 }

@@ -9,10 +9,11 @@ import { ask, at, fiindz, front, HOME, inFront, json, keys, LINK, open as tab, p
 const KEY = 'alt+f', APP = path.join(HOME, 'Applications/Fiindz Panel.app'), LOGIN = path.join(HOME, 'Library/LaunchAgents/com.hochienwu.terminal-panel.plist'), CONFIG = path.join(HOME, '.config/fiindz/config.json');
 const titles = (p) => p.rows.map((r) => r.name.split(', ')[0]), on = (p) => p.rows.findIndex((r) => r.on), marked = (p) => p.rows.filter((r) => r.sign === '✓').map((r) => r.name.split(', ')[0]), says = (p, key) => p.keys.find((k) => k.startsWith(`${key} `))?.slice(key.length + 1);
 const see = async (what, test, seconds = 15) => { const p = await until(`the panel: ${what}`, async () => { const p = await panel(); return p && test(p) && p; }, seconds); assert.deepEqual(p.cut, [], `${what}: what is not on the panel as a whole`); return p; };
-const settled = (p) => p.note && !/…$/.test(p.note); // a panel that has just opened can be read before its note is there
+// Reading the panel takes a moment, and while it changes the note can be new and the rows still old. So it has to say the same twice
+const settled = (test) => { let last = ''; return (p) => { const now = JSON.stringify([p.note, p.list, p.rows]), same = now === last; last = now; return same && p.note && !/…$/.test(p.note) && test(p); }; };
 const gone = () => until('the panel to close', async () => !(await panel()), 10);
-const open = async () => { if (await panel()) { await keys('esc', 'esc', 'esc', 'esc'); await gone(); } await toTerminal(); await keys(KEY); return see('open with its rows', (p) => p.rows.length && settled(p)); }; // at first it shows those of the last time
-const list = async (name) => { for (let i = 0; i < 5 && (await panel()).list !== name; i++) await keys('right'); return see(`the list ${name}`, (p) => p.list === name && settled(p), 30); };
+const open = async () => { if (await panel()) { await keys('esc', 'esc', 'esc', 'esc'); await gone(); } await toTerminal(); await keys(KEY); return see('open with its rows', settled((p) => p.rows.length)); };
+const list = async (name) => { for (let i = 0; i < 5 && (await panel()).list !== name; i++) await keys('right'); return see(`the list ${name}`, settled((p) => p.list === name), 30); };
 const search = async (words, first) => { await type(words); return see(`${first} first`, (p) => titles(p)[0] === first && /match$/.test(p.note)); };
 const SAYS = { 'Fix checkout bug': /Please fix the checkout bug/, 'Export invoices as PDF': /Export the invoice list/, 'Müller café menu': /Is the menu of the café/, 'Draft the roadmap': /Write the roadmap/ };
 const goTo = async (words, title) => { await open(); await search(words, title); await keys('return'); await gone(); return inFront(title, (t) => SAYS[title].test(t.text)); };

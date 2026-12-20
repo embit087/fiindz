@@ -176,19 +176,23 @@ namespace Fiindz {
     public void Scroll(double by) { if (web != null) web.ExecuteScript("scrollBy({ top: innerHeight * " + by.ToString(System.Globalization.CultureInfo.InvariantCulture) + ", behavior: 'smooth' })", IntPtr.Zero); }
 
     int IRequesting.Invoke(IntPtr sender, IRequestArgs args) {
-      IWebRequest request; string uri; int kind; args.get_Request(out request); request.get_Uri(out uri); args.get_ResourceContext(out kind);
-      Uri at; if (!Uri.TryCreate(uri, UriKind.Absolute, out at)) return 0;
+      IWebRequest request = null; IWebResponse response = null; IStream stream = null;
+      try { Answer(args, ref request, ref response, ref stream); return 0; }
+      finally { foreach (var o in new object[] { stream, response, request, args }) if (o != null) Marshal.ReleaseComObject(o); } // they hold the whole file, and .NET does not let go of them while the panel is open
+    }
+    void Answer(IRequestArgs args, ref IWebRequest request, ref IWebResponse response, ref IStream stream) {
+      string uri; int kind; args.get_Request(out request); request.get_Uri(out uri); args.get_ResourceContext(out kind);
+      Uri at; if (!Uri.TryCreate(uri, UriKind.Absolute, out at)) return;
       byte[] bytes = null; var type = "text/plain";
       if (shown != null && at.Host == shown.id.ToLowerInvariant() + Own) {
         try {
           var name = Uri.UnescapeDataString(at.AbsolutePath).TrimStart('/'); var root = Path.GetFullPath(shown.dir); var file = Path.GetFullPath(Path.Combine(root, name.Length == 0 ? "index.html" : name.Replace('/', '\\')));
           if (file.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase) && File.Exists(file)) { bytes = File.ReadAllBytes(file); if (!Types.TryGetValue(Path.GetExtension(file).ToLowerInvariant(), out type)) type = "application/octet-stream"; }
         } catch (Exception) { bytes = null; }
-      } else if (at.Scheme == "data" || at.Scheme == "blob" || (at.Scheme == "https" && Hosts.Contains(at.Host) && (kind == 2 || kind == 5 || kind == 6))) return 0; // a style, a font or a script
-      IWebResponse response; var data = bytes ?? new byte[0];
-      environment.CreateWebResourceResponse(SHCreateMemStream(data, (uint)data.Length), bytes == null ? 404 : 200, bytes == null ? "Not here" : "OK", "Content-Type: " + type + "\r\nCache-Control: no-store\r\nContent-Security-Policy: " + Rules, out response);
+      } else if (at.Scheme == "data" || at.Scheme == "blob" || (at.Scheme == "https" && Hosts.Contains(at.Host) && (kind == 2 || kind == 5 || kind == 6))) return; // a style, a font or a script
+      var data = bytes ?? new byte[0]; stream = SHCreateMemStream(data, (uint)data.Length);
+      environment.CreateWebResourceResponse(stream, bytes == null ? 404 : 200, bytes == null ? "Not here" : "OK", "Content-Type: " + type + "\r\nCache-Control: no-store\r\nContent-Security-Policy: " + Rules, out response);
       args.put_Response(response);
-      return 0;
     }
     sealed class Navigating : INavigating {
       readonly Pages pages; readonly bool frame;
