@@ -235,7 +235,9 @@
 
   // the install command, and after it has been copied the one that comes next
   let step = 0, later;
-  function install(n = 0) { const { install: lines, needs } = SYSTEMS[System.name]; step = n; $('.cmd code').textContent = lines[n]; $('#needs').textContent = n ? 'and then this one' : needs; $('#copy').textContent = 'Copy'; }
+  function install(n = 0) { step = n; $('.cmd code').textContent = SYSTEMS[System.name].install[n]; $('#copy').textContent = 'Copy'; fit(); }
+  function fit() { const el = $('#needs'); for (const t of step ? ['and then this one', 'then this'] : SYSTEMS[System.name].needs) { el.textContent = t; if (el.scrollWidth <= el.clientWidth) break; } } // the first one there is room for
+  addEventListener('resize', fit); document.fonts.ready.then(fit);
   $('#copy').onclick = async (e) => {
     clearTimeout(later);
     try { await navigator.clipboard.writeText($('.cmd code').textContent); e.target.textContent = 'Copied'; } catch { getSelection().selectAllChildren($('.cmd code')); e.target.textContent = `Press ${keys('⌘C')}`; }
