@@ -85,8 +85,8 @@ test('Enter goes to the tab: by its title, one renamed by hand, and one of two w
 });
 test('a number picks a row, Ctrl and a number goes there at once, and so does a click', async () => {
   const p = await open(), at3 = titles(p)[2];
-  await type('3'); await see('row 3', (x) => on(x) === 2 && x.rows.length === p.rows.length); await keys('{ENTER}'); await gone(); const there = (await front()).title;
-  await open(); const q = await panel(), i = titles(q).indexOf(at3); await keys(`^${i + 1}`); await gone(); assert.equal((await front()).title, there);
+  await type('3'); await see('row 3', (x) => on(x) === 2 && x.rows.length === p.rows.length); await keys('{ENTER}'); await gone(); await inFront('the third tab', (w) => plain(w.tab) === at3);
+  const q = await open(), i = titles(q).indexOf(at3); await keys(`^${i + 1}`); await gone(); await inFront('the same tab', (w) => plain(w.tab) === at3);
   const r = await open(), j = titles(r).indexOf('Fix checkout bug'); await ask('click', { at: r.rows[j].at }); await gone(); await inFront('the clicked tab', (w) => plain(w.tab) === 'Fix checkout bug');
 });
 test('Tab marks, and Ctrl+Enter moves the marked tabs into a window that is a group', async () => {
@@ -228,12 +228,21 @@ test('typing Chinese: a word is searched when it is finished, and the arrows are
   t.after(async () => { language('en-US'); await sleep(1500); });
   const press = async (...names) => { for (const k of names) { await ask('press', { keys: [k] }); await sleep(120); } };
   language('en-US', 'zh-TW'); await sleep(2000); await otherProgram(); for (let i = 0; i < 4 && (await ask('layout')) !== 0x4040404; i++) { await ask('press', { keys: ['lalt', 'shift'] }); await sleep(1200); }
-  await press('1', 'o', '3', 'enter'); if (await ask('otherText') !== '北') return t.skip('the language package with Bopomofo is not installed here');
+  await press('1', 'o', '3', 'enter'); if (await ask('otherText') !== '北') { assert.ok(!process.env.KEYBOARD, 'Bopomofo is installed, and writes no 北'); return t.skip('the language package with Bopomofo is not installed here'); }
   await open(); assert.equal(await ask('layout'), 0x4040404);
   await press('down', 'down'); await see('two rows down', (p) => on(p) === 2); await press('up', 'up'); await see('and up', (p) => on(p) === 0);
   await press('1', 'o', '3'); await sleep(500); let p = await panel(); assert.deepEqual([p.text, /match/.test(p.note)], ['北', false], 'not searched yet'); await shot('panel-chinese-typing');
   await press('enter'); p = await see('searched', (x) => /match$/.test(x.note)); assert.equal(p.text, '北'); await shot('panel-chinese');
   await press('esc'); await see('empty', (x) => x.text === ''); await press('c', 'j', '8'); await sleep(300); assert.equal((await panel()).text, 'ㄏㄨㄚ'); await press('esc'); await see('the word is dropped', (x) => x.text === ''); await press('esc'); await gone();
+});
+test('a panel that hangs: the commands go on without it, and the next one takes its place', async () => {
+  const its = path.join(programs()[0], 'pipe.txt'), services = async () => +(await run('powershell.exe', ['-NoProfile', '-Command', "@(Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object CommandLine -match 'tty --serve').Count"])).out;
+  await ask('hang', { on: true });
+  for (const r of await Promise.all([1, 2, 3].map(() => fiindz('tty', '--json')))) { assert.ok(JSON.parse(r.out).length > 3); assert.ok(r.ms < 15000, `${r.ms} ms`); }
+  assert.ok(!existsSync(its), 'it is still asked'); await ask('hang', { on: false }); await until('it is asked again', () => existsSync(its));
+  assert.ok(await ask('cling', { ms: 5500 })); assert.match((await fiindz('--hotkey', 'ctrl+alt+k')).out, /press Ctrl\+Alt\+K/); await open('^%k'); await keys('{ESC}'); await gone();
+  await ask('hang', { on: true }); assert.match((await fiindz('--hotkey', 'alt+shift+z')).out, /press Alt\+Shift\+Z/); await open(); await keys('{ESC}'); await gone();
+  await until('nothing is left of those two', async () => (await services()) === 0);
 });
 test('another key: --hotkey', async () => {
   const r = await fiindz('--hotkey', 'ctrl+alt+k'); assert.equal(r.code, 0, r.err); assert.match(r.out, /press Ctrl\+Alt\+K/); assert.match((await fiindz('--doctor')).out, /panel +on · Ctrl\+Alt\+K/);

@@ -2955,4 +2955,4 @@ async function main() {
   return interactive(ctx);
 }
 
-main().catch((e) => { clearStatus(); console.error(`fiindz: ${e instanceof win.Told ? e.message : e.stack || e.message}`); process.exit(1); });
+main().then(win.leave).catch((e) => { clearStatus(); console.error(`fiindz: ${e instanceof win.Told ? e.message : e.stack || e.message}`); process.exit(1); });

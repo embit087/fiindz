@@ -35,6 +35,11 @@ static class Hands {
   [DllImport("user32")] static extern bool AttachThreadInput(uint a, uint b, bool on);
   [DllImport("user32")] static extern IntPtr SetFocus(IntPtr h);
   [DllImport("kernel32")] static extern uint GetCurrentThreadId();
+  [DllImport("ntdll")] static extern int NtSuspendProcess(IntPtr process);
+  [DllImport("ntdll")] static extern int NtResumeProcess(IntPtr process);
+  [DllImport("kernel32")] static extern bool DebugActiveProcess(int pid);
+  [DllImport("kernel32")] static extern bool WaitForDebugEvent(byte[] it, int ms);
+  [DllImport("kernel32")] static extern bool ContinueDebugEvent(int pid, int thread, int how);
   [DllImport("user32")] static extern void mouse_event(uint what, int x, int y, int data, IntPtr extra);
   [DllImport("user32", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsW(ref Mode m, int flags);
   [DllImport("user32", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettingsW(string device, int n, ref Mode m);
@@ -122,11 +127,23 @@ static class Hands {
       case "panel": for (var i = 0; ; i++) try { return Panel(); } catch (Exception e) { if (i > 8) throw; GC.KeepAlive(e); Thread.Sleep(60); } // it was drawing a new list
       case "terminals": return Terminals(m.ContainsKey("text"));
       case "other": if (other == null) Other(); other.Invoke(new Action(() => { words.Text = ""; other.Activate(); })); { // Windows lets a program come to the front only right after some input; 0xE8 is a key that does nothing
-        var h = (IntPtr)other.Invoke(new Func<IntPtr>(() => other.Handle)); for (var i = 0; i < 20 && GetForegroundWindow() != h; i++) { keybd_event(0xE8, 0, 0, IntPtr.Zero); keybd_event(0xE8, 0, 2, IntPtr.Zero); SetForegroundWindow(h); Thread.Sleep(100); }
-        Thread.Sleep(150); if (GetForegroundWindow() != h) throw new Exception("the other program did not come to the front"); return null;
+        var h = (IntPtr)other.Invoke(new Func<IntPtr>(() => other.Handle)); var stays = 0; // a tab that was gone to a moment ago can still come before it
+        for (var i = 0; i < 60 && stays < 3; i++) { if (GetForegroundWindow() == h) stays++; else { stays = 0; keybd_event(0xE8, 0, 0, IntPtr.Zero); keybd_event(0xE8, 0, 2, IntPtr.Zero); SetForegroundWindow(h); } Thread.Sleep(60); }
+        if (stays < 3) throw new Exception("the other program did not come to the front, " + Title(GetForegroundWindow()) + " is there"); return null;
       }
       case "otherText": return other.Invoke(new Func<string>(() => words.Text));
       case "otherGone": if (other != null) other.Invoke(new Action(() => other.Close())); return null;
+      case "cling": { // the panel does nothing for so long, and does not go when it is ended meanwhile
+        var held = new ManualResetEvent(false); var ok = false;
+        new Thread(() => { // Windows lets no thread of a process end before its debugger has heard of that
+          ok = DebugActiveProcess(System.Diagnostics.Process.GetProcessesByName("fiindz")[0].Id); held.Set(); Thread.Sleep((int)m["ms"]);
+          for (var it = new byte[256]; WaitForDebugEvent(it, 10000) && ContinueDebugEvent(BitConverter.ToInt32(it, 4), BitConverter.ToInt32(it, 8), 0x10002) && it[0] != 5; ) { }
+        }) { IsBackground = true }.Start();
+        held.WaitOne(); return ok;
+      }
+      case "hang": // the panel, until it is told to go on
+        foreach (var p in System.Diagnostics.Process.GetProcessesByName("fiindz")) if (true.Equals(m["on"])) NtSuspendProcess(p.Handle); else NtResumeProcess(p.Handle);
+        return null;
       case "drop": return Drop((string)m["not"]);
       case "raise": SetForegroundWindow((IntPtr)Convert.ToInt64(m["window"])); return null;
       case "show": ShowWindow((IntPtr)Convert.ToInt64(m["window"]), (int)m["how"]); return null; // 3 maximized, 6 minimized, 9 as before

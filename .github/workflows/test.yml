@@ -56,12 +56,13 @@ jobs:
         include:
           - { node: 20, claude: npm, label: node20 }
           - { node: lts/*, claude: native, label: lts }
+          - { os: windows-11-arm, node: lts/*, language: zh-TW } # to type Chinese; Windows takes four minutes to fetch it
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: '${{ matrix.node }}' }
       - run: npm link
-      - run: powershell -NoProfile -ExecutionPolicy Bypass -File test/windows/setup.ps1 ${{ matrix.claude }}
+      - run: powershell -NoProfile -ExecutionPolicy Bypass -File test/windows/setup.ps1 ${{ matrix.claude }} ${{ matrix.language }}
       - run: npm run test:windows
         env: { SHOTS: 'C:\shots' }
       - uses: actions/upload-artifact@v7

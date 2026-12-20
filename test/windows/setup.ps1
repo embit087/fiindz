@@ -1,5 +1,6 @@
-# Makes a fresh Windows ready for the tests in this folder: Claude Code (native or npm), and nothing in the way of the pictures.
-param([string]$claude = 'native')
+# Makes a fresh Windows ready for the tests in this folder: Claude Code (native or npm), the keyboard of a language if one is
+# named (zh-TW has Bopomofo), and nothing in the way of the pictures.
+param([string]$claude = 'native', [string]$language)
 $ErrorActionPreference = 'Continue'; $ProgressPreference = 'SilentlyContinue'
 $env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
 if ($claude -eq 'npm') { npm.cmd install -g @anthropic-ai/claude-code; claude.cmd --version }
@@ -7,6 +8,10 @@ else {
   Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression
   $own = "$env:USERPROFILE\.local\bin"; $path = [Environment]::GetEnvironmentVariable('PATH', 'User'); if ($path -notlike "*$own*") { [Environment]::SetEnvironmentVariable('PATH', "$own;$path", 'User') }
   & "$own\claude.exe" --version
+}
+if ($language) {
+  $part = "Language.Basic~~~$language~0.0.1.0"; Wait-Job (Start-Job { Add-WindowsCapability -Online -Name $using:part }) -Timeout 900 | Receive-Job | Out-Null
+  $state = (Get-WindowsCapability -Online -Name $part).State; "keyboard for ${language}: $state"; if ("$state" -eq 'Installed' -and $env:GITHUB_ENV) { "KEYBOARD=$language" | Out-File $env:GITHUB_ENV -Append -Encoding utf8 }
 }
 # the welcome of Windows, that of Edge and that of Chrome
 Get-Process WWAHost, UserOOBEBroker, CloudExperienceHostBroker -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue

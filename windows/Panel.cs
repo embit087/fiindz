@@ -536,7 +536,12 @@ namespace Fiindz {
       var at = Running(); if (at == IntPtr.Zero) return false;
       uint pid; Win32.GetWindowThreadProcessId(at, out pid); var open = false; Win32.EnumWindows((h, l) => { uint its; Win32.GetWindowThreadProcessId(h, out its); open |= its == pid && Win32.IsWindowVisible(h); return !open; }, IntPtr.Zero);
       Win32.PostMessageW(at, 0x10, IntPtr.Zero, IntPtr.Zero);
-      try { using (var p = Process.GetProcessById((int)pid)) if (!p.WaitForExit(3000)) p.Kill(); } catch (ArgumentException) { } catch (System.ComponentModel.Win32Exception) { throw new Problem("the panel runs as administrator, so only a window that also does can stop it"); }
+      try {
+        using (var p = Process.GetProcessById((int)pid)) if (!p.WaitForExit(3000)) {
+          try { p.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { if (!p.WaitForExit(2000)) throw; } // it may be ending just now
+          if (!p.WaitForExit(5000)) throw new Problem("Windows does not end the panel that runs; end fiindz.exe in the Task Manager, then try again"); // the next one does not start while the window of this one is there
+        }
+      } catch (ArgumentException) { } catch (System.ComponentModel.Win32Exception) { throw new Problem("the panel runs as administrator, so only a window that also does can stop it"); }
       return open;
     }
 
@@ -566,7 +571,8 @@ namespace Fiindz {
       var worker = new Thread(() => { foreach (var job in jobs.GetConsumingEnumerable()) job(); }) { IsBackground = true }; worker.SetApartmentState(ApartmentState.MTA); worker.Start();
       var name = "fiindz-" + Guid.NewGuid().ToString("N"); var mine = new PipeSecurity(); mine.AddAccessRule(new PipeAccessRule(WindowsIdentity.GetCurrent().User, PipeAccessRights.FullControl, AccessControlType.Allow));
       Func<NamedPipeServerStream> fresh = () => new NamedPipeServerStream(name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.None, 0, 0, mine);
-      var next = fresh(); File.WriteAllText(Path.Combine(Here, "pipe.txt"), name);
+      Action note = () => { try { File.WriteAllText(Path.Combine(Here, "pipe.txt"), name); } catch (Exception) { } };
+      var next = fresh(); note();
       new Thread(() => {
         for (;;) {
           var pipe = next; try { pipe.WaitForConnection(); } catch (IOException) { pipe.Dispose(); next = fresh(); continue; }
@@ -574,7 +580,7 @@ namespace Fiindz {
           ThreadPool.QueueUserWorkItem(_ => {
             try {
               var words = Encoding.UTF8.GetString(Convert.FromBase64String(new StreamReader(pipe).ReadLine() ?? "")).Split('\0'); var done = new ManualResetEvent(false); byte[] said = null;
-              jobs.Add(() => { try { said = Encoding.UTF8.GetBytes(Program.Say(words.Take(words.Length - 1).ToArray(), words.Last()) + "\n"); } finally { done.Set(); } });
+              jobs.Add(() => { try { pipe.WriteByte(10); said = Encoding.UTF8.GetBytes(Program.Say(words.Take(words.Length - 1).ToArray(), words.Last()) + "\n"); } catch (IOException) { note(); } finally { done.Set(); } }); // whoever asked has not waited so long, and has taken the note away
               done.WaitOne(); pipe.Write(said, 0, said.Length); pipe.WaitForPipeDrain();
             } catch (Exception) { } finally { pipe.Dispose(); } // the other side has gone
           });

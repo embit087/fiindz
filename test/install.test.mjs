@@ -9,6 +9,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+if (!process.env.CI) throw new Error('These tests install fiindz, turn its panel on and remove both again. They are for a computer that is thrown away afterwards; there, set CI=true.');
 const { platform } = process, WINDOWS = platform === 'win32', MAC = platform === 'darwin', HOME = os.homedir(), here = (f) => fileURLToPath(new URL(`../${f}`, import.meta.url));
 const README = readFileSync(here('README.md'), 'utf8'), { version } = JSON.parse(readFileSync(here('package.json'), 'utf8'));
 const block = (has) => README.match(new RegExp(`\`\`\`sh\\n([^\`]*${has}[^\`]*)\`\`\``))[1].trim().split('\n');

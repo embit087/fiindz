@@ -25,7 +25,7 @@ test('tty: search, arrows, Enter goes to the tab', async () => {
 });
 test('tty: without words every tab, a number, another search, Esc', async () => {
   await t.list('fiindz tty', /❯ 1 [\s\S]*Enter/); await type('3'); await until('row 3', async () => /❯ 3 /.test(await t.text()));
-  await type('roadmap'); await keys('{ENTER}'); await until('the other search', async () => /❯ 1 .*Draft the roadmap/.test(await t.text())); await leave();
+  await keys('{ESC}'); await type('roadmap'); await keys('{ENTER}'); await until('the other search', async () => /❯ 1 .*%.*Draft the roadmap[\s\S]*"roadmap" · /.test(await t.text())); await leave();
 });
 test('tty: the right tab of a minimized window comes back', async () => {
   const w = (await terminals()).find((x) => x.tabs?.map(plain).includes('Export invoices as PDF')); assert.ok(w.tabs.length > 4 && plain(w.tab) !== 'Export invoices as PDF', 'one of many, and not the one that shows'); await ask('show', { window: w.window, how: 6 });
