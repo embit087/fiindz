@@ -7,10 +7,10 @@ const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>'
 const slug = (s) => s.toLowerCase().replace(/`/g, '').replace(/[^\p{L}\p{N} -]/gu, '').trim().replace(/ /g, '-');
 
 // ── the pages
-const GROUPS = { 'Finding a terminal tab': 'Terminal', 'Continuing a past session': 'Terminal', Usage: 'Terminal', 'Stopping servers': 'Terminal', 'Opening tabs': 'Terminal', 'Active codebases': 'Terminal',
+const GROUPS = { Windows: 'Reference', 'Finding a terminal tab': 'Terminal', 'Continuing a past session': 'Terminal', Usage: 'Terminal', 'Stopping servers': 'Terminal', 'Opening tabs': 'Terminal', 'Active codebases': 'Terminal',
   'Option+F panel': 'In depth', 'Tabs in their own window': 'In depth', 'Groups: one window at a time': 'In depth', Artifacts: 'In depth', 'How it decides': 'In depth',
   'What leaves your computer': 'Reference', 'What works with what': 'Reference', Files: 'Reference' };
-const NAMES = { Usage: 'All commands', 'Option+F panel': 'The panel', 'Groups: one window at a time': 'Groups of tabs', Files: 'Files and settings' };
+const NAMES = { Windows: 'On Windows', Usage: 'All commands', 'Option+F panel': 'The panel', 'Groups: one window at a time': 'Groups of tabs', Files: 'Files and settings' };
 const pages = [];
 for (const m of read('GUIDE.md').matchAll(/<!-- ([^·]+) · (\S+) -->\n# (.+)\n([\s\S]*?)(?=\n<!-- |$)/g)) pages.push({ group: m[1], id: m[2], title: m[3], text: m[4] });
 const manual = read('MANUAL.md').split(/\n(?=## )/).slice(1).map((s) => { const [head, ...rest] = s.split('\n'), name = head.slice(3); return { group: GROUPS[name], id: slug(name), title: NAMES[name] || name, text: rest.join('\n').replace(/^### /gm, '## ') }; });
@@ -36,7 +36,7 @@ function html(text) {
   while (i < lines.length) {
     const l = lines[i]; let m;
     if (!l.trim()) { i++; continue; }
-    if (l.startsWith('```')) { const code = []; while (!lines[++i].startsWith('```')) code.push(lines[i]); i++; o.push(`<pre tabindex="0"><code>${esc(code.join('\n'))}</code></pre>`); }
+    if (l.startsWith('```')) { const code = [], sh = l === '```sh' ? ' class="sh"' : ''; while (!lines[++i].startsWith('```')) code.push(lines[i]); i++; o.push(`<pre tabindex="0"${sh}><code>${esc(code.join('\n'))}</code></pre>`); }
     else if ((m = l.match(/^(##+) (.+)$/))) { o.push(`<h${m[1].length} id="${slug(m[2])}"><a href="#${slug(m[2])}">${inline(m[2])}</a></h${m[1].length}>`); i++; }
     else if ((m = l.match(/^!\[(.*)\]\((.+)\)$/))) { o.push(`<img src="${m[2]}" alt="${esc(m[1])}" loading="lazy">`); i++; }
     else if (l.startsWith('|')) {
@@ -70,7 +70,7 @@ pages.forEach((p, n) => {
 </head>
 <body>
 <a class="skip" href="#text">Skip to the text</a>
-<header>${logo}<nav aria-label="Site"><a href="what-is-fiindz.html" aria-current="true">Manual</a><a href="https://github.com/embit087/fiindz">GitHub</a></nav></header>
+<header>${logo}<div class="systems" role="group" aria-label="Keys of your system"><button type="button" data-system-is="mac">macOS</button><button type="button" data-system-is="windows">Windows</button></div><nav aria-label="Site"><a href="what-is-fiindz.html" aria-current="true">Manual</a><a href="https://github.com/embit087/fiindz">GitHub</a></nav></header>
 <div class="frame">
 <aside>
 <label class="find"><input id="find" type="search" placeholder="Search" aria-label="Search the manual" autocomplete="off" spellcheck="false"><kbd>⌘K</kbd></label>
@@ -79,12 +79,13 @@ pages.forEach((p, n) => {
 <nav aria-label="Manual">${groups.map((g) => `<h2>${g}</h2><ul>${pages.filter((x) => x.group === g).map((x) => `<li><a href="${x.id}.html"${x === p ? ' aria-current="page"' : ''}>${esc(x.title)}</a>${x === p && x.heads.length ? `<ul>${x.heads.map((h) => `<li><a href="#${h.id}">${inline(h.title)}</a></li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>`).join('\n')}</nav>
 </details>
 </aside>
-<main id="text">
+<main id="text"${['install', 'windows'].includes(p.id) ? ' data-as-it-is' : ''}>
 <h1>${esc(p.title)}</h1>
 ${body}
 <nav class="next" aria-label="More">${before ? `<a href="${before.id}.html"><small>Previous</small>${esc(before.title)}</a>` : '<span></span>'}${after ? `<a href="${after.id}.html"><small>Next</small>${esc(after.title)}</a>` : ''}</nav>
 </main>
 </div>
+<script src="../system.js"></script>
 <script src="index.js"></script>
 <script src="docs.js"></script>
 </body>

@@ -1,22 +1,28 @@
 // npm test: the command as a new user meets it, in an empty home folder
 import { execFile, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
-const home = mkdtempSync(path.join(tmpdir(), 'fiindz-')), bin = fileURLToPath(new URL('../bin/fiindz.mjs', import.meta.url));
-after(() => rmSync(home, { recursive: true, force: true }));
+const WINDOWS = process.platform === 'win32';
+const home = (WINDOWS ? realpathSync.native : String)(mkdtempSync(path.join(tmpdir(), 'fiindz-'))), bin = fileURLToPath(new URL('../bin/fiindz.mjs', import.meta.url)); // Windows may write this folder C:\Users\RUNNER~1\…
+after(() => rmSync(home, { recursive: true, force: true, maxRetries: 5 }));
 const project = (name, file, text) => { const dir = path.join(home, 'code', name); mkdirSync(dir, { recursive: true }); writeFileSync(path.join(dir, file), text); return dir; };
 const shop = project('shop', 'package.json', JSON.stringify({ name: 'shop', scripts: { dev: 'next dev -p 45671' }, dependencies: { next: '16' } }));
 project('muller-api', 'package.json', JSON.stringify({ name: 'muller-api', scripts: { dev: 'PORT=45672 node server.js' } }));
-const run = (...args) => new Promise((done) => execFile(process.execPath, [bin, ...args], { env: { HOME: home, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', OPENAI_API_KEY: 'not-a-key' } }, (e, out, err) => done({ code: e?.code ?? 0, out, err })));
+const { SystemRoot, TEMP } = process.env, env = { ...(WINDOWS ? { USERPROFILE: home, LOCALAPPDATA: path.join(home, 'AppData', 'Local'), SystemRoot, TEMP, PATH: `${SystemRoot}\\System32;${SystemRoot}` } : { HOME: home, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' }), OPENAI_API_KEY: 'not-a-key' };
+const run = (...args) => new Promise((done) => execFile(process.execPath, [bin, ...args], { env }, (e, out, err) => done({ code: e?.code ?? 0, out, err })));
 
 test('a port, a URL and a name lead to the project', async () => {
   for (const what of ['45671', 'http://localhost:45671/cart?x=1', 'shop']) assert.equal(JSON.parse((await run('--json', what)).out)[0].path, shop, what);
   assert.match((await run('mueller')).out, /muller-api/);
+});
+test('a running server in a folder with a name that is not English, where no language is set', async () => {
+  const dir = project('北 garden, Müller', 'package.json', '{"name":"garden"}'), server = spawn(process.execPath, ['-e', "require('http').createServer((q, r) => r.end()).listen(45673, '127.0.0.1', () => console.log('on'))", '北'], { cwd: dir, env, stdio: ['ignore', 'pipe', 'ignore'] });
+  try { await new Promise((on) => server.stdout.once('data', on)); const [found] = JSON.parse((await run('--json', '45673')).out); assert.deepEqual([found.path, found.running], [realpathSync(dir), true]); } finally { server.kill(); }
 });
 test('AI is off, also when a key is there, until it is turned on', async () => {
   assert.match((await run('--doctor')).out, /AI +off/);
@@ -26,11 +32,125 @@ test('AI is off, also when a key is there, until it is turned on', async () => {
   await run('--ai', 'off');
   assert.equal(JSON.parse(readFileSync(path.join(home, '.config/fiindz/config.json'), 'utf8')).ai, false);
 });
+test('settings with a mistake in them are said, and not written over', async () => {
+  const file = path.join(home, '.config/fiindz/config.json'), before = readFileSync(file, 'utf8'), bad = `${before.trim().slice(0, -1)}, }`; writeFileSync(file, bad);
+  const found = await run('--json', '45671'); assert.equal(JSON.parse(found.out)[0].path, shop); assert.match(found.err, /config\.json cannot be read: .*\. fiindz goes on without it/);
+  for (const args of [['--ai', 'on', '--yes'], ['--ai', 'off'], ['--alias', shop, 'The shop']]) { const r = await run(...args); assert.equal(r.code, 2, args.join(' ')); assert.match(r.err, /Nothing is changed in it/); assert.equal(readFileSync(file, 'utf8'), bad); }
+  writeFileSync(file, before); assert.equal((await run('--alias', shop, 'The shop')).code, 0); assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { ...JSON.parse(before), aliases: { [shop]: 'The shop' } });
+  await run('--alias', shop); assert.equal(readFileSync(file, 'utf8'), before);
+});
+test('settings that are a link, or that only you may read, stay that', { skip: WINDOWS && 'not on Windows' }, async () => {
+  const file = path.join(home, '.config/fiindz/config.json'), real = path.join(home, 'dotfiles.json'); renameSync(file, real); chmodSync(real, 0o600); symlinkSync(real, file);
+  await run('--alias', shop, 'The shop'); assert.deepEqual([lstatSync(file).isSymbolicLink(), statSync(real).mode & 0o777, JSON.parse(readFileSync(real, 'utf8')).aliases], [true, 0o600, { [shop]: 'The shop' }]);
+  await run('--alias', shop); rmSync(file); renameSync(real, file);
+});
 test('without Claude Code it says so', async () => {
   const past = await run('past', 'anything');
   assert.equal(past.code, 1); assert.match(past.out, /no Claude Code sessions/);
   assert.match((await run('artifacts')).err, /claude is not installed|sign in to Claude Code first/); // it also looks in /usr/local/bin
 });
+
+// Made-up sessions, with what Claude Code writes down when one of them makes or changes an artifact. A link has the id of the
+// artifact as it is, or shorter, in base 58.
+const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz', uuid = (c) => `${String(c).repeat(8)}-0000-4000-8000-${String(c).repeat(12)}`;
+const link = (n) => { let left = BigInt(`0x${uuid(n).replaceAll('-', '')}`), id = ''; for (; left; left /= 58n) id = B58[left % 58n] + id; return `https://claude.ai/artifact/${id}`; };
+const write = (file, text) => { const to = path.join(home, file); mkdirSync(path.dirname(to), { recursive: true }); writeFileSync(to, text, { mode: 0o755 }); return to; };
+const talk = ([name, hour, { via = 'cli', dir = shop } = {}], title, ...calls) => {
+  const row = (m, role, content) => ({ type: role, cwd: shop, entrypoint: via, timestamp: new Date(Date.UTC(2026, 10, 3, hour, m)).toISOString(), message: { role, content } });
+  const rows = calls.flatMap(([tool, input, answer, is_error], i) => [row(2 * i + 1, 'assistant', [{ type: 'tool_use', id: `toolu_${name[0]}${i}`, name: tool, input }]), row(2 * i + 2, 'user', [{ tool_use_id: `toolu_${name[0]}${i}`, type: 'tool_result', content: [{ type: 'text', text: answer }], is_error }])]);
+  write(`.claude/projects/${dir.replace(/[^A-Za-z0-9]/g, '-')}/${name}.jsonl`, [...(title ? [row(0, 'user', title)] : []), ...rows].map((x) => `${JSON.stringify(x)}\n`).join(''));
+};
+const publish = (n) => ['Artifact', { file_path: 'x.html' }, `Published x.html at ${link(n)}`], change = (n) => ['mcp__claude-artifacts__edit_version', { slug: uuid(n) }, `{"url":"${link(n)}"}`];
+const makeUp = (at = Date.now()) => { // at: when claude.ai was asked for the list; one this new is not asked for again
+  talk([uuid('a'), 9], 'Plan the spring roadmap', ['Artifact', { file_path: 'x.html', url: link(4) }, `That did not work: ${link(4)}`, true], publish(1), ['Artifact', { action: 'list' }, `1. ${link(4)}`]);
+  talk([uuid('b'), 10], 'Change the roadmap', change(1), publish(1), ['mcp__claude_ai_Claude_Docs__update', { ref: {} }, `saved https://claude.ai/code/artifact/${uuid(3)}`]);
+  talk([uuid('d'), 12], 'Correct the roadmap', change(1)); talk([`${uuid('d')}/subagents/agent-2`, 8], '', change(1)); // the agent was there before
+  talk([uuid('e'), 13, { via: 'sdk-cli' }], 'Write the report of the night', publish(5)); // claude -p, from a script
+  talk([uuid('f'), 14, { dir: 'gone' }], 'Count the stock', publish(6)); // started in a folder that is not written down
+  talk([uuid('c'), 11], 'Explain how the invoices are numbered');
+  talk([`${uuid('c')}/subagents/agent-1`, 11], '', ['mcp__claude-artifacts__publish_version', { title: 'Billing' }, `{"url":"${link(2)}"}`]); // made by an agent this session has started
+  const items = [[4, 'Not from here'], [1, 'Roadmap'], [2, 'Billing'], [3, 'Notes']].map(([n, title], i) => ({ id: link(n).split('/').pop(), title, url: link(n), kind: 'web page', updatedAt: `2026-11-0${9 - i}T09:00:00Z` }));
+  write('.cache/fiindz/artifacts/list.json', JSON.stringify({ at, items, pages: {} }));
+};
+test('an artifact leads back to the session that made it', async () => {
+  makeUp();
+  const by = async (...args) => { const r = await run(...args); return [r.code, JSON.parse(r.out).map((x) => [x.title, x.made, x.folder])]; };
+  assert.deepEqual(await by('past', link(1), '--json'), [0, [['Plan the spring roadmap', true, shop], ['Correct the roadmap', false, shop], ['Change the roadmap', false, shop]]], 'the one that made it, then the latest change first');
+  assert.deepEqual(await by('--json', `https://claude.ai/code/artifact/${uuid(2)}`), [0, [['Explain how the invoices are numbered', true, shop]]], 'the link alone, and an agent made it');
+  assert.equal((await run('--path', link(1))).out.trim(), shop);
+  for (const [n, why] of [[4, /no session on this computer made this artifact/], [6, /the folder of "Count the stock" is not recorded/]]) { const r = await run('--path', link(n)); assert.deepEqual([r.code, r.out], [1, ''], 'nothing that cd would take for a folder'); assert.match(r.err, why); }
+  assert.match((await run(link(1))).out, /the first one made this artifact, the others changed it/);
+  assert.match((await run(link(3))).out, /Change the roadmap[^]*this session changed the artifact; the one that made it is gone/);
+  assert.deepEqual(await by(link(4), '--json'), [1, []], 'a call that failed, and a list that has the link, are no sign of it');
+  const none = await run('past', link(4)); assert.equal(none.code, 1); assert.match(none.out, /no session on this computer made this artifact/);
+  const all = JSON.parse((await run('artifacts', '--json')).out);
+  assert.deepEqual(all.map((x) => [x.title, x.session?.title, x.session?.made]), [['Not from here', undefined, undefined], ['Roadmap', 'Plan the spring roadmap', true], ['Billing', 'Explain how the invoices are numbered', true], ['Notes', 'Change the roadmap', false]]);
+  assert.ok(all[1].session.resume.endsWith(`claude --resume ${uuid('a')}`), all[1].session.resume);
+  const shut = path.join(home, '.claude/projects/-shut'); mkdirSync(shut); chmodSync(shut, 0); // a folder that may not be read does not hide the others
+  try { assert.equal(JSON.parse((await run('artifacts', link(2), '--json')).out)[0].session.title, 'Explain how the invoices are numbered'); } finally { chmodSync(shut, 0o755); rmSync(shut, { recursive: true }); }
+});
+test('in a narrow window the help is broken between words, and no word is lost', { skip: WINDOWS && 'the terminal there is tested in test/windows' }, async () => {
+  const inWindow = (columns, args) => { const start = `/bin/sh -c "stty cols ${columns}; '${process.execPath}' '${bin}' ${args}"`; return new Promise((done) => execFile('/bin/sh', ['-c', process.platform === 'darwin' ? `script -q /dev/null ${start} < /dev/null` : `script -qec '${start.replaceAll("'", `'\\''`)}' /dev/null < /dev/null`], { env: { ...env, TERM: 'xterm', NO_COLOR: '1' } }, (e, out) => done(out.replaceAll('\r', '').replace(/^(\^D)?[\b]*/, '')))); };
+  const words = (text) => text.split(/\s+/).filter(Boolean).join(' ');
+  for (const args of ['--help', '--ai']) {
+    const all = (await run(args)).out;
+    for (const columns of [80, 120]) { const out = await inWindow(columns, args), widest = Math.max(...out.split('\n').map((l) => l.length)); assert.equal(words(out), words(all)); assert.ok(widest < columns && widest > columns * 0.8, `${args}: ${widest} of ${columns}`); }
+  }
+});
+test('Ctrl-R in the artifacts goes on with that session, and does not hide a question', { skip: WINDOWS && 'done in Windows Terminal, test/windows', timeout: 60000 }, async (t) => {
+  makeUp(); write('stubs/claude', '#!/bin/sh\necho "claude in $PWD: $*"\n');
+  const start = `"${process.execPath}" "${bin}" artifacts`, terminal = process.platform === 'darwin' ? `script -q /dev/null ${start}` : `script -qec '${start}' /dev/null`, said = []; // a terminal nobody sees
+  const child = spawn('/bin/sh', ['-c', `cat | ${terminal}`], { detached: true, env: { ...env, TERM: 'xterm', PATH: `${home}/stubs:${env.PATH}` } }); let out = '';
+  t.after(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* it has ended */ } });
+  const steps = [[/Ctrl-R its session/, '\x18'], [/for good, on claude/, '\x12\x1b[B'], [/for good, on claude/, '\x1b'], [/Ctrl-R its session/, '\x1b[A\x12'], [/no session on this computer made this artifact/, '\x1b[B\x12'], [/claude in/]]; // Ctrl-X, then Ctrl-R and down: Enter would still delete, so it still has to say that
+  child.stdout.on('data', (d) => { out += d; if (!steps[0]?.[0].test(out)) return; const [, keys] = steps.shift(); said.push(out); if (keys) { out = ''; child.stdin.write(keys); } else child.stdin.end(); });
+  await new Promise((done) => child.on('close', done));
+  assert.equal(said.length, 6, `${said.length} steps, then: ${out}`); assert.ok(!said[2].includes('reading the sessions'), said[2]);
+  assert.ok(out.includes(`claude in ${realpathSync(shop)}: --resume ${uuid('a')}`) || out.includes(`claude in ${shop}: --resume ${uuid('a')}`), out);
+});
+// Terminal with two tabs: in one Claude goes on with session b, in the other is a shell. Session e is open in another app.
+const onMac = { skip: process.platform !== 'darwin' && 'macOS: what Windows does is in test/windows', timeout: 60000 }, inTerminal = { ...env, PATH: `${home}/stubs:${env.PATH}` };
+const madeUpTerminal = (wait = 0) => {
+  const windows = { id: [7, 8], shown: [true, true], bounds: [{ x: 0 }, { x: 9 }], tty: [['/dev/ttys901'], ['/dev/ttys902']], title: [[''], ['']], mini: [false, false], front: [true, false] };
+  write('stubs/osascript', `#!/bin/sh\ncase "$4" in *CGWindowList*) echo '${JSON.stringify(windows)}';; *NSPerformService*) printf "%s\\n" "$5" "$6" > "$HOME/tab.txt"; echo tab;; *) echo null;; esac\n`);
+  write('stubs/ps', `#!/bin/sh\ncase "$*" in *pid=,ppid=,tty=,stat=*) printf '%s\\n' '901 1 ttys901 S+ claude' '902 1 ttys902 S+ zsh';; *pid=,tty=,comm=*) sleep ${wait}; printf '%s\\n' '901 ttys901 claude' '903 ?? claude';; *) exec /bin/ps "$@";; esac\n`);
+  for (const [pid, id, name] of [[901, 'b', 'Change the roadmap'], [903, 'e', 'Write the report of the night']]) write(`.claude/sessions/${pid}.json`, JSON.stringify({ sessionId: uuid(id), name, cwd: shop, kind: 'interactive', entrypoint: 'cli', status: 'idle' }));
+  write('.cache/fiindz/groups.json', '[{"name":"spring","ids":[7]},{"name":"other","ids":[8]}]');
+};
+const service = (t) => {
+  const child = spawn(process.execPath, [bin, 'tty', '--serve'], { env: inTerminal }), said = []; let rest = '', err = '', more = () => {}; t.after(() => child.kill());
+  child.stdout.on('data', (d) => { const lines = (rest + d).split('\n'); rest = lines.pop(); said.push(...lines.map((l) => JSON.parse(l))); more(); }); child.stderr.on('data', (d) => { err += d; });
+  const ended = new Promise((done) => child.on('close', done)), until = (what) => Promise.race([new Promise((done) => { more = () => { const hit = said.find(what); if (hit) done(hit); }; more(); }), ended.then((code) => { throw new Error(`it stopped with ${code}: ${err}`); })]);
+  return { until, rows: (id, so = () => true) => until((m) => m.type === 'rows' && m.id === id && so(m)), send: (m) => child.stdin.write(`${JSON.stringify(m)}\n`), end: () => { child.stdin.end(); return ended; } };
+};
+test('the link of an artifact finds the open tab and the group it was made in', onMac, async () => {
+  makeUp(); madeUpTerminal(); const ask = async (...args) => JSON.parse(await new Promise((done) => execFile(process.execPath, [bin, ...args, '--json'], { env: inTerminal }, (e, out) => done(out))));
+  assert.deepEqual((await ask('tty', link(1))).map((x) => [x.title, x.fits]), [['Change the roadmap', true], ['', false]]); assert.deepEqual((await ask('tty', link(2))).map((x) => x.fits), [false, false]);
+  assert.deepEqual((await ask('group', link(1))).map((x) => [x.name, x.fits]), [['spring', true], ['other', false]]);
+});
+test('the panel takes a link in every list, also while the sessions are still being read', onMac, async (t) => {
+  makeUp(0); madeUpTerminal(2); write('stubs/claude', `#!/bin/sh\nexec "${process.execPath}" "${fileURLToPath(new URL('windows/claude.mjs', import.meta.url))}" "$@"\n`); // its list of artifacts is there first
+  const { send, rows, until, end } = service(t);
+  send({ id: 1, q: link(1), mode: 'artifacts' }); await rows(1, (m) => !m.traced); await rows(1, (m) => m.traced);
+  for (const [id, mode, n, title, note] of [[2, undefined, 1, 'Change the roadmap', '1 of 2 match'], [3, 'groups', 1, 'spring', '1 of 2 match'], [4, 'code', 1, 'shop', '1 match'], [5, 'code', 4, undefined, 'no codebase made this artifact'], [6, 'past', 5, 'Write the report of the night', 'the session that made this artifact']]) {
+    send({ id, q: link(n), mode }); const m = await rows(id, (x) => x.final); assert.deepEqual([m.rows[0]?.title, m.note], [title, note], `${mode} ${n}`);
+  }
+  send({ remove: [uuid('e')], mode: 'past' }); assert.match((await until((m) => m.type === 'removed')).why, /it is open; close its tab first/); // one of claude -p, which only a link finds
+  assert.equal(await end(), 0);
+});
+test('the panel goes on with that session in a new tab', onMac, async (t) => {
+  makeUp(); madeUpTerminal();
+  const { send, rows: answer, until, end } = service(t);
+  send({ id: 1, q: '', mode: 'artifacts' });
+  const { rows } = await answer(1, (m) => m.traced);
+  assert.deepEqual(rows.map((r) => [r.title, r.from?.title]), [['Not from here', undefined], ['Roadmap', 'Plan the spring roadmap'], ['Billing', 'Explain how the invoices are numbered'], ['Notes', 'Change the roadmap']]);
+  send({ id: 2, q: link(1), mode: 'past' });
+  const found = await answer(2); assert.deepEqual([found.note, found.rows[0].title, found.rows[0].top], ['the first one made this artifact, the others changed it', 'Plan the spring roadmap', true]);
+  send({ go: rows[0].id, mode: 'artifacts', back: true }); assert.equal((await until((m) => m.type === 'gone')).note, 'could not continue that session'); assert.ok(!existsSync(path.join(home, 'tab.txt')));
+  send({ go: rows[1].id, mode: 'artifacts', back: true }); await until((m) => m.type === 'went'); await end();
+  assert.equal(readFileSync(path.join(home, 'tab.txt'), 'utf8'), `${shop}\ncd ${shop} && claude --resume ${uuid('a')}\n`);
+});
+
 test('a server that runs is found by its port, listed and stopped', { timeout: 60000 }, async (t) => {
   const child = spawn(process.execPath, ['-e', "require('http').createServer((q, r) => r.end('ok')).listen(45673, '127.0.0.1', () => console.log('up'))"], { cwd: shop });
   t.after(() => child.kill());

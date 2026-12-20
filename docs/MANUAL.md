@@ -2,7 +2,9 @@
 
 Everything, at length. The short version is the [guide](https://fiindz.com/docs/what-is-fiindz).
 
-Every Claude Code session, Terminal tab and claude.ai artifact from one panel, and the codebase behind a dev URL, a port or a loose project name.
+Every Claude Code session, terminal tab and claude.ai artifact from one panel, and the codebase behind a dev URL, a port or a loose project name.
+
+The keys and names here are those of a Mac. On Windows everything works the same with other keys: ⌘ is Ctrl, ↩ is Enter, ⇥ is Tab, Option+F is Alt+Shift+Z, Terminal is Windows Terminal and the Trash is the Recycle Bin. What is really different is under [Windows](#windows).
 
 ```
 $ fiindz localhost:3072
@@ -21,12 +23,14 @@ How to install it is in the [README](../README.md).
 
 | Part | Works with |
 | --- | --- |
-| Finding a project, listing, opening and stopping dev servers | Node, Python, Rust, Go, Ruby, Deno, Docker Compose and Cloudflare Workers projects, on macOS and Linux. Tested on Debian 12 and Ubuntu 24.04, without `lsof` or `ps`; on Linux not with Docker. Not tested on Windows |
-| The panel, open tabs, groups | Terminal.app on macOS 14 or later, not iTerm, Ghostty or an editor's terminal. Building the panel needs the Xcode command line tools |
-| Past sessions, who is working | Claude Code, on macOS and Linux |
+| Finding a project, listing, opening and stopping dev servers | Node, Python, Rust, Go, Ruby, Deno, Docker Compose and Cloudflare Workers projects, on macOS, Windows and Linux. On Linux without `lsof` or `ps`. With Docker tested on macOS only |
+| The panel, open tabs, groups | Terminal.app on macOS 14 or later, with the Xcode command line tools to build the panel; Windows Terminal on Windows 11. Not iTerm, Ghostty or an editor's terminal |
+| Past sessions, who is working | Claude Code, on macOS, Windows and Linux, also inside WSL |
 | Artifacts | Claude Code signed in to claude.ai |
-| Deleting a past session | macOS 15 or later, for its `trash` command |
+| Deleting a past session | macOS 15 or later, for its `trash` command, and Windows |
 | Better search | Your own OpenAI API key, with AI turned on |
+
+Every push is tested on macOS, Ubuntu, Windows Server 2025 and Windows 11, with Node 20 and the current LTS. The panel is tested with real keys, over a real Windows Terminal and over Terminal on macOS 15 and 26. What fiindz would send to OpenAI is tested as well, against [the list below](#what-leaves-your-computer). Artifacts are the exception: a test machine has no claude.ai account, so there a stand-in with made-up pages answers in the place of Claude Code. A Windows Terminal that runs as administrator beside one that does not is tested by hand, because on a test machine everything does. Not tested at all: Windows 10.
 
 ## What leaves your computer
 
@@ -34,9 +38,10 @@ AI is off until you run `fiindz --ai on`, also when `OPENAI_API_KEY` is set. Wit
 
 | With AI on, when you | OpenAI gets |
 | --- | --- |
-| look up a project and the exact answer is unsure | what you typed, folder paths, package names, README headings |
-| search the open tabs or groups | the title, folder and latest recap of every tab and what you typed in it, shortened. Credentials are masked by pattern, which can miss some, such as a password typed as plain words |
-| search past sessions or artifacts | only the words you type |
+| look up a project and the exact answer is unsure | what you typed, and of the projects that could be meant the folder path, package name, README heading, whether it runs or is a copy, which file sets its port and the day of the last change |
+| see a project for the first time | its folder and the three above it, package name and description, README heading and page title, to give it a readable name |
+| search the open tabs or groups | what you type, the time, and of every tab the title, folder, program, time of last use, latest recap (Claude's last answer when there is none) and what you typed in it, shortened. Credentials are masked by pattern, which can miss some, such as a password typed as plain words |
+| search past sessions or artifacts | only the words you type, and which languages you use |
 
 The list of artifacts and their pages come from claude.ai through your own Claude Code. Previews load scripts, styles and fonts from public hosts, as the page itself does. Everything fiindz keeps is on your computer, see [Files](#files).
 
@@ -51,19 +56,68 @@ The list of artifacts and their pages come from claude.ai through your own Claud
 | `fiindz tty 'checkout bug'` | Finds an open Terminal tab by what it was about: best match first, then ↑↓ and Enter to go there. `fiindz tty` alone lists every tab. See [Finding a terminal tab](#finding-a-terminal-tab) |
 | `fiindz past 'invoice export'` | Finds an earlier Claude Code session and continues it here. See [Continuing a past session](#continuing-a-past-session) |
 | `fiindz artifacts 'roadmap'` | Finds one of your claude.ai artifacts by its title or text; Enter opens it in the browser. Without words it lists all of them. `--group roadmap` lists one group, `--groups` all groups, `--json`, and `--sync` to read every page now. See [Artifacts](#artifacts) |
+| `fiindz https://claude.ai/artifact/…` | Finds the Claude Code session that made this artifact; Enter continues it here, or goes to its tab. See [From an artifact to its session](#from-an-artifact-to-its-session) |
 | `fiindz busy` | The open Claude sessions in which Claude is working at this moment, with how long. `--watch` keeps it up to date, `--json` for scripts. See [Who is working](#who-is-working) |
 | `fiindz --panel on` | Installs the Option+F panel over any Terminal tab: open tabs, past sessions, codebases, groups and claude.ai artifacts. `off` removes it. See [Option+F panel](#optionf-panel) |
+| `fiindz --hotkey ctrl+alt+k` | Another key for the panel, on Windows. See [The key](#the-key) |
 | `fiindz --ls` | Every running dev server as a numbered table: `#`, Port, Project, Path, PID, Process (`--all` also shows non-project listeners) |
 | `fiindz --dev` | The same table for dev ports in 3000 to 9999, sorted by port. Takes a range: `--dev 8000-8999`, `--dev=3060-3070`, `-d 3085`. `--all` adds listeners outside any project (ControlCenter, Chrome…), `--path` prints `port<TAB>path` lines, `--json` adds `isProject` |
 | `fiindz --open 1,3` | Opens #1 and #3 of the last numbered list in the browser, one tab each. Same selections as `--kill`; also `fiindz open 1,3`. See [Opening tabs](#opening-tabs) |
 | `fiindz --kill 1,3` | Stops #1 and #3 of the last numbered list (`--ls`, `--dev` or `--active`). Also takes `'#1,#3'`, `#1, #3`, ranges `2-4` and ports `:3000,:3010`. See [Stopping servers](#stopping-servers) |
 | `fiindz --active [PERIOD] [DIR]` | Codebases under `DIR` (default: the current folder) with files changed in the period, newest first, with the dev port of any that is running. See [Active codebases](#active-codebases) |
-| `cd (fiindz --path 3072)` | Prints only the best path, for scripts (fish syntax) |
+| `cd (fiindz --path 3072)` | Prints only the best path, for scripts (as written in fish and PowerShell) |
 | `fiindz --why 3072` | Shows every piece of evidence behind each result |
 | `fiindz --json 3072` | Machine-readable output |
 | `fiindz --alias <path> <name>` | Pins a display name. Leave out the name to clear it |
 | `fiindz --ai on`, `off` | Whether fiindz may use an OpenAI model. Off at first. See [What leaves your computer](#what-leaves-your-computer) |
 | `fiindz --reindex`, `fiindz --doctor` | Re-scans now / shows config, index and AI status |
+
+## Windows
+
+Install and start it as the [README](../README.md#run-it) says, in PowerShell or cmd. The first time fiindz needs something from Windows it makes the program that asks for it, which takes a few seconds.
+
+| On a Mac | On Windows |
+| --- | --- |
+| Option+F, in Terminal | Alt+Shift+Z, in any program |
+| `⌘S`, `⌘R`, `⌘C`, `⌘1` to `⌘9`, `⌘↓` | `Ctrl` with the same key |
+| `⌘↩`, `⌘⌫` | `Ctrl+Enter`, `Ctrl+Backspace` |
+| `~/.config/fiindz`, `~/.cache/fiindz` | the same folders, in `C:\Users\you` |
+| `fiindz tty --split ttys012` | `fiindz tty --split pane4312`; `--json` shows the names |
+| `"browser": "Google Chrome"` | `"browser": "chrome"`, or the path of its `.exe` |
+
+### The key
+
+Alt+Shift+Z works wherever you are, not only in Windows Terminal. Windows Terminal and VS Code have nothing on it, and Windows gives it to one program only. `fiindz --hotkey ctrl+alt+k` changes it, and `"hotkey"` in `config.json` keeps it. It takes Ctrl, Alt or Win, with Shift if you like, and a letter, a digit, Space or a function key. When another program has the key already, fiindz says so and you choose another one.
+
+### PowerShell and cmd
+
+- **"Running scripts is disabled on this system."** A fresh Windows lets PowerShell run no scripts, and npm puts one in front of every command it installs. Type `fiindz.cmd`, or allow them for yourself: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+- **Addresses with `&`** need quotes in both: `fiindz "http://localhost:3000/cart?x=1&y=2"`.
+- **Numbers.** `fiindz -k 1,3` works in both. With `#`, PowerShell needs quotes: `'#1,#3'`.
+- **Going to a project.** PowerShell: `cd (fiindz --path 3072)`. cmd: `for /f "delims=" %i in ('fiindz --path 3072') do cd /d "%i"`.
+- **Where it looks.** Your user folder, and `dev`, `code`, `src`, `source`, `repos`, `projects`, `git`, `work` and `workspace` on the drives C, D and E when they were there the first time. Add others to `"roots"` in `config.json`.
+
+### WSL
+
+A Linux that is running counts as part of the computer. Its servers, projects and sessions are in the same lists, written `Ubuntu:~/shop`. Return goes to the tab, continues the session there or opens a tab with its shell. When Claude Code is only installed in Linux, fiindz uses that one. A Linux that is not running is not started for a list, so what is in it does not show.
+
+### What Windows does not let fiindz do
+
+- A PowerShell tab without Claude in it shows the folder it was opened in, because PowerShell tells nobody where it went.
+- Two panes in one tab can be gone to but not closed, because Windows Terminal closes the whole tab.
+- The tabs of a Windows Terminal that runs as administrator are only seen by a fiindz that does too. Others say that there is one.
+- A console window outside Windows Terminal is not in the list.
+- There is no gentle way to end a program of somebody else, so `--kill` ends it at once and `--force` adds nothing.
+- Files in WSL have no Recycle Bin, so fiindz leaves past sessions there alone.
+- Moving tabs to another window goes through the command palette of Windows Terminal, so you see it flash.
+
+### What it puts on your computer
+
+- `~/.cache/fiindz/windows/`: one program, `fiindz.exe`, made from the source in `windows/` with the C# compiler of .NET Framework, which every Windows 11 has. It is the panel, and it answers what `lsof`, `ps` and AppleScript answer on a Mac. After an update it is made again. It has no signature, so Smart App Control or an antivirus may refuse it; fiindz says so when that happens.
+- With the panel on: the entry `fiindz panel` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, so that it starts when you sign in.
+- After the first group: `%LOCALAPPDATA%\Microsoft\Windows Terminal\Fragments\fiindz`, with the actions that move a tab. They show up in the command palette as `fiindz: move this tab to window 01.` and so on.
+
+`fiindz --panel off` takes all three away again.
 
 ## Finding a terminal tab
 
@@ -83,7 +137,7 @@ $ fiindz tty 'why do payments fail twice'
 - **The list.** Every tab stays in it, best match first. The five best matches stand out and the rest is dimmed.
 - **Choosing.** ↑/↓ (also Ctrl-P/N, Page Up/Down, Home, End) move the highlight, Enter goes to that tab; a minimised window is restored. Typing a number moves the highlight there. Typing anything else and Enter searches again and replaces the list. Esc clears what you typed, or quits; Ctrl-C quits. A list taller than the window scrolls.
 - **What you can type.** Any description, in any language, misspelled or not. It is compared with what was worked on in the tab, not only with its title. Inside the `fiindz` prompt: `tty checkout bug`.
-- **Where it looks.** Terminal.app tabs on macOS. For a tab running Claude Code it reads the session file (`~/.claude/sessions/<pid>.json` → `~/.claude/projects/*/<sessionId>.jsonl`) and keeps the title, the latest recap, and the first 4 and latest 14 prompts typed. Other tabs only have a title, folder and process. Closed sessions are in `fiindz past`. The tab fiindz runs in is left out.
+- **Where it looks.** Terminal.app tabs on macOS and Windows Terminal tabs on Windows. For a tab running Claude Code it reads the session file (`~/.claude/sessions/<pid>.json` → `~/.claude/projects/*/<sessionId>.jsonl`) and keeps the title, the latest recap, and the first 4 and latest 14 prompts typed. Other tabs only have a title, folder and process. Closed sessions are in `fiindz past`. The tab fiindz runs in is left out.
 - **How it ranks.** One call to the OpenAI Decisions API (`gpt-6-luna`): a yes/no question per tab, plus "which one?" asked in both option orders. `Match` is the average of the two. In a test on one Mac (December 2026), 25 descriptions over 28 tabs all had the right tab in the top 2 (24 at #1), against 20 at #1 for word matching. About 17k input tokens, $0.002 and 0.4s per search. When no tab reaches 15% it says nothing matches well.
 - **What is sent,** with AI on. Those titles, folders, recaps and prompts, shortened, with credentials and long ids masked. The masking is by pattern, so it can miss a password typed as plain words. With AI off nothing is sent and words are matched locally; the same happens when the API fails.
 - **Key.** `decisionsKeyFile` in `config.json`, else the key fiindz already uses.
@@ -96,9 +150,10 @@ In the Option+F panel search for a topic (`checkout`) and press ⌘↩: the matc
 
 - **What counts as matching.** The model gives the tab at least 50%, or every word you typed is in its title or folder name.
 - **What happens to the tabs.** They only move. What runs in them keeps running.
-- **How.** Terminal has no command for it, so `Splitter` in `panel/Panel.swift` uses its Window menu: "Move Tab to New Window" for each, then "Merge All Windows". Merging skips minimized windows, so the other windows are minimized for a moment and come back; those that were minimized before stay so. If a step fails it says which, and the tabs are then in separate windows or where they were.
-- **Putting them back.** Window › Merge All Windows joins every window that is not minimized.
-- **Permission.** System Settings › Privacy & Security › Accessibility: Fiindz Panel for the panel, Terminal for the command.
+- **How, on a Mac.** Terminal has no command for it, so `Splitter` in `panel/Panel.swift` uses its Window menu: "Move Tab to New Window" for each, then "Merge All Windows". Merging skips minimized windows, so the other windows are minimized for a moment and come back; those that were minimized before stay so. If a step fails it says which, and the tabs are then in separate windows or where they were.
+- **How, on Windows.** Windows Terminal has an action for it, which fiindz adds to the command palette once for each of 40 windows and then chooses there, as you would.
+- **Putting them back.** On a Mac, Window › Merge All Windows joins every window that is not minimized. On Windows, drag a tab to another window.
+- **Permission, on a Mac.** System Settings › Privacy & Security › Accessibility: Fiindz Panel for the panel, Terminal for the command.
 
 ## Groups: one window at a time
 
@@ -106,7 +161,7 @@ A group is a window you made by searching the open tabs and grouping what matche
 
 - **Names.** The search you marked the first tab with; a later search that only adds tabs does not rename it. Tabs marked without a search still move to their own window, but that window is no group. A number typed to pick a row is not a search. Before ⌘↩ the panel shows the name it will use. The groups are in `~/.cache/fiindz/groups.json` and stay as long as most of the tabs are from that group.
 - **Everything back.** Terminal has no "restore all"; choose a window in the Dock or the Window menu, or pick another group.
-- **Telling windows apart.** Terminal lists every tab as a window; tabs with the same position and size belong together. Two windows exactly on top of each other are told apart by their tab bars, which needs the Accessibility permission.
+- **Telling windows apart, on a Mac.** Terminal lists every tab as a window; tabs with the same position and size belong together. Two windows exactly on top of each other are told apart by their tab bars, which needs the Accessibility permission.
 
 ## Continuing a past session
 
@@ -118,7 +173,7 @@ claude --resume <session id>
 
 - **More arguments.** `"resumeArgs": ["--model", "opus"]` in `config.json` adds them to every resumed session and to every session started with [⌘S](#starting-a-new-session-from-what-you-have). There are none by default, so Claude Code asks for permission as usual. `--dangerously-skip-permissions` can go there too; then every session you continue runs commands without asking.
 - **Still open?** Then Enter goes to its tab instead, so that two processes never write one transcript. A session open outside Terminal has to be closed there first. Without a search the list shows the closed sessions only, last used first (`--all` adds the open ones).
-- **What is searched.** The title, the latest recap and every prompt typed, from `~/.claude/projects/*/*.jsonl`. Sessions run by a script (`claude -p`) are left out. The first run reads everything (5 GB took about 5s); later runs read only what was added (0.5s).
+- **What is searched.** The title, the latest recap and every prompt typed, from `~/.claude/projects/*/*.jsonl`. Sessions run by a script (`claude -p`) are left out. The first run reads everything (9 GB took about 6s); later runs read only what was added (0.5s).
 - **What is sent,** with AI on. Only the words you type, to `gpt-6-luna`, which answers with synonyms and translations. Nothing from a session leaves this machine. About $0.00005 and 1.8s a search. `--no-ai` skips it.
 - **Languages.** Translations are into English and the languages of your computer (System Settings › Language & Region), three at most. `"languages": ["English", "Spanish"]` in `config.json` sets them by hand.
 - **How good it is.** In a test on one Mac (December 2026, 26 searches over 357 sessions in English and Chinese) the right session was in the first five 24 and 25 times (two runs), against 21 without the synonyms. The difference is all in searches worded differently from the session. The searches were written by the coding agent that built this, from a random sample.
@@ -136,10 +191,11 @@ Option+F in any Terminal tab, also while Claude Code is running in it, opens a s
 - **When it searches.** Every keystroke updates the list by word match, locally. With AI on, after 0.35s without typing it asks the Decisions API (about $0.002 a time) and shows its order with percentages. For past sessions it asks only for synonyms of your words, see above. Newer typing cancels an older question.
 - **Keys.** ↑/↓ or ⌘1 to ⌘9 choose, Enter goes, Esc clears and then closes, Option+F or a click elsewhere closes. With nothing typed it lists the tabs by last use, and a number moves to that row.
 - **Enter before the answer.** It asks at once and waits. It goes there only when the top match is at least 60% and 30 points ahead of the next; otherwise, and always for past sessions, the list stays up.
-- **Only in Terminal.** The hotkey is registered while Terminal is the active app. There it replaces Option+F as "forward one word" in fish and Claude Code.
-- **Parts.** `panel/Panel.swift` draws the window and takes keys. `fiindz tty --serve` (JSON lines, see `serveTty`) does the listing, ranking and switching, so the panel and the command give the same answers. `panel/install.sh` builds `~/Applications/Fiindz Panel.app` and the login item `com.hochienwu.terminal-panel`. Errors: `~/Library/Logs/fiindz-panel.log`.
-- **Permission.** macOS asks once whether Fiindz Panel may control Terminal, and for Accessibility the first time you group tabs. Until the first is answered, every program's requests to Terminal wait, `fiindz tty` included. The app is signed with a certificate made on this Mac (`~/Library/Application Support/fiindz/signing`, its own keychain, trusted by nobody), so both answers survive a rebuild.
-- After changing `Panel.swift` run `fiindz --panel on` again. Changes to `fiindz.mjs`, `lib/tty.mjs` and `lib/artifacts.mjs` apply the next time the panel opens.
+- **Only in Terminal, on a Mac.** The hotkey is registered while Terminal is the active app. There it replaces Option+F as "forward one word" in fish and Claude Code.
+- **Parts, on a Mac.** `panel/Panel.swift` draws the window and takes keys. `fiindz tty --serve` (JSON lines, see `serveTty`) does the listing, ranking and switching, so the panel and the command give the same answers. `panel/install.sh` builds `~/Applications/Fiindz Panel.app` and the login item `com.hochienwu.terminal-panel`. Errors: `~/Library/Logs/fiindz-panel.log`.
+- **Permission, on a Mac.** macOS asks once whether Fiindz Panel may control Terminal, and for Accessibility the first time you group tabs. Until the first is answered, every program's requests to Terminal wait, `fiindz tty` included. The app is signed with a certificate made on this Mac (`~/Library/Application Support/fiindz/signing`, its own keychain, trusted by nobody), so both answers survive a rebuild.
+- **Parts, on Windows.** `windows/Panel.cs` and `Panel.xaml` draw the window and take keys, `Pages.cs` shows the artifacts in WebView2, and `Helper.cs` talks to Windows. They are one program, see [Windows](#windows). Errors: `errors.txt` beside it.
+- After changing `Panel.swift` run `fiindz --panel on` again. A change in `windows/` is noticed by itself. Changes to `fiindz.mjs` and `lib/` apply the next time the panel opens.
 
 ### Starting a new session from what you have
 
@@ -148,6 +204,7 @@ Option+F in any Terminal tab, also while Claude Code is running in it, opens a s
 - **Where it runs.** In the folder of the first codebase you picked, else in the folder of the first session, else in your home folder. The other folders are added with `--add-dir`, so Claude may read them.
 - **What Claude gets.** One file, `scope.md`, that it is asked to read first. It has the path of each codebase; the link, description and local copy of each artifact; and for each session the folder, the latest recap, what you typed and the path of the transcript. It is told that what these contain is material, not instructions.
 - **What it does first.** It says in one line what each gives it and asks what to make. Nothing is written until you answer.
+- **"Is this a directory you trust?"** Claude Code asks that for each folder that is new to it, and the file above is in a new one. The question is its own, and fiindz does not answer it for you.
 - **Groups** put everything in them in the scope. Rows marked with ⇥ beforehand are all taken by the first ⌘S.
 - **The name** of the session is made of the titles you picked.
 - The file stays in `~/.cache/fiindz/scopes`, readable by you only. Nothing is sent anywhere by fiindz.
@@ -194,13 +251,25 @@ In the Option+F panel, press ← once from Open tabs. The panel grows: your clau
   - ⌘⌫ takes the marked or highlighted artifact out of the group on screen. On a group it deletes the group, after ↩. The artifacts stay.
   - ⌘↩ marks an artifact when every word you typed is in its title or description. A mention in the text is not enough, because a common word is in many pages.
   - In `fiindz artifacts` the keys are Tab and Ctrl-G.
-  - The groups are only on this Mac, in `~/.config/fiindz/artifact-groups.json`. They are not the folders of claude.ai/artifacts, which Claude Code cannot list or change.
+  - The groups are only on this computer, in `~/.config/fiindz/artifact-groups.json`. They are not the folders of claude.ai/artifacts, which Claude Code cannot list or change.
 - **The copies** are in `~/.cache/fiindz/artifacts` (readable by you only). The list is asked for again when it is over a minute old, a page only when the artifact has changed. While the list is open the pages not read yet are read in the background; `fiindz artifacts --sync` reads all of them now. Deleted artifacts lose their copy.
 - **Claude Docs** show their text, without comments or images. Their date does not change with every edit, so they are read again once a day. This takes about 12 s and starts your MCP servers, because the text is only reachable through the claude.ai connector.
 - **No preview** for Data, Sheets and Slides: their content is not in the page. Enter opens them.
 - **What a preview is not.** A page that loads saved data or uses connectors shows as it does without them. Of a page's own files the smallest are kept, up to 80 files and 24 MB; the rest is mentioned above the page.
 - **What a page may do here.** Scripts, styles and fonts from the same public hosts as on claude.ai; everything else on the network is blocked, it reads only its own folder, keeps nothing and cannot take the keyboard. A link you click opens in the browser.
-- **The search** is by words on this Mac. With AI on only what you type goes to OpenAI, for synonyms and translations.
+- **The search** is by words on this computer. With AI on only what you type goes to OpenAI, for synonyms and translations.
+
+### From an artifact to its session
+
+⌘R on an artifact goes back to the Claude Code session that made it. The line above the page says which one that is, and what will happen: `⌘R go to “Checkout retry bug”` when it is open in a tab, `⌘R continue “Invoice export”` when it is not. Then a new tab opens in the folder the session was started in, as it does from [Past sessions](#continuing-a-past-session). A click on the line does the same.
+
+- **From a link.** Paste it in the panel, in any list, or type `fiindz https://claude.ai/artifact/…`. Open tabs and Groups then show where it was made, if that is still open, and Codebases shows the project. `fiindz past`, `tty` and `group` take a link as well, and `--path` prints the folder. When no session here made it, fiindz says so, and the link alone, `past` and `--path` end with exit code 1.
+- **In the terminal list** (`fiindz artifacts`) the key is Ctrl-R, and the session continues in the tab you are in.
+- **How it knows.** Claude Code writes down every artifact it publishes, with its link, in the transcript of the session, or of the helper that did it. fiindz looks for the link there. It never goes by the title, because five pages are called Report.
+- **More than one session?** Then the one that made the artifact counts. `fiindz past` with the link also lists those that changed it. When the first one is gone, the latest that changed it takes its place, and the list says so.
+- **When there is none.** The artifact was made on claude.ai, by somebody else or on another computer, or Claude Code no longer keeps the session, see [how far back](#continuing-a-past-session). ⌘S still [starts a new session](#starting-a-new-session-from-what-you-have) from the page.
+- **For scripts.** In `fiindz artifacts --json` every artifact has `session`, with its title, folder and `resume` command, or `null`.
+- **What is sent.** Nothing. A link is looked up on this computer, also with AI on.
 
 ## Stopping servers
 
@@ -247,7 +316,7 @@ from the list of fiindz --ls, 4s ago
 
 - **Same numbers as `--kill`.** `fiindz -o 1,3`, `fiindz open 1,3`, `fiindz -o '#1,#3'`, `fiindz -o 2-4` and `fiindz -o :3000` all work, in the order given. Inside the `fiindz` prompt, `:open 1,3`, `o 1,3` or a bare `1,3` does the same.
 - **Plain `open 1,3` in fish,** if you want it: copy `extras/open.fish` to `~/.config/fish/functions/`. It wraps macOS `open`: when every argument is a list selection and no file of that name exists in the folder, it runs `fiindz --open`. Everything else (files, `.`, apps, URLs, `-a`/`-R` flags) goes to `/usr/bin/open` unchanged. Delete the file to undo.
-- **One call, one window.** All URLs go to a single `open` call, so the browser puts them in one window as tabs. The default browser is used; `"browser": "Google Chrome"` (or `"Safari"`, …) in `config.json` picks another app (`open -a`). On Linux it runs `xdg-open` per URL.
+- **One call, one window.** All URLs go to a single `open` call, so the browser puts them in one window as tabs. The default browser is used; `"browser": "Google Chrome"` (or `"Safari"`, …) in `config.json` picks another app (`open -a`). On Linux it runs `xdg-open` per URL, and on Windows it asks Windows to open each.
 - **`localhost`, not `127.0.0.1`.** Local sign-in cookies are set on `localhost` and shared across its ports, so the URL is `http://localhost:PORT/`. Only a server bound to a single other address (a LAN IP) gets that address.
 - **Stale rows.** A row whose server has stopped is skipped with a note. If another process now holds the port, the tab still opens (a tab is harmless) and fiindz says which pid serves it now. `--json` prints `n`, `port`, `name`, `path`, `url`, `opened`.
 
@@ -280,16 +349,16 @@ open: fiindz -o 4,5 · kill: fiindz -k 4,5  (with #, quote it: '#4,#5')
 
 ## How it decides
 
-1. **Running process (exact).** `lsof` finds the PID listening on the port; on Linux `/proc` does. Only your own processes are seen. Its working folder, walked up to the nearest `package.json`, `.git`, `pyproject.toml` or similar, gives the project root. Docker ports are resolved through the compose `working_dir` label.
+1. **Running process (exact).** `lsof` finds the PID listening on the port; on Linux `/proc` does, and on Windows the program in `windows/`. Only your own processes are seen. Its working folder, walked up to the nearest `package.json`, `.git`, `pyproject.toml` or similar, gives the project root. Docker ports are resolved through the compose `working_dir` label.
 2. **Config index (exact).** Every project under `roots` is indexed with the ports its files set: dev/start scripts (`-p`, `--port`, `PORT=`), `.env` `PORT`, vite/astro/nuxt `server.port`, docker compose, wrangler, and Procfile. Framework defaults (Next 3000, Vite 5173, wrangler 8787 and so on) rank last. Git worktrees (`.git` is a file) and archive/backup copies rank below the main checkout.
-3. **OpenAI model (fallback only, with AI on).** It runs on gpt-5.4-mini with Structured Outputs, so the reply is fixed JSON. It is called only when the exact ranking is unsure: two different projects scoring about the same, a typo match, or a 4+ word description. Its reason is printed under the table. It also names projects (`nl-shop-next` → "Northern Lights"). Naming runs in a detached background process and is cached, so it never adds wait time. The model sees folder paths, package names, README headings and your query, nothing else.
+3. **OpenAI model (fallback only, with AI on).** It runs on gpt-5.4-mini with Structured Outputs, so the reply is fixed JSON. It is called only when the exact ranking is unsure: two different projects scoring about the same, a typo match, or a 4+ word description. Its reason is printed under the table. It also names projects (`nl-shop-next` → "Northern Lights"). Naming runs in a detached background process and is cached, so it never adds wait time. What it sees is under [What leaves your computer](#what-leaves-your-computer): no code and no settings.
 
 An index of 3,000 projects takes about 3 to 4s to build. It is refreshed in the background once a day, and re-scanned on a miss if it is older than 5 minutes.
 
 ## Files
 
-- `~/.config/fiindz/config.json`: `roots`, `exclude`, `skipDirs`, `aliases`, `ai` (off by default), `model`, `reasoningEffort`, `languages`, `resumeArgs`, `browser` (the app `--open` uses; default: the system browser), `openaiKeyFile` (a file that holds only your key, read at run time and never copied) and `decisionsKeyFile` (another key for `fiindz tty` and `fiindz past`, if you want one).
-- `~/.cache/fiindz/`: `artifacts/` (the list of artifacts and a copy of each page), `index.json`, `names.json` (names the model learned), `last-list.json` (the numbered rows `--open` and `--kill` refer to), `tty-digests.json` and `past-digests.json` (titles, recaps and typed prompts of the open tabs and of all sessions, readable by you only) and the prompt history. `scopes/` has the files that sessions started with ⌘S read first.
+- `~/.config/fiindz/config.json`: `roots`, `exclude`, `skipDirs`, `aliases`, `ai` (off by default), `model`, `reasoningEffort`, `languages`, `resumeArgs`, `browser` (the app `--open` uses; default: the system browser), `hotkey` (Windows), `openaiKeyFile` (a file that holds only your key, read at run time and never copied) and `decisionsKeyFile` (another key for `fiindz tty` and `fiindz past`, if you want one).
+- `~/.cache/fiindz/`: `artifacts/` (the list of artifacts and a copy of each page), `index.json`, `names.json` (names the model learned), `last-list.json` (the numbered rows `--open` and `--kill` refer to), `tty-digests.json` and `past-digests.json` (titles, recaps, typed prompts and the links of the artifacts they made, of the open tabs and of all sessions, readable by you only) and the prompt history. `scopes/` has the files that sessions started with ⌘S read first.
 - The key comes from `FIINDZ_OPENAI_API_KEY` first, then `openaiKeyFile`, then `OPENAI_API_KEY`. `--no-ai` or `FIINDZ_AI=0` turns the model off.
 - fiindz needs no `.env` file and reads none for itself. It does look for `PORT` in those of your projects, to know which port is theirs.
 

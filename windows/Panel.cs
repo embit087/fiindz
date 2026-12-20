@@ -1,0 +1,757 @@
+// Fiindz Panel for Windows: a key, in any program, opens a search box over Windows Terminal.
+// ← and → switch between the open tabs, the past Claude Code sessions, the codebases, the groups (windows) and the
+// claude.ai artifacts. Enter goes to the tab, continues the session in a new tab, opens a new tab in the codebase's
+// folder, shows that window and minimizes the others, or opens the artifact in the browser. The highlighted artifact is
+// shown beside the list, from the copy fiindz keeps (Pages.cs).
+// It only draws and takes keys. Listing, ranking, switching and resuming is `fiindz tty --serve` (bin/fiindz.mjs),
+// started when the panel opens and ended when it closes. It does what panel/Panel.swift does on a Mac, and a change in one
+// belongs in the other.
+//
+// The same program is the helper (Helper.cs). While the panel runs, it answers those commands too, on a named pipe whose
+// name is in pipe.txt: what it needs is loaded already, so a list takes a tenth of the time.
+namespace Fiindz {
+  using System;
+  using System.Collections.Concurrent;
+  using System.Collections.Generic;
+  using System.ComponentModel;
+  using System.Diagnostics;
+  using System.Globalization;
+  using System.IO;
+  using System.IO.Pipes;
+  using System.Linq;
+  using System.Runtime.InteropServices;
+  using System.Security.AccessControl;
+  using System.Security.Principal;
+  using System.Text;
+  using System.Threading;
+  using System.Web.Script.Serialization;
+  using System.Windows;
+  using System.Windows.Controls;
+  using System.Windows.Documents;
+  using System.Windows.Input;
+  using System.Windows.Interop;
+  using System.Windows.Markup;
+  using System.Windows.Media;
+  using System.Windows.Threading;
+  using Microsoft.Win32;
+  using Map = System.Collections.Generic.Dictionary<string, object>;
+
+  // ───────────────────────── fiindz tty --serve ─────────────────────────
+
+  enum Mode { tabs, past, code, groups, artifacts }
+  // What a new session will start from; from any list, kept while the list and the search change.
+  sealed class Pick { public string id, title; public Mode mode; public bool group; }
+  // The artifact beside the list. dir: the folder of its copy, null while there is none.
+  sealed class Page { public string id, state, dir, note; public double rev; }
+
+  // The session that made an artifact. blocked: why it cannot go on
+  public sealed class Maker { public string title, blocked; public bool open; }
+
+  // One line of a list: what it says, and how it is drawn now.
+  public sealed class Row : INotifyPropertyChanged {
+    public string id, title, folder, used, now;
+    public bool here, top, fits; // top: one of the five best matches; fits: is about what was searched
+    public double? match;
+    public string blocked; // why this one cannot be opened
+    public bool live; // a codebase with a dev server running
+    public string link; // an artifact's address
+    public Maker from; // the session that made this artifact
+    public bool group; // a group of artifacts, not one artifact
+    public bool open; // a past session that is still open somewhere
+    public bool session; // Claude was asked something in it, so it is kept in the past sessions
+
+    public int number; public bool on, ranked, found, marked, picked, asked; public string working, leaving;
+    public event Action Changed = delegate { }; public event PropertyChangedEventHandler PropertyChanged = delegate { };
+    string drawn;
+    internal void Draw() { var now = string.Join("|", number, on, ranked, found, marked, picked, asked, working, leaving); if (now == drawn) return; drawn = now; Changed(); PropertyChanged(this, new PropertyChangedEventArgs("")); }
+    // for a screen reader
+    public string Id { get { return id; } }
+    public string Spoken { get { return title + ", " + (here ? "this tab" : folder) + ", " + now + ", " + Right; } }
+    public string Status { get { return string.Join(" ", new[] { on ? "highlighted" : null, marked ? "marked" : null, picked ? "picked" : null, asked ? "to remove" : null }.Where(s => s != null)); } }
+    public string Right { get { return leaving ?? (working != null ? "working " + working : used); } }
+  }
+
+  sealed class Service {
+    readonly Process process; readonly Stream input; bool ended;
+    public Service(string node, string script, Action<Map> reply, Action end) {
+      var ui = Dispatcher.CurrentDispatcher; var json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+      process = Process.Start(new ProcessStartInfo(node, "\"" + script + "\" tty --serve") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, StandardOutputEncoding = new UTF8Encoding(false), WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) });
+      input = process.StandardInput.BaseStream; input.WriteByte(10); input.Flush(); // .NET may start with a byte order mark: it gets a line of its own
+      new Thread(() => {
+        for (string line; (line = process.StandardOutput.ReadLine()) != null; ) {
+          Map said; try { said = json.DeserializeObject(line) as Map; } catch (Exception) { continue; }
+          if (said != null) ui.BeginInvoke(reply, said);
+        }
+        ended = true; ui.BeginInvoke(end);
+      }) { IsBackground = true }.Start();
+    }
+    public void Send(object message) { // on a thread of its own: it waits while the other side is busy
+      var line = Encoding.UTF8.GetBytes(Json.Of(message) + "\n");
+      lock (process) { last = last.ContinueWith(_ => { try { input.Write(line, 0, line.Length); input.Flush(); } catch (Exception) { } }); }
+    }
+    System.Threading.Tasks.Task last = System.Threading.Tasks.Task.FromResult(0);
+    // It ends by itself when there is no more to read, after what was confirmed is done.
+    public void Stop() { lock (process) last = last.ContinueWith(_ => { try { input.Close(); } catch (Exception) { } if (!ended && !process.WaitForExit(600000)) try { process.Kill(); } catch (Exception) { } }); }
+    public void StopIn(int seconds) { var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) }; t.Tick += (s, e) => { t.Stop(); Stop(); }; t.Start(); }
+  }
+
+  // ───────────────────────── state ─────────────────────────
+
+  sealed class Search {
+    public string text = "", selected, group, workingNote = "", note = "", problem = ""; // group: the group of artifacts on screen; null: all of them
+    public List<Row> rows = new List<Row>(); public Page page; public bool busy, ranked; public Mode mode = Mode.tabs;
+    public List<string> marked = new List<string>(); // tabs to move into their own window, or artifacts to group; kept while the search changes
+    public List<string> asked = new List<string>(); // picked to close or delete (red); kept while the highlight moves and the search changes
+    public List<Pick> scope = new List<Pick>();
+    public string hotkey;
+    readonly HashSet<string> removing = new HashSet<string>(); // on its way out
+    Map working = new Map(); // tab → how long Claude has been working there
+    readonly Dictionary<string, Row> seen = new Dictionary<string, Row>(); // every row of this list so far: what was picked can be off the screen by now
+    public Action close, reopen, resize, changed; public Action<bool> hold; public Func<Action<Map>, Action, Service> serve;
+
+    Service service;
+    int query;           // the newest question; older answers are ignored
+    bool moved;          // the highlight was placed by hand, so a late answer must not take it away
+    bool goWhenReady, markWhenReady, leaving;
+    bool traced;         // the sessions have been read, so an artifact without one was not made on this computer
+    bool sharedToo;      // the question said that other people can open the artifact
+    bool armed;          // Enter does it at once; after a new search it asks again first, because there Enter usually opens something
+    string name = "";    // the search the first tab was marked with
+    int opened;
+
+    static void Beep() { System.Media.SystemSounds.Beep.Play(); }
+    static string Str(Map m, string key) { object v; return m.TryGetValue(key, out v) ? v as string : null; }
+    static bool Yes(Map m, string key) { object v; return m.TryGetValue(key, out v) && true.Equals(v); }
+    static double? Number(Map m, string key) { object v; return m.TryGetValue(key, out v) && v != null ? Convert.ToDouble(v, CultureInfo.InvariantCulture) : (double?)null; }
+    static List<string> Strings(Map m, string key) { object v; return m.TryGetValue(key, out v) && v is object[] ? ((object[])v).OfType<string>().ToList() : null; }
+    static Maker From(Map m) { object v; var f = m.TryGetValue("from", out v) ? v as Map : null; return f == null ? null : new Maker { title = Str(f, "title"), open = Yes(f, "open"), blocked = Str(f, "blocked") }; }
+    static bool Any(Map m, string key) { object v; return m.TryGetValue(key, out v) && v != null; }
+
+    public void Open() {
+      text = ""; query = 0; moved = goWhenReady = markWhenReady = leaving = traced = ranked = false; marked.Clear(); problem = ""; asked.Clear(); removing.Clear(); scope.Clear();
+      if (mode != Mode.tabs) { mode = Mode.tabs; rows = new List<Row>(); }
+      group = null; page = null; working = new Map(); workingNote = "";
+      busy = true; note = "reading the open tabs…";
+      selected = rows.Count > 0 ? rows[0].id : null;
+      var mine = ++opened; // a service from an earlier opening may still be finishing; it must not speak for this one
+      try {
+        service = serve(r => { if (opened == mine) { Received(r); changed(); } }, () => {
+          if (opened != mine || !busy || leaving) return;
+          busy = false; if (note.EndsWith("…")) note = "fiindz stopped; press " + hotkey + " twice to try again"; changed();
+        });
+      } catch (Exception) { service = null; busy = false; note = "cannot start fiindz; run: fiindz --panel on"; }
+      changed();
+    }
+    public void End() { if (service != null) service.Stop(); service = null; page = null; if (text != "") { rows = new List<Row>(); ranked = false; } }
+
+    void Select(string id) { if (id == selected) return; selected = id; if (mode == Mode.artifacts && id != null && service != null) service.Send(new Map { { "preview", id } }); }
+
+    public void Typed(string value) {
+      if (value == text) return;
+      var wasNumber = RowNumber != 0;
+      text = value; goWhenReady = markWhenReady = armed = false; problem = "";
+      if (RowNumber != 0) { Select(rows[RowNumber - 1].id); moved = true; changed(); return; } // "2" picks row 2 of the list on screen
+      if (value == "" && wasNumber && query == 0) { changed(); return; }
+      Ask(false); changed();
+    }
+    // A bare number means a row only while no other search has been typed.
+    int RowNumber { get { int n; return !ranked && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out n) && n >= 1 && n <= rows.Count ? n : 0; } }
+    string Searched { get { return RowNumber == 0 ? text.Trim() : ""; } }
+    // What the marked tabs will be called as a group: always a search. Empty: they only move, and are no group.
+    public string GroupName { get { return marked.Count == 0 || name == "" ? Searched : name; } }
+    public void Step(int by) { Show((Mode)(((int)mode + by + 5) % 5)); }
+    // The words stay, so the same search runs on the other list.
+    public void Show(Mode next) {
+      if (next == mode || leaving) return;
+      Keep(); seen.Clear();
+      var grows = (mode == Mode.artifacts) != (next == Mode.artifacts);
+      mode = next; rows = new List<Row>(); selected = null; page = null; group = null; ranked = goWhenReady = markWhenReady = false; marked.Clear(); problem = "";
+      Ask(false);
+      if (text == "") note = new[] { "reading the open tabs…", "reading past sessions…", "reading the codebases…", "reading the groups…", "asking claude.ai for your artifacts…" }[(int)next];
+      if (grows) resize();
+      changed();
+    }
+    void Ask(bool now) {
+      if (!now) { query++; moved = false; }
+      busy = true; note = text.Trim() == "" ? "" : "searching…";
+      if (service != null) service.Send(new Map { { "id", query }, { "q", text }, { "now", now }, { "mode", mode.ToString() }, { "in", group ?? "" } });
+    }
+
+    void Received(Map r) {
+      switch (Str(r, "type")) {
+        case "gone": leaving = false; Beep(); reopen(); problem = Str(r, "note") ?? "that tab has been closed"; break;
+        case "went": if (service != null) service.Stop(); break;
+        case "grouped": ShowGroup(Str(r, "group")); break;
+        case "failed": problem = Str(r, "note") ?? "that did not work"; Beep(); break;
+        case "removed": {
+          var gone = Strings(r, "ids") ?? new List<string>(); var left = Strings(r, "left") ?? new List<string>(); var ask = Strings(r, "ask");
+          removing.ExceptWith(gone); removing.ExceptWith(left); if (removing.Count == 0) hold(false);
+          marked.RemoveAll(gone.Contains); asked.RemoveAll(gone.Contains);
+          var at = rows.FindIndex(x => x.id == selected);
+          if (at >= 0 && gone.Contains(rows[at].id)) { // on to the next one that stays
+            var next = rows.Skip(at).Concat(rows.Take(at).Reverse()).FirstOrDefault(x => !gone.Contains(x.id)); Select(next == null ? null : next.id); moved = true;
+          }
+          rows = rows.Where(x => !gone.Contains(x.id)).ToList();
+          if (Str(r, "note") != null) note = Str(r, "note");
+          if (Str(r, "why") != null) { problem = Str(r, "why"); Beep(); }
+          if (ask != null && mode == Mode.artifacts && asked.Count == 0) { asked = ask; sharedToo = armed = true; }
+          break;
+        }
+        case "page": if (Str(r, "page") == selected && selected != null) page = new Page { id = selected, state = Str(r, "state") ?? "none", dir = Str(r, "dir"), rev = Number(r, "rev") ?? 0, note = Str(r, "note") ?? "" }; break;
+        case "working": {
+          object tabs; working = r.TryGetValue("tabs", out tabs) && tabs is Map ? (Map)tabs : new Map();
+          double n = Number(r, "total") ?? 0, outside = Number(r, "outside") ?? 0;
+          workingNote = n == 0 ? "" : n + " working" + (outside > 0 ? " (" + outside + " not in Windows Terminal)" : "");
+          break;
+        }
+        case "error": busy = false; note = Str(r, "note") ?? "fiindz failed"; break;
+        case "rows": {
+          object list; if (Number(r, "id") != query || !r.TryGetValue("rows", out list) || !(list is object[])) return;
+          var fresh = ((object[])list).OfType<Map>().Select(m => new Row {
+            id = Str(m, "id"), title = Str(m, "title") ?? "", folder = Str(m, "folder") ?? "", used = Str(m, "used") ?? "", now = Str(m, "now") ?? "", here = Yes(m, "here"), top = Yes(m, "top"), fits = Yes(m, "fits"), match = Number(m, "match"),
+            blocked = Str(m, "blocked"), from = From(m), live = Yes(m, "live"), link = Str(m, "link"), group = Yes(m, "group"), open = Yes(m, "open"), session = Yes(m, "session"),
+          }).ToList();
+          var final = !Any(r, "final") || Yes(r, "final");
+          if (!final && !fresh.Any(x => x.top)) return; // nothing matched yet: keep what is on screen until the answer
+          rows = fresh; foreach (var x in fresh) seen[x.id] = x;
+          ranked = Yes(r, "ranked"); traced |= Yes(r, "traced");
+          if (!(moved && fresh.Any(x => x.id == selected))) { Select(fresh.Count > 0 ? fresh[0].id : null); moved = false; }
+          if (!final) return;
+          busy = false;
+          note = Str(r, "note") ?? (Yes(r, "weak") ? "nothing matches well; these are the closest" : fresh.Count == 0 && text != "" ? "no tab mentions this" : Any(r, "count") ? Number(r, "count") == 1 ? "1 tab open" : Number(r, "count") + " tabs open" : "");
+          if (markWhenReady) { markWhenReady = false; MarkMatches(); }
+          if (goWhenReady) {
+            goWhenReady = false;
+            // Enter was pressed before the answer came: go only when it is clear which tab is meant
+            double top = fresh.Count > 0 ? fresh[0].match ?? 0 : 0, next = fresh.Count > 1 ? fresh[1].match ?? 0 : 0; var hit = fresh.Count > 0 && fresh[0].top;
+            if (ranked && !Yes(r, "weak") && top >= 0.6 && top - next >= 0.3 || hit && Yes(r, "plain") && (mode == Mode.tabs || mode == Mode.groups)) Go(fresh[0]);
+            else if (mode == Mode.past && hit) note = "Enter again continues the highlighted one";
+            else if ((mode == Mode.code || mode == Mode.artifacts) && hit) note = "Enter again opens the highlighted one";
+          }
+          break;
+        }
+      }
+    }
+
+    int At { get { return rows.FindIndex(r => r.id == selected); } }
+    bool Last { get { return rows.Count > 0 && rows[rows.Count - 1].id == selected; } }
+    void To(int i) { Select(rows[i].id); moved = true; goWhenReady = false; }
+    public void Move(int step) { if (rows.Count == 0) return; var at = At; To(((at < 0 ? step > 0 ? -1 : 0 : at) + step + rows.Count) % rows.Count); changed(); }
+    public void MovePage(int step) { if (rows.Count == 0) return; To(Math.Min(Math.Max(Math.Max(At, 0) + step * 6, 0), rows.Count - 1)); changed(); } // one screenful, stopping at the ends
+    // Tab marks the highlighted tab and moves on; once something is picked to delete it picks more of that
+    public void Mark() {
+      if (asked.Count > 0) { Remove(); if (!Last) Move(1); return; }
+      if (scope.Count > 0) { PickUp(); if (!Last) Move(1); return; }
+      var row = Highlighted;
+      if ((mode != Mode.tabs && mode != Mode.past && mode != Mode.artifacts) || row == null || row.group || removing.Contains(row.id)) { Beep(); return; }
+      problem = ""; goWhenReady = false;
+      if (marked.Count == 0 || name == "") name = Searched;
+      if (!marked.Remove(row.id)) marked.Add(row.id);
+      if (!Last) Move(1); else changed();
+    }
+    void MarkMatches() {
+      var fits = rows.Where(r => r.fits).Select(r => r.id).ToList(); var row = Highlighted;
+      name = Searched;
+      marked = fits.Count > 0 ? fits : row == null || row.group ? new List<string>() : new List<string> { row.id };
+      if (marked.Count == 0) problem = "nothing here to mark";
+    }
+    public Row Highlighted { get { return rows.FirstOrDefault(r => r.id == selected); } }
+    // One group of artifacts, or all of them again with the group just left highlighted.
+    void ShowGroup(string next) {
+      var left = group;
+      group = next; text = ""; marked.Clear(); problem = ""; page = null; asked.Clear();
+      Ask(false);
+      if (next == null && left != null) { selected = "group:" + left; moved = true; } else selected = null;
+    }
+    // Ctrl+S puts the highlighted row, or the marked ones, in the scope of a new session, or takes it out again. It works in
+    // every list and a group counts as all that is in it; Enter then starts Claude with them.
+    public void PickUp() {
+      var ids = marked.Count == 0 ? selected == null ? new List<string>() : new List<string> { selected } : marked.ToList(); var found = ids.Where(seen.ContainsKey).Select(i => seen[i]).ToList();
+      if (leaving || asked.Count > 0 || found.Count == 0 || removing.Overlaps(ids)) { Beep(); return; }
+      problem = ""; goWhenReady = markWhenReady = false; marked.Clear();
+      foreach (var row in found) if (scope.RemoveAll(p => p.id == row.id && p.mode == mode) == 0) scope.Add(new Pick { id = row.id, mode = mode, title = row.title, group = row.group || mode == Mode.groups });
+      changed();
+    }
+    // "1 artifact, 1 codebase, 2 sessions"
+    public string ScopeNote { get {
+      Func<string, Func<Pick, bool>, string> of = (what, which) => { var n = scope.Count(which); return n == 0 ? null : n + " " + what + (n == 1 ? "" : "s"); };
+      return string.Join(", ", new[] { of("artifact", p => p.mode == Mode.artifacts && !p.group), of("codebase", p => p.mode == Mode.code), of("session", p => p.mode == Mode.tabs || p.mode == Mode.past), of("group", p => p.group) }.Where(s => s != null));
+    } }
+    // The service lives on past the close: it still has to switch, open or move something.
+    void Leave(Map message, int seconds) { leaving = true; var s = service; service = null; s.Send(message); close(); s.StopIn(seconds); }
+    void Start() { if (service == null || leaving) { Beep(); return; } Leave(new Map { { "start", scope.Select(p => new Map { { "id", p.id }, { "mode", p.mode.ToString() } }).ToArray() } }, 20); }
+    // Ctrl+Backspace picks the highlighted row to be closed (tabs) or deleted (past sessions, artifacts, a group of artifacts),
+    // or lets it go again. The first time it takes the marked rows, when there are any. What is picked stays picked, so more can
+    // be added, also from another search; Enter then does it. Inside a group it takes the artifact out, which needs no question.
+    // False: not for this list, delete text as usual.
+    public bool Remove() {
+      if (mode != Mode.tabs && mode != Mode.past && mode != Mode.artifacts) return false;
+      var ids = marked.Count == 0 || asked.Count > 0 ? selected == null ? new List<string>() : new List<string> { selected } : marked.ToList(); var picked = ids.Where(seen.ContainsKey).Select(i => seen[i]).ToList();
+      Func<string, bool> no = why => { problem = why; Beep(); changed(); return true; };
+      if (service == null || leaving || picked.Count == 0 || removing.Overlaps(ids)) return no("");
+      if (scope.Count > 0) return no("Esc first: you are picking what to start from");
+      problem = ""; goWhenReady = markWhenReady = false;
+      if (mode == Mode.artifacts && group != null) { service.Send(new Map { { "ungroup", ids }, { "name", group } }); changed(); return true; }
+      armed = true;
+      if (asked.Remove(ids[0])) { marked.Remove(ids[0]); changed(); return true; }
+      var open = picked.Count(r => r.open);
+      if (open > 0) return no(ids.Count == 1 ? "it is still open; close its tab first" : open + " of them still open; close the tabs first");
+      if (asked.Count + ids.Count > 1 && asked.Concat(ids).Any(i => seen.ContainsKey(i) && seen[i].group)) return no("a group is deleted on its own");
+      asked.AddRange(ids); sharedToo = false; changed();
+      return true;
+    }
+    void Keep() { if (asked.Count > 0) { asked.Clear(); problem = ""; } }
+    void Confirmed() {
+      var ids = asked.ToList(); asked.Clear(); problem = ""; Row one; seen.TryGetValue(ids[0], out one);
+      if (one != null && one.group) { if (service != null) service.Send(new Map { { "dissolve", one.title } }); return; }
+      removing.UnionWith(ids); if (mode == Mode.tabs) hold(true);
+      if (service != null) service.Send(new Map { { "remove", ids }, { "mode", mode.ToString() }, { "shared", sharedToo } });
+    }
+    public static string Short(string s, int n) { return s.Length > n ? s.Substring(0, n - 1) + "…" : s; }
+    // What Enter is about to do, and what that means. Null: nothing is picked to close or delete.
+    public string[] Question { get {
+      if (asked.Count == 0) return null;
+      var n = asked.Count; Row one; seen.TryGetValue(asked[0], out one); var title = "“" + (one == null ? "it" : Short(one.title, 34)) + "”"; var it = n == 1;
+      if (mode == Mode.tabs) {
+        var still = asked.Count(working.ContainsKey); var kept = asked.Any(i => seen.ContainsKey(i) && seen[i].session);
+        return new[] { it ? "close " + title : "close " + n + " tabs", still == 0 ? kept ? "Past sessions can continue " + (it ? "it" : "the Claude ones") : "what runs there stops" : it ? "Claude is still working there" : "Claude is still working in " + still + " of them" };
+      }
+      if (mode == Mode.past) return new[] { it ? "delete " + title : "delete " + n + " sessions", it ? "it goes to the Recycle Bin" : "they go to the Recycle Bin" };
+      if (one != null && one.group) return new[] { "delete the group " + title, "its artifacts stay" };
+      return new[] { it ? "delete " + title + " for good" : "delete " + n + " artifacts for good", sharedToo ? "for everyone" : it ? "its link stops working" : "their links stop working" };
+    } }
+    bool AskedGroup { get { return asked.Any(i => seen.ContainsKey(i) && seen[i].group); } }
+    // Ctrl+Enter first marks what matches, so that it can be checked; with marks it moves those tabs into their own window, or
+    // puts those artifacts in a group
+    public void Split() {
+      if ((mode != Mode.tabs && mode != Mode.past && mode != Mode.artifacts) || leaving) { Beep(); return; }
+      if (scope.Count > 0) { PickUp(); return; }
+      if (asked.Count > 0 || mode == Mode.past) { Remove(); return; } // nothing to group here: pick to delete
+      problem = "";
+      if (marked.Count == 0) { if (busy && query > 0 && text != "") { markWhenReady = true; Ask(true); } else MarkMatches(); }
+      else if (mode == Mode.artifacts) { if (GroupName == "") problem = "type a name for the group, then Ctrl+Enter"; else if (service != null) service.Send(new Map { { "group", marked.ToList() }, { "name", GroupName } }); }
+      else if (service == null) Beep();
+      else Leave(new Map { { "split", marked.ToList() }, { "name", GroupName } }, 90);
+      changed();
+    }
+    public void Escape() {
+      if (text != "") { Typed(""); return; }
+      if (asked.Count > 0) Keep(); else if (scope.Count > 0) { scope.Clear(); problem = ""; } else if (marked.Count > 0) { marked.Clear(); problem = ""; } else if (group != null) ShowGroup(null); else { close(); return; }
+      changed();
+    }
+    public void Enter() {
+      if (armed && asked.Count > 0) Confirmed();
+      else if (scope.Count > 0) Start();
+      else if (asked.Count > 0) { armed = true; problem = "Enter again to " + Question[0]; }
+      else if (busy && !moved && query > 0 && text != "") { goWhenReady = true; Ask(true); }
+      else Go(Highlighted);
+      changed();
+    }
+    // Ctrl+C in the codebases: the folder's path, and in the artifacts the link, ready to paste. False: copy the selected text.
+    public bool CopyPath() {
+      var row = Highlighted; var what = row == null ? null : mode == Mode.code ? row.id : mode == Mode.artifacts ? row.link : null; if (what == null) return false;
+      try { Clipboard.SetDataObject(what, true); } catch (COMException) { problem = "another program holds the clipboard"; Beep(); changed(); return true; }
+      close(); return true;
+    }
+    // A click opens the row, or picks it once something is picked to delete.
+    public void Click(Row row) { if (scope.Count > 0) { Select(row.id); moved = true; PickUp(); } else if (asked.Count == 0) Go(row); else { Select(row.id); moved = true; Remove(); } changed(); }
+    public void Go(int index) { if (index < rows.Count) { Go(rows[index]); changed(); } }
+    void Go(Row row) {
+      if (row == null || service == null || leaving || removing.Contains(row.id)) { Beep(); return; }
+      Keep();
+      if (row.group) { ShowGroup(row.title); return; }
+      if (row.blocked != null) { note = row.blocked; Beep(); return; }
+      Leave(new Map { { "go", row.id }, { "mode", mode.ToString() } }, 20);
+    }
+    // Ctrl+R goes back to the session that made the highlighted artifact: to its tab, or it goes on in a new one.
+    public void GoBack() {
+      var row = Highlighted; if (mode != Mode.artifacts || row == null || row.group || service == null || leaving) { Beep(); return; }
+      var why = scope.Count > 0 ? "Esc first: you are picking what to start from" : row.from != null ? row.from.blocked : traced ? "no session on this computer made it" : "still reading the sessions, try again";
+      if (why != null) { problem = why; Beep(); changed(); return; }
+      Keep(); Leave(new Map { { "go", row.id }, { "mode", mode.ToString() }, { "back", true } }, 20);
+    }
+
+    // ── what the panel shows ──
+    public void Draw() {
+      for (var i = 0; i < rows.Count; i++) {
+        var r = rows[i]; object since;
+        r.number = i + 1; r.on = r.id == selected; r.ranked = ranked; r.found = rows[0].top; r.marked = marked.Contains(r.id); r.picked = scope.Any(p => p.id == r.id && p.mode == mode); r.asked = asked.Contains(r.id);
+        r.working = mode == Mode.tabs && working.TryGetValue(r.id, out since) ? since as string : null; r.leaving = removing.Contains(r.id) ? mode == Mode.tabs ? "closing…" : "deleting…" : null;
+        r.Draw();
+      }
+    }
+    public string Hint { get { return new[] { "Which tab? Say what it was about", "Which session? Say what it was about", "Which codebase? Name or port", "Which group?", group == null ? "Which artifact?" : "Which one in this group?" }[(int)mode]; } }
+    // the keys that do something now: key, what it does, …
+    public List<string> Keys { get {
+      var k = new List<string>(); Action<string, string> add = (key, does) => { k.Add(key); k.Add(does); };
+      var name = GroupName; var m = marked.Count; var count = m > 1 ? " " + m : ""; var row = Highlighted;
+      Action start = () => add("Ctrl+S", "start from"), common = () => { add("←→", "switch list"); add("Esc", text != "" ? "clear" : group != null ? "all artifacts" : "close"); };
+      if (asked.Count > 0) { add("Enter", Question[0]); if (!AskedGroup) add("Ctrl+Backspace", "select more"); add("Esc", text == "" ? "keep" : "clear search"); return k; }
+      if (scope.Count > 0) { add("Enter", "start Claude with " + (scope.Count == 1 ? "this" : "these " + scope.Count)); add("Ctrl+S", "add or drop"); add("←→", "switch list"); add("Esc", text == "" ? "drop all" : "clear search"); return k; }
+      if (rows.Count > 0) switch (mode) {
+        case Mode.groups: add("Enter", "show only this group"); start(); break;
+        case Mode.code: add("Enter", "open in a new tab"); add("Ctrl+C", "copy path"); start(); break;
+        case Mode.past: add("Enter", "continue"); add("Tab", "mark"); add("Ctrl+Backspace", "delete" + count); start(); break;
+        case Mode.artifacts: {
+          Action away = () => add("Ctrl+Backspace", group != null ? "take out of “" + Short(group, 30) + "”" : "delete" + count);
+          if (m > 0) { add("Ctrl+Enter", name == "" ? "group " + m + ": type a name first" : "group " + m + " as “" + Short(name, 30) + "”"); add("Tab", "mark or unmark"); away(); return k; }
+          if (row != null && row.group) { add("Enter", "show the group"); add("Ctrl+Backspace", "delete the group"); start(); if (name != "") add("Ctrl+Enter", "group"); break; }
+          add("Enter", "open in the browser"); add("Ctrl+C", "copy link"); add("Ctrl+↓", "scroll"); add("Tab", "mark"); if (name != "") add("Ctrl+Enter", "group"); away(); start(); break;
+        }
+        default:
+          if (m == 0) { add("Enter", "go"); add("Tab", "mark"); if (name != "") add("Ctrl+Enter", "group"); add("Ctrl+Backspace", "close"); start(); break; }
+          add("Ctrl+Enter", name == "" ? "move " + m + " to " + (m == 1 ? "its" : "their") + " own window (no search, so no group)" : "group " + m + " as “" + Short(name, 30) + "”"); add("Tab", "mark or unmark"); add("Ctrl+Backspace", "close" + count); return k;
+      }
+      common();
+      return k;
+    } }
+  }
+
+  // ───────────────────────── drawing ─────────────────────────
+
+  static class Ink {
+    public static Brush Of(uint argb) { var b = new SolidColorBrush(Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb)); b.Freeze(); return b; }
+    public static Brush Of(Brush b, double opacity) { var c = ((SolidColorBrush)b).Color; return Of((uint)(opacity * 255) << 24 | (uint)c.R << 16 | (uint)c.G << 8 | c.B); }
+    public static readonly Brush Text = Of(0xFFEBEBEB), Faint = Of(0x80EBEBEB), Key = Of(0xBFEBEBEB), Accent = Of(0xFF7DCFD6), Good = Of(0xFF8CCC87), Bad = Of(0xFFF28078), Start = Of(0xFFFFB51F), White = Of(0xFFFFFFFF);
+  }
+
+  public sealed class RowView : FrameworkElement {
+    static readonly Typeface Mono = new Typeface(new FontFamily("Cascadia Mono, Consolas"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), Bold = new Typeface(Mono.FontFamily, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), Plain = new Typeface("Segoe UI");
+    static readonly Geometry Folder = Geometry.Parse("M0.5,2 A1.5,1.5 0 0 1 2,0.5 L4.6,0.5 L6.2,2.2 L11,2.2 A1.5,1.5 0 0 1 12.5,3.7 L12.5,8.5 A1.5,1.5 0 0 1 11,10 L2,10 A1.5,1.5 0 0 1 0.5,8.5 Z");
+    Row row;
+    public RowView() { DataContextChanged += (s, e) => { if (row != null) row.Changed -= InvalidateVisual; row = DataContext as Row; if (row != null) row.Changed += InvalidateVisual; InvalidateVisual(); }; }
+
+    FormattedText Write(string s, Typeface face, double size, Brush ink, double width) {
+      var t = new FormattedText(s.Replace('\n', ' '), CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, size, ink, null, TextFormattingMode.Display, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+      if (width < double.MaxValue) { t.MaxTextWidth = Math.Max(width, 1); t.MaxLineCount = 1; t.Trimming = TextTrimming.CharacterEllipsis; }
+      return t;
+    }
+    FormattedText Whole(string s, Typeface face, double size, Brush ink) { return Write(s, face, size, ink, double.MaxValue); }
+    protected override void OnRender(DrawingContext d) {
+      if (row == null) return;
+      var r = row; double w = ActualWidth, h = ActualHeight - 2, right = w - 12, left = 50;
+      var back = r.asked ? Ink.Of(Ink.Bad, r.on ? .42 : .2) : r.picked ? Ink.Of(Ink.Start, r.on ? .34 : .18) : r.on ? Ink.Of(Ink.White, .15) : r.marked ? Ink.Of(Ink.Good, .13) : r.top ? Ink.Of(Ink.Accent, .09) : Brushes.Transparent;
+      d.DrawRoundedRectangle(back, null, new Rect(0, 0, w, h), 8, 8);
+      var dim = r.leaving != null ? .4 : r.found && !r.top && !r.on && !r.marked && !r.asked && !r.picked ? .45 : 1; if (dim < 1) d.PushOpacity(dim);
+
+      var number = Whole(r.picked ? "+" : r.marked ? "✓" : r.number.ToString(), r.picked || r.marked ? Bold : Mono, 13, r.picked ? Ink.Start : r.marked ? Ink.Good : r.on ? Ink.Text : Ink.Faint);
+      d.DrawText(number, new Point(38 - number.Width, 8));
+      var lineTop = 8 + number.Baseline; double lineNow = lineTop + 20, side = 0;
+
+      if (r.ranked && r.match > 0) { var m = Whole(Math.Round(r.match.Value * 100) + "%", Mono, 13, r.match >= .5 ? Ink.Good : Ink.Faint); d.DrawText(m, new Point(right - m.Width, lineTop - m.Baseline)); side = m.Width; }
+      var used = Whole(r.Right, Mono, 11, r.working != null || r.live ? Ink.Good : Ink.Faint); d.DrawText(used, new Point(right - used.Width, (r.ranked && r.match > 0 ? lineNow : lineTop) - used.Baseline)); side = Math.Max(side, used.Width);
+      var room = right - side - 20 - left;
+
+      if (r.group) { d.PushTransform(new TranslateTransform(left, lineTop - 9.5)); d.DrawGeometry(null, new Pen(r.on ? Ink.Accent : Ink.Faint, 1.2), Folder); d.Pop(); left += 21; room -= 21; }
+      var title = Write(r.title, Mono, 13, r.asked ? r.on ? Ink.Text : Ink.Bad : r.on ? Ink.Accent : Ink.Text, room); d.DrawText(title, new Point(left, lineTop - title.Baseline));
+      var folder = r.here ? "this tab" : r.folder; var space = room - title.WidthIncludingTrailingWhitespace - 10; // the end of a path says more than its start
+      if (folder != "" && space > 24) {
+        var f = Whole(folder, Mono, 11, Ink.Faint);
+        if (f.Width > space) { var cut = (int)Math.Ceiling(folder.Length * (1 - space / f.Width)); do f = Whole("…" + folder.Substring(Math.Min(++cut, folder.Length)), Mono, 11, Ink.Faint); while (f.Width > space && cut < folder.Length); }
+        d.DrawText(f, new Point(left + title.WidthIncludingTrailingWhitespace + 10, lineTop - f.Baseline));
+      }
+      var now = Write(r.now, Plain, 12, Ink.Of(Ink.Text, r.on ? .75 : .5), room); d.DrawText(now, new Point(left, lineNow - now.Baseline));
+      if (dim < 1) d.Pop();
+    }
+  }
+
+  // ───────────────────────── the window ─────────────────────────
+
+  static class Win32 {
+    [StructLayout(LayoutKind.Sequential)] public struct Monitor { public int size; public Box all, work; public int flags; }
+    [DllImport("user32", SetLastError = true)] public static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint key);
+    [DllImport("user32")] public static extern bool UnregisterHotKey(IntPtr h, int id);
+    [DllImport("user32")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32")] public static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32")] public static extern bool LockSetForegroundWindow(uint how); // 1: no other program may come to the front, 2: again as usual; a click always may
+    [DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, out Box r);
+    [DllImport("user32")] public static extern bool IsIconic(IntPtr h);
+    [DllImport("user32")] public static extern bool IsChild(IntPtr of, IntPtr h);
+    [DllImport("user32")] public static extern IntPtr SetFocus(IntPtr h);
+    [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32")] public static extern IntPtr MonitorFromWindow(IntPtr h, int other);
+    [DllImport("user32")] public static extern bool GetMonitorInfoW(IntPtr h, ref Monitor m);
+    [DllImport("shcore")] public static extern int GetDpiForMonitor(IntPtr h, int kind, out uint x, out uint y);
+    [DllImport("user32")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint flags);
+    [DllImport("dwmapi")] public static extern int DwmSetWindowAttribute(IntPtr h, int what, ref int value, int size);
+    [DllImport("dwmapi")] public static extern int DwmExtendFrameIntoClientArea(IntPtr h, ref Box margins);
+    [DllImport("user32", CharSet = CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32", CharSet = CharSet.Unicode)] public static extern int GetClassNameW(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32", CharSet = CharSet.Unicode)] public static extern bool SetWindowTextW(IntPtr h, string s);
+    [DllImport("user32")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32")] public static extern bool PeekMessageW(out System.Windows.Interop.MSG m, IntPtr h, uint first, uint last, uint take);
+    [DllImport("user32")] public static extern bool PostMessageW(IntPtr h, uint what, IntPtr w, IntPtr l);
+    [DllImport("user32")] public static extern int GetWindowLongW(IntPtr h, int what);
+    [DllImport("user32")] public static extern int SetWindowLongW(IntPtr h, int what, int value);
+    public delegate bool Each(IntPtr h, IntPtr l);
+    [DllImport("user32")] public static extern bool EnumWindows(Each each, IntPtr l);
+    [DllImport("advapi32")] public static extern bool GetTokenInformation(IntPtr token, int what, out int answer, int size, out int needed);
+    public static string Class(IntPtr h) { var s = new StringBuilder(64); GetClassNameW(h, s, 64); return s.ToString(); }
+    public static string Title(IntPtr h) { var s = new StringBuilder(512); GetWindowTextW(h, s, 512); return s.ToString(); }
+  }
+
+  // "ctrl+alt+k" → its name, "Ctrl+Alt+K", and what Windows calls it
+  sealed class Hotkey {
+    static readonly string[] Mods = { "Alt", "Ctrl", "Shift", "Win" }; // in the order of their bits
+    public readonly uint mods, key; public readonly string name;
+    public Hotkey(string said) {
+      var words = said.Split('+').Select(w => w.Trim().ToLowerInvariant()).ToList(); string last = words.Last(), plain = null; int f;
+      foreach (var w in words.Take(words.Count - 1)) { var i = Array.IndexOf(new[] { "alt", "ctrl", "shift", "win" }, w == "control" ? "ctrl" : w == "windows" ? "win" : w); if (i < 0) throw Wrong(said); mods |= 1u << i; }
+      if (last.Length == 1 && (last[0] >= 'a' && last[0] <= 'z' || last[0] >= '0' && last[0] <= '9')) { plain = last.ToUpperInvariant(); key = plain[0]; }
+      else if (last == "space") { plain = "Space"; key = 0x20; }
+      else if (last.Length > 1 && last[0] == 'f' && int.TryParse(last.Substring(1), NumberStyles.None, CultureInfo.InvariantCulture, out f) && f >= 1 && f <= 24) { plain = "F" + f; key = (uint)(0x6F + f); }
+      if (plain == null || ((mods & ~4u) == 0 && key < 0x70)) throw Wrong(said); // a letter alone, or with Shift, is for typing
+      name = string.Join("+", new[] { 3, 1, 0, 2 }.Where(i => (mods & 1u << i) != 0).Select(i => Mods[i]).Concat(new[] { plain }));
+    }
+    static Problem Wrong(string said) { return new Problem("“" + said + "” is not a key fiindz can use; write it like ctrl+alt+k or alt+shift+f9: Ctrl, Alt or Win with a letter, a digit, Space or F1 to F24"); }
+    public string Taken { get { return name + " is used by Windows or another program; choose another key: fiindz --hotkey ctrl+alt+k"; } }
+  }
+
+  static class App {
+    const string Name = "fiindz panel", SignIn = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    static readonly string Me = typeof(App).Assembly.Location, Here = Path.GetDirectoryName(Me);
+
+    // A panel that runs is found by the window that takes its key. The title of that says the key, and what is wrong with it.
+    static IntPtr Running() { var found = IntPtr.Zero; Win32.EnumWindows((h, l) => { if (!Win32.Title(h).StartsWith(Name + "|")) return true; found = h; return false; }, IntPtr.Zero); return found; }
+    static object State() { var at = Running(); var says = at == IntPtr.Zero ? new[] { "", null, null } : Win32.Title(at).Split('|'); return new Map { { "running", at != IntPtr.Zero }, { "hotkey", says[1] }, { "said", says[2] == "" ? null : says[2] } }; }
+    static Hotkey Free(string keys) {
+      var k = new Hotkey(keys); var at = Running(); if (at != IntPtr.Zero && Win32.Title(at) == Name + "|" + k.name + "|") return k;
+      if (!Win32.RegisterHotKey(IntPtr.Zero, 1, k.mods, k.key)) throw new Problem(k.Taken);
+      Win32.UnregisterHotKey(IntPtr.Zero, 1); return k;
+    }
+    // Started by someone who can do without: then everything the panel opens would run as administrator too.
+    static bool Raised() { int kind, size; using (var me = WindowsIdentity.GetCurrent()) return Win32.GetTokenInformation(me.Token, 18, out kind, 4, out size) && kind == 2; }
+    // Windows starts nothing at sign-in whose line is longer than 260 letters, so what the panel needs to know is in a file beside it.
+    static string Notes(string dir) { return Path.Combine(dir, "start.txt"); }
+    static void Start(string node, string script, string keys) {
+      if (Raised()) throw new Problem("the panel would run as administrator, and so would all it opens; type this in a PowerShell that does not");
+      var key = Free(keys).name; Stop();
+      File.WriteAllLines(Notes(Here), new[] { node, script, key });
+      using (var k = Registry.CurrentUser.CreateSubKey(SignIn)) k.SetValue(Name, "\"" + Me + "\" panel");
+      Fresh.Use(); // and not what is set in the tab where this was typed
+      using (Process.Start(new ProcessStartInfo(Me, "panel") { UseShellExecute = true, WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })) { }
+      for (var i = 0; Running() == IntPtr.Zero; i++) { if (i > 150) throw new Problem("the panel did not start"); Thread.Sleep(100); }
+    }
+    static bool Stop() { // → was it on screen?
+      var at = Running(); if (at == IntPtr.Zero) return false;
+      uint pid; Win32.GetWindowThreadProcessId(at, out pid); var open = false; Win32.EnumWindows((h, l) => { uint its; Win32.GetWindowThreadProcessId(h, out its); open |= its == pid && Win32.IsWindowVisible(h); return !open; }, IntPtr.Zero);
+      Win32.PostMessageW(at, 0x10, IntPtr.Zero, IntPtr.Zero);
+      try { using (var p = Process.GetProcessById((int)pid)) if (!p.WaitForExit(3000)) p.Kill(); } catch (ArgumentException) { } catch (System.ComponentModel.Win32Exception) { throw new Problem("the panel runs as administrator, so only a window that also does can stop it"); }
+      return open;
+    }
+
+    public static object Command(string[] a) {
+      switch (a[0]) {
+        case "panel-key": return new Map { { "name", Free(a[1]).name } };
+        case "panel-state": return State();
+        case "panel-on": Start(a[1], a[2], a[3]); return State();
+        case "panel-off":
+          Stop(); using (var k = Registry.CurrentUser.OpenSubKey(SignIn, true)) if (k != null) k.DeleteValue(Name, false);
+          if (Directory.Exists(Terminal.Extension)) Directory.Delete(Terminal.Extension, true);
+          return null;
+        case "panel-renew": { // only the panel that this same fiindz has started: another install has its own. → the folder of the program the panel is
+          string line; using (var k = Registry.CurrentUser.OpenSubKey(SignIn)) line = k == null ? null : k.GetValue(Name) as string; if (line == null) return null;
+          var dir = Path.GetDirectoryName(line.Split('"')[1]); string[] was; try { was = File.ReadAllLines(Notes(dir)); } catch (IOException) { return null; } if (was.Length != 3) return null;
+          if (dir.Equals(Here, StringComparison.OrdinalIgnoreCase) || !was[1].Equals(a[1], StringComparison.OrdinalIgnoreCase) || Raised()) return dir;
+          var open = Stop(); Start(was[0], was[1], was[2]); if (open) Win32.PostMessageW(Running(), 0x312, IntPtr.Zero, IntPtr.Zero);
+          return Here;
+        }
+        default: throw new Problem("unknown command " + a[0]);
+      }
+    }
+
+    // ── answering helper commands ──
+    static void Answer() {
+      var jobs = new BlockingCollection<Action>(); // one after the other: a process can look into one console at a time
+      var worker = new Thread(() => { foreach (var job in jobs.GetConsumingEnumerable()) job(); }) { IsBackground = true }; worker.SetApartmentState(ApartmentState.MTA); worker.Start();
+      var name = "fiindz-" + Guid.NewGuid().ToString("N"); var mine = new PipeSecurity(); mine.AddAccessRule(new PipeAccessRule(WindowsIdentity.GetCurrent().User, PipeAccessRights.FullControl, AccessControlType.Allow));
+      Func<NamedPipeServerStream> fresh = () => new NamedPipeServerStream(name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.None, 0, 0, mine);
+      var next = fresh(); File.WriteAllText(Path.Combine(Here, "pipe.txt"), name);
+      new Thread(() => {
+        for (;;) {
+          var pipe = next; try { pipe.WaitForConnection(); } catch (IOException) { pipe.Dispose(); next = fresh(); continue; }
+          next = fresh(); // before this one is answered, so that another can come meanwhile
+          ThreadPool.QueueUserWorkItem(_ => {
+            try {
+              var words = Encoding.UTF8.GetString(Convert.FromBase64String(new StreamReader(pipe).ReadLine() ?? "")).Split('\0'); var done = new ManualResetEvent(false); byte[] said = null;
+              jobs.Add(() => { try { said = Encoding.UTF8.GetBytes(Program.Say(words.Take(words.Length - 1).ToArray(), words.Last()) + "\n"); } finally { done.Set(); } });
+              done.WaitOne(); pipe.Write(said, 0, said.Length); pipe.WaitForPipeDrain();
+            } catch (Exception) { } finally { pipe.Dispose(); } // the other side has gone
+          });
+        }
+      }) { IsBackground = true }.Start();
+      jobs.Add(() => Program.Say(new[] { "tabs", "0" }, "")); // once now, so that the first list is as fast as the others
+    }
+
+    // ── the panel ──
+    static readonly Search search = new Search();
+    static Window window; static IntPtr handle, before; static Pages pages;
+    static T Part<T>(string name) where T : class { return (T)window.FindName(name); }
+    static TextBox field; static ListBox list; static bool composing; static string known = ""; static object shown; static string lit, failed;
+
+    public static void Run(string[] said) {
+      if (Running() != IntPtr.Zero) return;
+      // After a garbage collection .NET lets go of what WebView2 gave it, and waits for that in a loop of COM which throws away what is typed
+      // meanwhile. So it does not do that by itself on this thread: see Hide
+      Thread.CurrentThread.DisableComObjectEagerCleanup();
+      if (said.Length == 0) said = File.ReadAllLines(Notes(Here)); string node = said[0], script = said[1], keys = said[2];
+      for (var i = 0; i < 120 && !Directory.Exists(Path.GetPathRoot(script)); i++) Thread.Sleep(1000); // a drive that needs a moment after the sign-in
+      if (!File.Exists(script)) { if (Directory.Exists(Path.GetPathRoot(script))) using (var k = Registry.CurrentUser.OpenSubKey(SignIn, true)) if (k != null) k.DeleteValue(Name, false); return; } // fiindz has been removed, and this was left
+      var hotkey = new Hotkey(keys); var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+      app.DispatcherUnhandledException += (s, e) => { try { File.AppendAllText(Path.Combine(Here, "errors.txt"), DateTime.Now.ToString("s") + " " + e.Exception + "\r\n"); } catch (IOException) { } e.Handled = true; };
+      search.hotkey = hotkey.name; search.close = () => Hide(false); search.reopen = Show; search.resize = Place; search.changed = Draw; search.hold = Hold;
+      search.serve = (reply, end) => { if (!File.Exists(script)) throw new FileNotFoundException(script); return new Service(File.Exists(node) ? node : "node.exe", script, reply, end); };
+      Build(); Terminal.InFront = () => { var front = Win32.GetForegroundWindow(); return front == handle ? before : front; }; Answer();
+
+      var ears = new HwndSource(new HwndSourceParameters(Name + "|" + hotkey.name + "|") { WindowStyle = 0, Width = 0, Height = 0 }); // never shown
+      Func<bool> listen = () => Win32.RegisterHotKey(ears.Handle, 1, hotkey.mods | 0x4000, hotkey.key); // once, also when it is held
+      if (!listen()) { // it may be free later, when the program that has it is closed
+        Win32.SetWindowTextW(ears.Handle, Name + "|" + hotkey.name + "|" + hotkey.Taken);
+        var again = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) }; again.Tick += (s, e) => { if (!listen()) return; again.Stop(); Win32.SetWindowTextW(ears.Handle, Name + "|" + hotkey.name + "|"); }; again.Start();
+      }
+      ears.AddHook((IntPtr h, int what, IntPtr w, IntPtr l, ref bool handled) => {
+        if (what == 0x312) { handled = true; if (window.IsVisible) Hide(true); else Show(); } else if (what == 0x10 || what == 0x16 && w != IntPtr.Zero) { handled = true; Hide(true); app.Shutdown(); } // the key; to stop; Windows ends
+        return IntPtr.Zero;
+      });
+      app.Run();
+      try { File.Delete(Path.Combine(Here, "pipe.txt")); } catch (IOException) { }
+    }
+
+    static void Build() {
+      using (var xaml = typeof(App).Assembly.GetManifestResourceStream("Panel.xaml")) window = (Window)XamlReader.Load(xaml);
+      field = Part<TextBox>("Field"); list = Part<ListBox>("List");
+      handle = new WindowInteropHelper(window).EnsureHandle(); var source = HwndSource.FromHwnd(handle);
+      // round corners, dark, the blur of a menu behind it, and there at once
+      source.CompositionTarget.BackgroundColor = Colors.Transparent; var all = new Box { left = -1, top = -1, right = -1, bottom = -1 }; Win32.DwmExtendFrameIntoClientArea(handle, ref all);
+      foreach (var x in new[] { new[] { 33, 2 }, new[] { 20, 1 }, new[] { 38, 3 }, new[] { 3, 1 } }) Win32.DwmSetWindowAttribute(handle, x[0], ref x[1], 4);
+      Win32.SetWindowLongW(handle, -20, Win32.GetWindowLongW(handle, -20) | 0x80); // not in Alt+Tab
+      source.AddHook((IntPtr h, int what, IntPtr w, IntPtr l, ref bool handled) => {
+        if (what == 0x112 && (w.ToInt64() & 0xFFF0) == 0xF100) handled = true; // letting go of Alt would open the window menu, and that takes the next key
+        else if (what == 8 && Win32.IsChild(handle, w)) window.Dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(Keep));
+        else if (what >= 0x200 && what <= 0x20E && pages != null) handled = pages.Mouse(what, w);
+        return IntPtr.Zero;
+      });
+      window.Closing += (s, e) => { e.Cancel = true; Hide(true); };
+      window.Deactivated += (s, e) => { if (DateTime.UtcNow < held) Back(); else Hide(false); };
+      // Chinese, Japanese and Korean input takes some keys first (the arrows too): they are for a word only while there is one
+      // When there is much to do, Windows hands over a key before the letter of the key before it. WPF takes that letter for one of the second key,
+      // and drops it when the box has used that key itself, such as a space. So the letters that wait come first
+      ComponentDispatcher.ThreadFilterMessage += (ref MSG m, ref bool done) => { MSG letter; if (m.message == 0x100) while (Win32.PeekMessageW(out letter, handle, 0x102, 0x103, 1)) ComponentDispatcher.RaiseThreadMessage(ref letter); };
+      window.PreviewKeyDown += (s, e) => { if (pages != null) pages.Turn(false); var ime = e.Key == Key.ImeProcessed; if (!(ime && composing) && Pressed(ime ? e.ImeProcessedKey : e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers)) e.Handled = true; };
+
+      // while a word is put together (Chinese, Japanese, Korean) its letters are in the box, but they are no search yet
+      Action typed = () => { if (!composing && window.IsVisible) search.Typed(known = field.Text); Part<TextBlock>("Hint").Visibility = field.Text == "" ? Visibility.Visible : Visibility.Hidden; };
+      TextCompositionManager.AddPreviewTextInputStartHandler(field, (s, e) => composing = true);
+      TextCompositionManager.AddPreviewTextInputUpdateHandler(field, (s, e) => composing = e.TextComposition.CompositionText != "");
+      field.AddHandler(TextCompositionManager.TextInputEvent, new TextCompositionEventHandler((s, e) => { composing = false; field.Dispatcher.BeginInvoke(typed); }), true);
+      field.TextChanged += (s, e) => typed();
+
+      foreach (Button b in Part<StackPanel>("Tabs").Children) { var mode = (Mode)Enum.Parse(typeof(Mode), (string)b.Tag); b.Click += (s, e) => search.Show(mode); }
+      list.PreviewMouseLeftButtonUp += (s, e) => { var at = e.OriginalSource as FrameworkElement; var row = at == null ? null : at.DataContext as Row; if (row != null) search.Click(row); };
+      Part<Button>("Maker").Click += (s, e) => search.GoBack();
+      search.changed();
+    }
+
+    static bool Pressed(Key k, ModifierKeys mods) {
+      if (mods == ModifierKeys.None) switch (k) {
+        case Key.Up: search.Move(-1); return true;
+        case Key.Down: search.Move(1); return true;
+        case Key.PageUp: search.MovePage(-1); return true;
+        case Key.PageDown: search.MovePage(1); return true;
+        // plain arrows change the list; Ctrl and Shift with an arrow still move the cursor in the text
+        case Key.Left: search.Step(-1); return true;
+        case Key.Right: search.Step(1); return true;
+        case Key.Enter: search.Enter(); return true;
+        case Key.Escape: search.Escape(); return true;
+        case Key.Tab: search.Mark(); return true;
+      }
+      if (k == Key.Tab) return true;
+      if (mods != ModifierKeys.Control) return false;
+      if (k >= Key.D1 && k <= Key.D9) { search.Go(k - Key.D1); return true; }
+      switch (k) {
+        case Key.Enter: search.Split(); return true;
+        case Key.Down: case Key.Up: if (search.mode != Mode.artifacts || pages == null) return false; pages.Scroll(k == Key.Down ? .8 : -.8); return true;
+        case Key.S: search.PickUp(); return true;
+        case Key.R: search.GoBack(); return true;
+        case Key.C: return field.SelectionLength == 0 && search.CopyPath();
+        case Key.Back: return search.Remove();
+        case Key.W: Hide(true); return true;
+      }
+      return false;
+    }
+
+    static void Draw() {
+      if (search.text != known) { known = search.text; if (field.Text != known) { field.Text = known; field.CaretIndex = known.Length; } } // only what the search has changed itself: the box can be a letter ahead of it
+      Part<TextBlock>("Hint").Text = search.Hint; System.Windows.Automation.AutomationProperties.SetName(field, search.Hint);
+      Part<Border>("Chip").Visibility = search.group == null ? Visibility.Collapsed : Visibility.Visible; Part<TextBlock>("ChipText").Text = search.group ?? "";
+      foreach (Button b in Part<StackPanel>("Tabs").Children) { var on = (string)b.Tag == search.mode.ToString(); b.Foreground = on ? Ink.Text : Ink.Faint; b.Background = on ? Ink.Of(Ink.White, .13) : Brushes.Transparent; System.Windows.Automation.AutomationProperties.SetItemStatus(b, on ? "shown" : ""); }
+
+      search.Draw(); var row = search.Highlighted;
+      if (shown != search.rows || lit != search.selected) { if (shown != search.rows) list.ItemsSource = search.rows; shown = search.rows; lit = search.selected; if (row != null) list.ScrollIntoView(row); } // only then: the wheel may have scrolled it
+
+      var keys = Part<WrapPanel>("Keys").Children; keys.Clear(); var k = search.Keys; // one line of it shows, so a key for which there is no room is left out whole
+      for (var i = 0; i < k.Count; i += 2) { var t = new TextBlock { Margin = new Thickness(0, 0, 19, 0), Height = 24 }; t.Inlines.Add(new Run(k[i]) { Foreground = Ink.Key }); t.Inlines.Add(new Run(" " + k[i + 1])); keys.Add(t); }
+      var ask = search.Question; bool calm = search.problem == "" && ask == null; var notes = Part<TextBlock>("Note").Inlines; notes.Clear();
+      if (search.scope.Count > 0) notes.Add(new Run(search.ScopeNote + "  ") { Foreground = Ink.Start });
+      if (calm && search.scope.Count == 0 && search.mode == Mode.tabs && !search.busy && search.workingNote != "") notes.Add(new Run(search.workingNote + "  ") { Foreground = Ink.Good });
+      Part<TextBlock>("Note").MaxWidth = window.ActualWidth * .6;
+      if (search.scope.Count == 0 || search.problem != "") notes.Add(new Run(search.problem != "" ? search.problem : ask != null ? ask[1] : search.note) { Foreground = ask != null ? Ink.Bad : search.busy || search.problem != "" ? Ink.Accent : Ink.Faint });
+
+      var split = search.mode == Mode.artifacts; Part<ColumnDefinition>("ListColumn").Width = split ? new GridLength(400) : new GridLength(1, GridUnitType.Star); Part<ColumnDefinition>("PageColumn").Width = split ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+      if (split) DrawPage(row);
+    }
+    static void DrawPage(Row row) {
+      var page = search.page != null && search.page.id == search.selected ? search.page : null; var ready = page != null && page.state == "ready" && failed == null; var holder = Part<Border>("Web"); var group = row != null && row.group;
+      if (pages == null && window.IsVisible) {
+        pages = new Pages(Path.Combine(Here, "web")) { Left = () => Hide(false) }; pages.Failed = why => { failed = why; Draw(); }; holder.Child = pages;
+      }
+      holder.Visibility = ready ? Visibility.Visible : Visibility.Hidden; if (ready && pages != null) pages.Show(page);
+      Part<TextBlock>("PageTitle").Text = row == null ? "" : row.title; Part<TextBlock>("PageNote").Text = ready ? page.note : "";
+      var maker = Part<Button>("Maker"); var from = row == null ? null : row.from; maker.Visibility = from == null ? Visibility.Collapsed : Visibility.Visible;
+      if (from != null) { var does = (from.open ? "go to" : "continue") + " “" + Search.Short(from.title, 36) + "”"; var t = new TextBlock(new Run("Ctrl+R") { Foreground = Ink.Key }); t.Inlines.Add(" " + does); maker.Content = t; System.Windows.Automation.AutomationProperties.SetName(maker, "Ctrl+R " + does); }
+      Part<TextBlock>("Titles").Text = group && page != null ? page.note : "";
+      Part<StackPanel>("Wait").Visibility = row != null && !group && !ready ? Visibility.Visible : Visibility.Hidden;
+      Part<TextBlock>("WaitAbout").Text = row == null || row.now == "not read yet" ? "" : row.now;
+      var note = Part<TextBlock>("WaitNote"); note.Text = page == null ? "" : failed != null && page.state == "ready" ? failed : page.note; note.Foreground = page != null && page.state == "loading" ? Ink.Accent : Ink.Faint;
+    }
+
+    // The page beside the list has taken the keyboard: back with it, before the next letter.
+    static void Keep() { if (!window.IsVisible) return; Win32.SetFocus(handle); Keyboard.Focus(field); }
+
+    // Windows Terminal comes to the front when one of its tabs closes. The panel asked for that, so it stays where it is.
+    static DateTime held;
+    static void Hold(bool on) {
+      held = on ? DateTime.MaxValue : DateTime.UtcNow.AddSeconds(.7); Win32.LockSetForegroundWindow(1); if (on) return;
+      var end = new DispatcherTimer { Interval = TimeSpan.FromSeconds(.7) }; end.Tick += (s, e) => { end.Stop(); if (DateTime.UtcNow >= held) Win32.LockSetForegroundWindow(2); }; end.Start();
+    }
+    static void Back() {
+      var left = 10; var soon = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) }; soon.Tick += (s, e) => {
+        var front = Win32.GetForegroundWindow(); if (front == IntPtr.Zero && --left > 0) return; // it is on its way
+        soon.Stop(); if (!window.IsVisible || front == handle) return;
+        if (Win32.Class(front) == "CASCADIA_HOSTING_WINDOW_CLASS") { Win32.LockSetForegroundWindow(2); Terminal.Front(handle); Keyboard.Focus(field); } else Hide(false); // another program: that was a click
+      }; soon.Start();
+    }
+
+    // Middle of Windows Terminal when that is in front, else of the screen with the window in front.
+    static void Place() {
+      var front = window.IsVisible ? before : Win32.GetForegroundWindow(); var screen = Win32.MonitorFromWindow(front, 1); var m = new Win32.Monitor { size = Marshal.SizeOf(typeof(Win32.Monitor)) }; Win32.GetMonitorInfoW(screen, ref m);
+      uint dpi, y; if (Win32.GetDpiForMonitor(screen, 0, out dpi, out y) != 0) dpi = 96; var scale = dpi / 96.0; Box a = m.work, around = a, r;
+      if (Win32.Class(front) == "CASCADIA_HOSTING_WINDOW_CLASS" && !Win32.IsIconic(front) && Win32.GetWindowRect(front, out r)) around = r;
+      var big = search.mode == Mode.artifacts; int gap = (int)(8 * scale), w = Math.Min((int)((big ? 1280 : 880) * scale), a.right - a.left - 2 * gap), h = Math.Min((int)((big ? 760 : 440) * scale), a.bottom - a.top - 2 * gap);
+      int left = Math.Min(Math.Max((around.left + around.right - w) / 2, a.left + gap), a.right - w - gap), top = Math.Min(Math.Max((around.top + around.bottom - h) / 2, a.top + gap), a.bottom - h - gap);
+      for (var i = 0; i < 2; i++) Win32.SetWindowPos(handle, (IntPtr)(-1), left, top, w, h, 0x10); // twice: the first time it may come to a screen with another scale, and changes its size by itself
+    }
+    static void Show() {
+      if (!window.IsVisible) before = Win32.GetForegroundWindow();
+      failed = null; Place(); window.Show(); Place();
+      window.Activate(); Win32.SetForegroundWindow(handle); if (Win32.GetForegroundWindow() != handle) Terminal.Front(handle); held = DateTime.MinValue; composing = false; field.Text = known = ""; Keyboard.Focus(field);
+      search.Open();
+    }
+    static void Hide(bool back) { // back: nothing was chosen, so the window from before gets the keyboard again
+      if (!window.IsVisible) return;
+      if (back && before != IntPtr.Zero) Win32.SetForegroundWindow(before); if (!window.IsVisible) return; // that has hidden it already
+      window.Hide(); search.End(); Part<Border>("Web").Child = null; if (pages != null) pages.Dispose(); pages = null;
+      window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => { if (!window.IsVisible) Marshal.CleanupUnusedObjectsInCurrentContext(); })); // nobody types here now
+    }
+  }
+}

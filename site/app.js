@@ -1,9 +1,10 @@
 // The demo: a recording of the panel, and under it a working copy with made up tabs. Any key takes over.
 {
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+  const keys = System.keys, path = (p) => (System.name === 'windows' ? p.replaceAll('/', '\\') : p); // in the demo as in the app
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = String(text).replace(/[↩↗✳]/g, '$&\uFE0E'); if (cls) e.className = cls; return e; };
   const still = matchMedia('(prefers-reduced-motion: reduce)'), ORDER = Object.keys(LISTS);
-  const q = $('#q'), box = $('#rows'), panel = $('#panel'), page = $('#page'), strip = $('#strip'), body = $('#body'), web = $('#web'), again = $('#again'), stage = $('#stage'), chip = $('#chip'), float = $('#float');
+  const q = $('#q'), box = $('#rows'), panel = $('#panel'), page = $('#page'), strip = $('#strip'), body = $('#body'), web = $('#web'), again = $('#again'), madeBy = $('#maker'), stage = $('#stage'), chip = $('#chip'), float = $('#float');
   let mode = 'artifacts', rows = [], at = 0, here = TABS.find((t) => t.win === 2), marked = new Set(), asked = new Set(), gone = new Set();
   let scope = [];    // what a new session will start from: [{ r, mode }]
   let group = null;  // the group of artifacts on screen
@@ -13,8 +14,8 @@
 
   // ── the keys that were pressed, large, for a moment
   let fade;
-  function strike(keys, what, words) {
-    const caps = words ? [el('kbd', keys, 'words')] : keys.split(' ').map((k) => el('kbd', k));
+  function strike(pressed, what, words) {
+    const caps = words ? [el('kbd', pressed, 'words')] : keys(pressed).split(/[ +]/).map((k) => el('kbd', k));
     float.replaceChildren(...caps, el('span', what)); clearTimeout(fade); float.hidden = false;
     if (!words && !still.matches) caps.forEach((k, i) => k.animate([{ transform: 'translateY(-5px)' }, { transform: 'translateY(2px)', offset: 0.5 }, { transform: 'none' }], { duration: 200, delay: i * 70, fill: 'backwards' }));
     fade = setTimeout(() => { float.hidden = true; }, 1700);
@@ -30,7 +31,7 @@
   // what ↩ would do to the red rows, in the panel's own words
   const VERB = { tabs: ['close', 'tab'], past: ['delete', 'session'], artifacts: ['delete', 'artifact'] };
   const verb = () => { const [does, what] = VERB[mode], one = asked.size === 1; return `${does} ${one ? `“${[...asked][0].title}”` : `${asked.size} ${what}s`}${mode === 'artifacts' ? ' for good' : ''}`; };
-  const means = () => { const one = asked.size === 1; return mode === 'past' ? (one ? 'it goes to the Trash' : 'they go to the Trash') : mode === 'artifacts' ? (one ? 'its link stops working' : 'their links stop working') : [...asked].some(busy) ? 'Claude is still working there' : `Past sessions can continue ${one ? 'it' : 'the Claude ones'}`; };
+  const means = () => { const one = asked.size === 1; return mode === 'past' ? keys(one ? 'it goes to the Trash' : 'they go to the Trash') : mode === 'artifacts' ? (one ? 'its link stops working' : 'their links stop working') : [...asked].some(busy) ? 'Claude is still working there' : `Past sessions can continue ${one ? 'it' : 'the Claude ones'}`; };
   const inScope = () => [['artifact', scope.filter((x) => x.mode === 'artifacts' && !x.r.of)], ['codebase', scope.filter((x) => x.mode === 'code')], ['session', scope.filter((x) => x.mode === 'tabs' || x.mode === 'past')], ['group', scope.filter((x) => x.r.of)]].filter(([, l]) => l.length).map(([n, l]) => `${l.length} ${n}${l.length > 1 ? 's' : ''}`).join(', ');
   function hints() {
     const name = q.value.trim(), list = LISTS[mode], n = scope.length;
@@ -46,7 +47,7 @@
     box.replaceChildren(...rows.map(({ r, s }, n) => {
       const added = scope.some((x) => x.r === r), li = el('li', '', [hits && !s ? 'dim' : hits && n < 5 ? 'top' : '', marked.has(r) && 'marked', asked.has(r) && 'asked', added && 'picked', r.of && 'folder'].filter(Boolean).join(' ')), top = el('p');
       li.id = `row-${n}`; li.setAttribute('role', 'option'); li.setAttribute('aria-selected', n === at);
-      top.append(el('b', r.title), el('span', mode === 'tabs' && r === here ? 'this tab' : r.folder)); li.append(el('i', added ? '+' : marked.has(r) ? '✓' : String(n + 1)), top, el('em', r.when, busy(r) ? 'good' : ''), el('small', r.now));
+      top.append(el('b', r.title), el('span', mode === 'tabs' && r === here ? 'this tab' : path(r.folder))); li.append(el('i', added ? '+' : marked.has(r) ? '✓' : String(n + 1)), top, el('em', r.when, busy(r) ? 'good' : ''), el('small', r.now));
       li.onclick = () => { stop(); at = n; scope.length ? pick() : asked.size ? remove() : mode === 'artifacts' ? draw() : go(); };
       li.ondblclick = () => go();
       return li;
@@ -54,10 +55,18 @@
     q.setAttribute('aria-activedescendant', `row-${at}`);
     const now = box.children[at]; if (now) box.scrollTop = Math.max(0, now.offsetTop + now.offsetHeight - box.clientHeight + 4);
     $$('#modes button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === mode));
-    $('#hints').replaceChildren(...hints().map(([k, text]) => { const s = el('span'); s.append(el('kbd', k), ` ${text}`); return s; }));
+    $('#hints').replaceChildren(...hints().map(([k, text]) => { const s = el('span'); s.append(el('kbd', keys(k)), ` ${text}`); return s; }));
     const working = mode === 'tabs' ? tabsOpen().filter(busy).length : 0, count = name ? `${hits} of ${rows.length} match` : mode === 'tabs' ? `${tabsOpen().length} tabs open` : group ? `${rows.length} artifacts in “${group.title}”` : `${rows.filter((x) => !x.r.of || mode === 'groups').length} ${list.name.toLowerCase()}`;
     $('#note').replaceChildren(...(scope.length ? [el('span', inScope(), 'pick')] : asked.size ? [el('span', means(), 'bad')] : [el('span', working ? `${working} working` : '', 'good'), ` ${count}`]));
     if (mode === 'artifacts' && rows[at]) { show(page, rows[at].r); $('#title').textContent = rows[at].r.title; }
+    const m = maker(); madeBy.hidden = !m; if (m) madeBy.replaceChildren(el('kbd', keys('⌘R')), ` ${back()}`);
+  }
+  // the session that made the artifact on screen: an open tab, or a past session
+  const maker = () => { const title = mode === 'artifacts' && rows[at]?.r.from, open = title && tabsOpen().find((t) => t.title === title), r = open || (title && LISTS.past.rows.find((x) => x.title === title && !gone.has(x))); return r ? { r, open: !!open } : null; };
+  const back = () => { const m = maker(); return m && `${m.open ? 'go to' : 'continue'} “${m.r.title}”`; };
+  function goBack() { // ⌘R
+    const m = maker(); if (!m || scope.length) return;
+    m.open ? (here = m.r) : newTab({ ...m.r, resumed: true }); terminal(); close();
   }
   function show(into, r) {
     const p = PAGES[r.title] || { bg: '#2b3038', svg: '' }; if (into.dataset.title === r.title && !r.of) return;
@@ -73,8 +82,9 @@
     strip.replaceChildren(el('span', only ? `“${only.title}”` : `Window ${wins.indexOf(here.win) + 1} of ${wins.length}`, 'win'), ...tabs.map((x) => el('span', x.title, x === here ? 'on' : '')));
     body.classList.toggle('stream', !!t.picks);
     if (t.picks) { body.replaceChildren(...CLAUDE.at(t.ms, t.picks).map(([cls, text]) => p(text, cls))); body.scrollTop = body.scrollHeight; return; }
-    if (t.empty) return body.replaceChildren(p(`${t.folder} $ `, 'you caret'));
-    body.replaceChildren(...(t.resumed ? [p(`${t.folder} $ claude --resume 7c1e0b52`, 'you')] : []), p(`> ${t.about.split('|')[0]}`, 'you'), ...t.did.map((d) => p(d, 'did')), ...(t.now ? [p(t.now)] : []), p('> ', 'you caret'));
+    const prompt = System.name === 'windows' ? `PS ${path(t.folder)}> ` : `${t.folder} $ `;
+    if (t.empty) return body.replaceChildren(p(prompt, 'you caret'));
+    body.replaceChildren(...(t.resumed ? [p(`${prompt}claude --resume 7c1e0b52`, 'you')] : []), p(`> ${t.about.split('|')[0]}`, 'you'), ...t.did.map((d) => p(d, 'did')), ...(t.now ? [p(t.now)] : []), p('> ', 'you caret'));
   }
   function close() { panel.hidden = true; again.hidden = false; stage.classList.add('bare'); }
   function open(name = 'tabs', focus) {
@@ -96,7 +106,7 @@
       t.ms = still.matches ? CLAUDE.long : performance.now() - began; if (here === t && web.hidden) terminal();
       if (t.ms < CLAUDE.long) return setTimeout(beat, 60);
       t.when = 'now'; t.now = 'It runs at localhost:3000/exports. 12 tests pass.';
-      if (!LISTS.artifacts.rows.some((r) => r.title === MADE.title)) LISTS.artifacts.rows.unshift(tab(MADE.title, '', 'now', MADE.about, MADE.words));
+      if (!LISTS.artifacts.rows.some((r) => r.title === MADE.title)) LISTS.artifacts.rows.unshift(by(MADE.title, tab(MADE.title, '', 'now', MADE.about, MADE.words)));
       if (here === t && panel.hidden) setTimeout(() => { if (here === t && panel.hidden) { web.hidden = false; show(web, MADE); strip.replaceChildren(el('span', 'localhost:3000/exports', 'on')); } }, 500);
     };
     beat();
@@ -145,6 +155,7 @@
     const does = (step, keys, what, f) => { e.preventDefault(); stop(); press(step); f(); strike(keys, typeof what === 'function' ? what() : what); };
     if (cmd && key === 'Enter') return does('gather', '⌘ ↩', marked.size ? 'make the group' : 'mark what matches', () => { gather(); afterwards(); });
     if (cmd && key === 'Backspace') return does('remove', '⌘ ⌫', mode === 'tabs' ? 'pick to close' : 'pick to delete', remove);
+    if (cmd && !e.shiftKey && key.toLowerCase() === 'r' && maker()) { const what = back(); return does('', '⌘ R', what, () => { goBack(); afterwards(); }); } // only where the panel shows it: anywhere else it reloads the page
     if (cmd && key.toLowerCase() === 's') return does('combine', '⌘ S', () => (scope.length ? `start from ${inScope()}` : 'dropped'), pick);
     if (cmd && down && mode === 'artifacts') return does('choose', down > 0 ? '⌘ ↓' : '⌘ ↑', 'scroll the page', () => page.scrollBy({ top: down * 0.8 * page.clientHeight, behavior: still.matches ? 'auto' : 'smooth' }));
     if (e.altKey || cmd || e.shiftKey) return;
@@ -156,11 +167,13 @@
     });
   };
   again.onclick = () => { stop(); press('open'); open('tabs', true); };
+  madeBy.onclick = () => { const what = back(); stop(); goBack(); strike('⌘ R', what); afterwards(); };
 
   // ── watching or driving. The recording plays; any key, or a click in the window, hands the panel over.
   const tour = $('#tour'), live = $('#live'), pause = $('#pause'), say = $('#say'), tall = matchMedia('(max-aspect-ratio: 1/1)'), LIST_OF = { lists: 'artifacts', choose: 'artifacts', remove: 'past' };
   const TAKE = matchMedia('(hover: none)').matches ? 'Tap the window to take over.' : 'Press any key to take over.', YOURS = 'The keys work here as in the app.';
-  let run = 0, recorded = !small.matches && !tall.matches, driving = !recorded; // the recording is wide
+  const films = () => System.name === 'mac' && !small.matches && !tall.matches; // the recording is wide, and of the panel on a Mac
+  let run = 0, recorded = films(), driving = !recorded;
   const stop = () => { run++; press(''); stage.classList.remove('plays'); if (!recorded) { pause.textContent = 'Play'; say.textContent = YOURS; } };
   const part = () => CHAPTERS.findLastIndex(([, from]) => tour.currentTime >= from - 0.02);
   let wanted; // the step asked for before the recording was there
@@ -184,7 +197,7 @@
   pause.onclick = () => { if (!recorded) return pause.textContent === 'Pause' ? stop() : play(); driving ? watch() : tour.paused ? tour.play() : tour.pause(); };
   addEventListener('keydown', (e) => {
     const { key, target } = e, cmd = e.metaKey || e.ctrlKey, control = target.closest?.('a, button');
-    if (e.altKey && !cmd && e.code === 'KeyF') { e.preventDefault(); stop(); driving ? open('tabs', true) : drive(); strike('⌥ F', 'open the panel'); return press('open'); }
+    if (e.altKey && !cmd && ((e.code === 'KeyF' && !e.shiftKey && System.name === 'mac') || (e.code === 'KeyZ' && e.shiftKey))) { e.preventDefault(); stop(); driving ? open('tabs', true) : drive(); strike('⌥ F', 'open the panel'); return press('open'); }
     if (e.isComposing || e.altKey || (driving && (recorded || target === q))) return;
     if (key === ' ' && !control && !driving) { e.preventDefault(); return tour.paused ? tour.play() : tour.pause(); }
     const typed = key.length === 1 && key !== ' ' && !cmd, steers = /^Arrow/.test(key) || (key === 'Enter' && (cmd || !control)) || (cmd && (key === 'Backspace' || key.toLowerCase() === 's'));
@@ -220,9 +233,13 @@
   panel.addEventListener('pointerdown', () => { if (!recorded) stop(); });
   $$('[data-step]').forEach((b) => (b.onclick = () => (recorded ? watch(b.dataset.step) : play(b.dataset.step))));
 
+  // the install command, and after it has been copied the one that comes next
+  let step = 0, later;
+  function install(n = 0) { const { install: lines, needs } = SYSTEMS[System.name]; step = n; $('.cmd code').textContent = lines[n]; $('#needs').textContent = n ? 'and then this one' : needs; $('#copy').textContent = 'Copy'; }
   $('#copy').onclick = async (e) => {
-    try { await navigator.clipboard.writeText($('.cmd code').textContent); e.target.textContent = 'Copied'; } catch { getSelection().selectAllChildren($('.cmd code')); e.target.textContent = 'Press ⌘C'; }
-    setTimeout(() => { e.target.textContent = 'Copy'; }, 1800);
+    clearTimeout(later);
+    try { await navigator.clipboard.writeText($('.cmd code').textContent); e.target.textContent = 'Copied'; } catch { getSelection().selectAllChildren($('.cmd code')); e.target.textContent = `Press ${keys('⌘C')}`; }
+    later = setTimeout(() => install(1 - step), 1800);
   };
 
   $('#send').onclick = async (e) => { // nothing to install on a phone: the link goes to the computer
@@ -232,11 +249,18 @@
     }
   };
 
-  open('artifacts');
-  if (recorded) {
-    live.inert = true; tour.hidden = false; say.textContent = TAKE; pause.textContent = 'Play';
+  let film;
+  function begin() {
+    open('artifacts'); if (!recorded) { live.inert = false; tour.pause(); tour.hidden = true; return still.matches ? stop() : play(); }
+    driving = false; live.inert = true; tour.hidden = false; say.textContent = TAKE; pause.textContent = 'Play';
     // loaded whole: a host that cannot send a part of a file could not jump to a step, and Safari would not play it at all
-    const ready = fetch('tour.mp4').then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => URL.createObjectURL(b)).catch(() => 'tour.mp4').then((src) => { tour.src = src; });
-    if (!still.matches) ready.then(() => { if (!driving && tour.paused) watch(wanted); });
-  } else if (!still.matches) play(); else stop();
+    film ||= fetch('tour.mp4').then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => URL.createObjectURL(b)).catch(() => 'tour.mp4').then((src) => { tour.src = src; });
+    if (!still.matches) film.then(() => { if (!driving && tour.paused) watch(wanted); });
+  }
+  const label = () => {
+    $$('[data-keys]').forEach((k) => { const t = keys(k.dataset.keys).replace(/↩/g, '$&\uFE0E'); k.textContent = small.matches ? t.replace('Backspace', '⌫') : t; });
+    $('#send').textContent = `Send to your ${SYSTEMS[System.name].pc}`; install();
+  };
+  System.onchange(() => { clearTimeout(later); stop(); recorded = films(); driving = !recorded; label(); begin(); });
+  label(); begin();
 }

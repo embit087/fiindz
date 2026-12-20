@@ -1,0 +1,35 @@
+name: It does the wrong thing
+description: A bug, a crash, or the wrong tab
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: A picture helps. Check it for real project names and tokens first.
+      placeholder: I searched for "checkout", pressed Enter, and it opened my tax return.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How do I make it happen here?
+      placeholder: |
+        1. Open three tabs in Windows Terminal
+        2. Press Alt+Shift+Z
+        3. …
+  - type: textarea
+    id: doctor
+    attributes:
+      label: What does `fiindz --doctor` say?
+      description: It shows versions, folders and settings. Take out what you would rather not share.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [macOS, Windows 11, Windows 11 with WSL, Windows 10, Linux]
+    validations:
+      required: true

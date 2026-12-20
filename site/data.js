@@ -1,6 +1,7 @@
 // The sample data of the demo and of the recording. about: what was typed in that session (the first part is the last prompt);
 // a search reads it too.
 const tab = (title, folder, when, now, about, did = []) => ({ title, folder, when, now, about, did });
+const by = (session, t) => ({ ...t, from: session }); // an artifact and the title of the session that made it
 const in1 = (t) => ({ ...t, win: 1 }), in2 = (t) => ({ ...t, win: 2 }), in3 = (t) => ({ ...t, win: 3 }); // three Terminal windows
 const TABS = [
   in1(tab('Checkout retry bug', '~/code/shop', 'working 4m', 'The second attempt no longer charges. Running the payment tests.', 'why do payments fail twice|card charged double stripe', ['Read   src/checkout/retry.ts', 'Edit   src/checkout/retry.ts   +18 -6', 'Run    npm test -- checkout'])),
@@ -29,13 +30,13 @@ const LISTS = {
   groups: { name: 'Groups', ask: 'Which group?', hints: [['↩', 'show only this group']], rows: [
     { ...tab('release', '', '6h ago', 'Release notes 2.4, Dark mode for settings', 'docs version'), of: ['Release notes 2.4', 'Dark mode for settings'] }, { ...tab('database', '', '1d ago', 'Postgres upgrade plan, Rename billing tables', 'postgres migration'), of: ['Postgres upgrade plan', 'Rename billing tables'] }] },
   artifacts: { name: 'Artifacts', ask: 'Which artifact?', hints: [['↩', 'open in the browser'], ['⌘C', 'copy link'], ['⌘↓', 'scroll']], rows: [
-    tab('System architecture', '', '2h ago', 'Every service, store and queue of the shop', 'diagram services gateway billing invoices postgres redis checkout'),
+    by('Why staging went down', tab('System architecture', '', '2h ago', 'Every service, store and queue of the shop', 'diagram services gateway billing invoices postgres redis checkout')),
     tab('Business model', '', '5h ago', 'Where $482k a month comes from and goes', 'revenue margin plans cost profit sankey'),
-    tab('Codebase map', '', '9h ago', 'Folders by size, darker where code changes most', 'treemap imports modules lines'),
-    tab('Checkout sequence', '', '1d ago', 'From Pay to the receipt, with a failed card', 'payments retry charge twice lock error codes'),
-    tab('Billing data model', '', '2d ago', 'Eight tables and the order of the renames', 'invoices payments schema postgres migration'),
-    tab('Reliability', '', '3d ago', '30 days of uptime, incidents and budget', 'error budget sla outage chart'),
-    tab('Spring roadmap', '', '6d ago', 'Five tracks and three promised dates', 'plan quarter gantt')] },
+    by('Slow product page', tab('Codebase map', '', '9h ago', 'Folders by size, darker where code changes most', 'treemap imports modules lines')),
+    by('Checkout retry bug', tab('Checkout sequence', '', '1d ago', 'From Pay to the receipt, with a failed card', 'payments retry charge twice lock error codes')),
+    by('Rename billing tables', tab('Billing data model', '', '2d ago', 'Eight tables and the order of the renames', 'invoices payments schema postgres migration')),
+    by('Why staging went down', tab('Reliability', '', '3d ago', '30 days of uptime, incidents and budget', 'error budget sla outage chart')),
+    by('Release notes 2.4', tab('Spring roadmap', '', '6d ago', 'Five tracks and three promised dates', 'plan quarter gantt'))] },
 };
 
 // How the panel ranks with AI off: whole words from the start, in the title, what was typed, the folder or the recap
