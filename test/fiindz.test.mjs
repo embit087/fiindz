@@ -1,6 +1,6 @@
 // npm test: the command as a new user meets it, in an empty home folder
 import { execFile, execFileSync, spawn } from 'node:child_process';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
@@ -158,6 +158,10 @@ test('the panel takes a link in every list, also while the sessions are still be
   send({ remove: [uuid('e')], mode: 'past' }); assert.match((await until((m) => m.type === 'removed')).why, /it is open; close its tab first/); // one of claude -p, which only a link finds
   assert.equal(await end(), 0);
 });
+test('half an emoji in a title does not reach the panel, where Swift would refuse the whole list', onMac, async (t) => {
+  makeUp(); madeUpTerminal(); write('.claude/sessions/901.json', JSON.stringify({ sessionId: uuid('b'), name: 'Change the roadmap \ud83d', cwd: shop, kind: 'interactive', entrypoint: 'cli', status: 'idle' }));
+  const { send, rows, end } = service(t); send({ id: 1, q: 'roadmap' }); assert.equal((await rows(1, (m) => m.final)).rows[0].title, 'Change the roadmap \ufffd'); await end();
+});
 test('the panel goes on with that session in a new tab', onMac, async (t) => {
   makeUp(); madeUpTerminal();
   const { send, rows: answer, until, end } = service(t);
@@ -204,6 +208,20 @@ test('a session that was in a frame goes on through fiindz, which gives it the l
   assert.match(readFileSync(path.join(home, 'tab.txt'), 'utf8'), new RegExp(`^${there}\\ncd \\S+ && .* frame resume ${uuid('9')}\\n$`));
 });
 
+test('--active lists the projects with changed files, and not the others', async () => {
+  const now = project('now', 'package.json', '{"name":"now"}'), old = project('old', 'package.json', '{"name":"old"}'), list = async (since, ...more) => (await run('--active', since, path.dirname(now), ...more)).out, names = (out) => JSON.parse(out).codebases.map((c) => path.basename(c.path));
+  utimesSync(path.join(old, 'package.json'), new Date('2020-01-01'), new Date('2020-01-01'));
+  const day = names(await list('1d', '--json')); assert.ok(day.includes('now') && !day.includes('old'), String(day)); assert.ok(names(await list('2019-12-01', '--json')).includes('old'));
+  assert.ok((await list('1d', '--path')).split('\n').includes(realpathSync(now))); assert.equal((await run('--active', 'soon')).code, 2);
+});
+test('busy: the sessions that Claude works in now', { skip: WINDOWS && 'done in Windows Terminal, test/windows' }, async (t) => {
+  rmSync(path.join(home, '.claude/sessions'), { recursive: true, force: true }); // those of the tests before this one: a program with the number 901 can be there
+  const claude = path.join(home, 'claude'); symlinkSync(process.execPath, claude); const [works, waits] = [1, 2].map(() => spawn(claude, ['-e', 'setInterval(() => {}, 1000)'])), file = (p) => path.join(home, `.claude/sessions/${p.pid}.json`);
+  t.after(() => [works, waits].forEach((p) => { p.kill(); rmSync(file(p), { force: true }); }));
+  for (const [p, name, status] of [[works, 'Fix the laces', 'busy'], [waits, 'Change the roadmap', 'idle']]) write(`.claude/sessions/${p.pid}.json`, JSON.stringify({ sessionId: uuid('c'), name, cwd: shop, kind: 'interactive', entrypoint: 'cli', status, statusUpdatedAt: Date.now() - 65000 }));
+  const { open, working } = JSON.parse((await run('busy', '--json')).out); assert.deepEqual([open, working.map((s) => [s.pid, s.title, s.cwd])], [2, [[works.pid, 'Fix the laces', shop]]]);
+  const { out } = await run('busy'); assert.match(out, /Fix the laces .* 6\ds/); assert.match(out, /1 of 2 open Claude sessions working/); assert.doesNotMatch(out, /roadmap/);
+});
 test('a server that runs is found by its port, listed and stopped', { timeout: 60000 }, async (t) => {
   const child = spawn(process.execPath, ['-e', "require('http').createServer((q, r) => r.end('ok')).listen(45673, '127.0.0.1', () => console.log('up'))"], { cwd: shop });
   t.after(() => child.kill());
@@ -212,6 +230,7 @@ test('a server that runs is found by its port, listed and stopped', { timeout: 6
   const [row] = JSON.parse((await run('--json', port)).out);
   assert.deepEqual([row?.path, row?.running, row?.pid], [realpathSync(shop), true, child.pid]);
   assert.match((await run('--ls')).out, new RegExp(port));
+  for (const [span, rows] of [['45600-45700', [[45673, realpathSync(shop), child.pid]]], ['45674-45700', []]]) assert.deepEqual(JSON.parse((await run('--dev', span, '--json')).out).filter((r) => r.path.startsWith(realpathSync(home))).map((r) => [r.port, r.path, r.pid]), rows, span);
   await run('--kill', `:${port}`, '--yes'); await ended;
   assert.deepEqual(JSON.parse((await run('--json', port)).out), []);
 });

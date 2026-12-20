@@ -116,7 +116,7 @@ namespace Fiindz {
     int query;           // the newest question; older answers are ignored
     bool moved;          // the highlight was placed by hand, so a late answer must not take it away
     bool goWhenReady, markWhenReady;
-    volatile bool leaving; public bool Leaving { get { return leaving; } }
+    bool leaving;
     public DateTime coming; // until then what was chosen last can bring its window to the front
     bool traced;         // the sessions have been read, so an artifact without one was not made on this computer
     bool sharedToo;      // the question said that other people can open the artifact
@@ -133,14 +133,17 @@ namespace Fiindz {
     static bool Any(Map m, string key) { object v; return m.TryGetValue(key, out v) && v != null; }
 
     public void Open() {
-      text = ""; query = 0; moved = goWhenReady = markWhenReady = leaving = traced = ranked = false; marked.Clear(); problem = ""; asked.Clear(); removing.Clear(); scope.Clear();
+      text = ""; query = 0; moved = goWhenReady = markWhenReady = leaving = traced = ranked = false; marked.Clear(); seen.Clear(); problem = ""; asked.Clear(); removing.Clear(); scope.Clear(); // until the new list is there nothing can be closed: what is on the screen is the one of the last time
       if (mode != Mode.tabs) { mode = Mode.tabs; rows = new List<Row>(); }
       group = null; page = null; working = new Map(); workingNote = "";
       busy = true; note = "reading the open tabs…";
       selected = rows.Count > 0 ? rows[0].id : null;
       var mine = ++opened; // a service from an earlier opening may still be finishing; it must not speak for this one
       try {
-        service = serve(r => { if (opened == mine) { Received(r); changed(); } else if (Str(r, "type") == "went") coming = DateTime.UtcNow.AddSeconds(1); }, () => {
+        service = serve(r => {
+          if (opened == mine) { Received(r); changed(); return; }
+          var said = Str(r, "type"); if (said == "went") coming = DateTime.UtcNow.AddSeconds(1); else if (said == "gone") { coming = DateTime.MinValue; problem = Str(r, "note") ?? "that tab has been closed"; changed(); }
+        }, () => {
           if (opened != mine || !busy || leaving) return;
           busy = false; if (note.EndsWith("…")) note = "fiindz stopped; press " + hotkey + " twice to try again"; changed();
         });
@@ -185,7 +188,7 @@ namespace Fiindz {
     void Received(Map r) {
       switch (Str(r, "type")) {
         case "gone": var was = mode; leaving = false; coming = DateTime.MinValue; Beep(); reopen(); if (was == Mode.frames) Show(was); problem = Str(r, "note") ?? "that tab has been closed"; break;
-        case "went": if (service != null) service.Stop(); break;
+        case "went": coming = DateTime.UtcNow.AddSeconds(1); if (service != null) service.Stop(); break;
         case "grouped": ShowGroup(Str(r, "group")); break;
         case "failed": problem = Str(r, "note") ?? "that did not work"; Beep(); break;
         case "removed": {
@@ -505,8 +508,20 @@ namespace Fiindz {
     [DllImport("user32")] public static extern bool IsChild(IntPtr of, IntPtr h);
     [DllImport("user32")] public static extern IntPtr SetFocus(IntPtr h);
     [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr h);
-    [DllImport("user32")] static extern short GetAsyncKeyState(int key);
-    public static bool Clicked { get { return GetAsyncKeyState(1) != 0 | GetAsyncKeyState(2) != 0; } } // since this was asked the last time
+    // Of a click that is already over, such as a tap on a touchpad, GetAsyncKeyState knows only for the first program that asks, and that can be the
+    // one that was clicked. So while a tab is on its way Windows tells the panel of every press of the mouse, wherever it is.
+    [StructLayout(LayoutKind.Sequential)] struct Told { public ushort page, usage; public uint how; public IntPtr window; }
+    [StructLayout(LayoutKind.Sequential)] struct Spot { public int x, y; }
+    [DllImport("user32")] static extern bool RegisterRawInputDevices(Told[] all, uint n, uint size);
+    [DllImport("user32")] static extern uint GetRawInputData(IntPtr input, uint what, byte[] data, ref uint size, uint head);
+    [DllImport("user32")] static extern bool GetCursorPos(out Spot at);
+    static readonly byte[] raw = new byte[4096];
+    public static void Listen(IntPtr h) { RegisterRawInputDevices(new[] { new Told { page = 1, usage = 2, how = h == IntPtr.Zero ? 1u : 0x100u, window = h } }, 1, (uint)Marshal.SizeOf(typeof(Told))); } // none: no more of it
+    public static bool Pressed(IntPtr input) { // a button went down, and it did not only move
+      uint size = (uint)raw.Length, head = (uint)(8 + 2 * IntPtr.Size); var n = GetRawInputData(input, 0x10000003, raw, ref size, head);
+      return n != uint.MaxValue && n > head + 4 && raw[0] == 0 && (raw[head + 4] & 0x15) != 0;
+    }
+    public static bool Over(IntPtr h) { Spot p; Box r; return GetCursorPos(out p) && GetWindowRect(h, out r) && p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom; }
     [DllImport("user32")] public static extern IntPtr MonitorFromWindow(IntPtr h, int other);
     [DllImport("user32")] public static extern bool GetMonitorInfoW(IntPtr h, ref Monitor m);
     [DllImport("shcore")] public static extern int GetDpiForMonitor(IntPtr h, int kind, out uint x, out uint y);
@@ -552,8 +567,9 @@ namespace Fiindz {
     const string Name = "fiindz panel", SignIn = @"Software\Microsoft\Windows\CurrentVersion\Run";
     static readonly string Me = typeof(App).Assembly.Location, Here = Path.GetDirectoryName(Me);
 
-    // A panel that runs is found by the window that takes its key. The title of that says the key, and what is wrong with it.
-    static IntPtr Running() { var found = IntPtr.Zero; Win32.EnumWindows((h, l) => { if (!Win32.Title(h).StartsWith(Name + "|")) return true; found = h; return false; }, IntPtr.Zero); return found; }
+    // A panel that runs is found by the window that takes its key. The title of that says the key, and what is wrong with it. Any program can give
+    // its window such a title, as a terminal does with what runs in it, so the class has to be one of fiindz.exe too.
+    static IntPtr Running() { var found = IntPtr.Zero; Win32.EnumWindows((h, l) => { if (!Win32.Title(h).StartsWith(Name + "|") || !Win32.Class(h).StartsWith("HwndWrapper[fiindz", StringComparison.OrdinalIgnoreCase)) return true; found = h; return false; }, IntPtr.Zero); return found; }
     static object State() { var at = Running(); var says = at == IntPtr.Zero ? new[] { "", null, null } : Win32.Title(at).Split('|'); return new Map { { "running", at != IntPtr.Zero }, { "hotkey", says[1] }, { "said", says[2] == "" ? null : says[2] } }; }
     static Hotkey Free(string keys) {
       var k = new Hotkey(keys); var at = Running(); if (at != IntPtr.Zero && Win32.Title(at) == Name + "|" + k.name + "|") return k;
@@ -632,7 +648,7 @@ namespace Fiindz {
 
     // ── the panel ──
     static readonly Search search = new Search();
-    static Window window; static IntPtr handle, before; static Pages pages;
+    static Window window; static IntPtr handle, before; static Pages pages; static volatile bool up; // the panel is on the screen, or on its way there
     static T Part<T>(string name) where T : class { return (T)window.FindName(name); }
     static TextBox field; static ListBox list; static bool composing; static string known = ""; static object shown; static string lit, failed; static int told;
 
@@ -648,7 +664,7 @@ namespace Fiindz {
       app.DispatcherUnhandledException += (s, e) => { try { File.AppendAllText(Path.Combine(Here, "errors.txt"), DateTime.Now.ToString("s") + " " + e.Exception + "\r\n"); } catch (IOException) { } e.Handled = true; };
       search.hotkey = hotkey.name; search.close = () => Hide(false); search.reopen = Show; search.resize = Place; search.changed = Draw; search.hold = Hold;
       search.serve = (reply, end) => { if (!File.Exists(script)) throw new FileNotFoundException(script); return new Service(File.Exists(node) ? node : "node.exe", script, reply, end); };
-      Build(); Terminal.InFront = () => { var front = Win32.GetForegroundWindow(); return front == handle ? before : front; }; Terminal.Behind = h => { if (search.Leaving || !Win32.IsWindowVisible(handle)) return false; before = h; return true; }; Answer();
+      Build(); Terminal.InFront = () => { var front = Win32.GetForegroundWindow(); return front == handle ? before : front; }; Terminal.Behind = h => { if (!up) return false; before = h; return true; }; Answer();
 
       var ears = new HwndSource(new HwndSourceParameters(Name + "|" + hotkey.name + "|") { WindowStyle = 0, Width = 0, Height = 0 }); // never shown
       Func<bool> listen = () => Win32.RegisterHotKey(ears.Handle, 1, hotkey.mods | 0x4000, hotkey.key); // once, also when it is held
@@ -676,10 +692,11 @@ namespace Fiindz {
         if (what == 0x112 && (w.ToInt64() & 0xFFF0) == 0xF100) handled = true; // letting go of Alt would open the window menu, and that takes the next key
         else if (what == 8 && Win32.IsChild(handle, w)) window.Dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(Keep));
         else if (what >= 0x200 && what <= 0x20E && pages != null) handled = pages.Mouse(what, w);
+        else if (what == 0xFF) { if (Win32.Pressed(l) && !Win32.Over(handle)) beside = true; if (DateTime.UtcNow > search.coming) Win32.Listen(IntPtr.Zero); }
         return IntPtr.Zero;
       });
       window.Closing += (s, e) => { e.Cancel = true; Hide(true); };
-      window.Deactivated += (s, e) => { var now = DateTime.UtcNow; if (now < held || now < search.coming && !Win32.Clicked) Back(); else Hide(false); };
+      window.Deactivated += (s, e) => { var now = DateTime.UtcNow; if (now < held || now < search.coming) Back(); else Hide(false); };
       // Chinese, Japanese and Korean input takes some keys first (the arrows too): they are for a word only while there is one
       // When there is much to do, Windows hands over a key before the letter of the key before it. WPF takes that letter for one of the second key,
       // and drops it when the box has used that key itself, such as a space. So the letters that wait come first
@@ -789,11 +806,12 @@ namespace Fiindz {
       held = on ? DateTime.MaxValue : DateTime.UtcNow.AddSeconds(.7); Win32.LockSetForegroundWindow(1); if (on) return;
       var end = new DispatcherTimer { Interval = TimeSpan.FromSeconds(.7) }; end.Tick += (s, e) => { end.Stop(); if (DateTime.UtcNow >= held) Win32.LockSetForegroundWindow(2); }; end.Start();
     }
+    static bool beside; // somebody has clicked beside the panel since it was opened
     static void Back() {
       var left = 10; var soon = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) }; soon.Tick += (s, e) => {
         var front = Win32.GetForegroundWindow(); if (front == IntPtr.Zero && --left > 0) return; // it is on its way
         soon.Stop(); if (!window.IsVisible || front == handle) return;
-        if (Win32.Class(front) == "CASCADIA_HOSTING_WINDOW_CLASS") { Win32.LockSetForegroundWindow(2); Terminal.Front(handle); Keyboard.Focus(field); } else Hide(false); // another program: that was a click
+        if (!beside && Win32.Class(front) == "CASCADIA_HOSTING_WINDOW_CLASS") { if (DateTime.UtcNow >= held) before = front; Win32.LockSetForegroundWindow(2); Terminal.Front(handle); Keyboard.Focus(field); } else Hide(false); // that was a click, or it is another program
       }; soon.Start();
     }
 
@@ -807,15 +825,16 @@ namespace Fiindz {
       for (var i = 0; i < 2; i++) Win32.SetWindowPos(handle, (IntPtr)(-1), left, top, w, h, 0x10); // twice: the first time it may come to a screen with another scale, and changes its size by itself
     }
     static void Show() {
-      if (!window.IsVisible) before = Win32.GetForegroundWindow();
-      failed = null; ctrl = 0; var old = Win32.Clicked; Place(); window.Show(); Place();
+      // the tab that was chosen last can come to the front right now, or wait behind the panel from here on
+      if (!window.IsVisible) { before = IntPtr.Zero; up = true; Interlocked.CompareExchange(ref before, Win32.GetForegroundWindow(), IntPtr.Zero); }
+      failed = null; ctrl = 0; beside = false; if (DateTime.UtcNow < search.coming) Win32.Listen(handle); Place(); window.Show(); Place();
       window.Activate(); Win32.SetForegroundWindow(handle); if (Win32.GetForegroundWindow() != handle) Terminal.Front(handle); held = DateTime.MinValue; composing = false; field.Text = known = ""; Keyboard.Focus(field);
       search.Open();
     }
     static void Hide(bool back) { // back: nothing was chosen, so the window from before gets the keyboard again
-      if (!window.IsVisible) return;
+      if (!window.IsVisible) return; up = false;
       if (back && before != IntPtr.Zero) Win32.SetForegroundWindow(before); if (!window.IsVisible) return; // that has hidden it already
-      window.Hide(); search.End(); Part<Border>("Web").Child = null; if (pages != null) pages.Dispose(); pages = null;
+      window.Hide(); Win32.Listen(IntPtr.Zero); search.End(); Part<Border>("Web").Child = null; if (pages != null) pages.Dispose(); pages = null;
       window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => { if (!window.IsVisible) Marshal.CleanupUnusedObjectsInCurrentContext(); })); // nobody types here now
     }
   }

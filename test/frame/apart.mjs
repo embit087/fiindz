@@ -102,13 +102,20 @@ async function outside(url) {
   let said = '';
   for (const s of [c.stdout, c.stderr]) s.on('data', (b) => (said += b));
   const there = await until('the tunnel', () => /https:\/\/[a-z0-9-]+\.trycloudflare\.com/.exec(said)?.[0], 60);
-  await until('an answer from outside', () =>
-    fetch(`${there}/v1/hello`).then(
-      (r) => r.ok,
-      () => false,
-    ),
+  return reached(there);
+}
+// Its name is new, and does not get to every computer in the same second.
+async function reached(link) {
+  await until(
+    'an answer from outside',
+    () =>
+      fetch(new URL('/v1/hello', link)).then(
+        (r) => r.ok,
+        () => false,
+      ),
+    900,
   );
-  return there;
+  return link;
 }
 async function end() {
   if (!APART) {
@@ -134,7 +141,7 @@ async function end() {
 
 async function invite() {
   const ada = someone('ada');
-  ok(await ada.run(['join', JSON.parse(await take(`links-${SERVER}`))[PAIR], '--name', `ada-${PAIR}`]));
+  ok(await ada.run(['join', await reached(JSON.parse(await take(`links-${SERVER}`))[PAIR]), '--name', `ada-${PAIR}`]));
   give(`invite-${PAIR}`, ok(await ada.run(['invite'])).split('\n')[0]);
   log('has an account, and an invitation for Ben');
 }
@@ -184,7 +191,7 @@ async function story() {
   );
   log(`${os.platform()} ${os.arch()}, the shop at ${commit.slice(0, 8)}, and a frame`);
 
-  if (WHO === 'ben') await run('join', await take(`invite-${PAIR}`), '--name', `ben-${PAIR}`);
+  if (WHO === 'ben') await run('join', await reached(await take(`invite-${PAIR}`)), '--name', `ben-${PAIR}`);
   await until(
     `${friend} among the people`,
     async () => {

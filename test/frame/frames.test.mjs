@@ -1143,12 +1143,13 @@ test('a command of a frame holds where it is run: in the code, below it, or with
     ),
     ['node a.mjs /home/ben/x/b.csv', 'cd sub && cat c.csv "/home/ben/my exports/a.csv"'],
   );
-  assert.deepEqual(['a.csv', 'my a.csv', '~/my a.csv', '~/a$b.csv', "it's $5"].map(quoted), [
+  assert.deepEqual(['a.csv', 'my a.csv', '~/my a.csv', '~/a$b.csv', "it's $5", 'sale !now.csv'].map(quoted), [
     'a.csv',
     '"my a.csv"',
     '~/"my a.csv"',
     "~/'a$b.csv'",
     "'it'\\''s $5'",
+    "'sale !now.csv'",
   ]);
   const root = ada.at('code', 'shop');
   ada.put('code/shop/sub/c.csv', '1\n');

@@ -758,7 +758,7 @@ test('make and share without saying what or to whom: the form, and then what cam
       return { ...d, out: () => n };
     },
     draft = async () => {
-      const { s, row, t } = await app.chosen({});
+      const { row, t } = await app.chosen({});
       return app.makeDraft([row], t, { said: { title: 'Something else', purpose: 'Only to see' }, fresh: true });
     },
     n = app.frames.list().length;

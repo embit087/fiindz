@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { ask, at, CLAUDE, fiindz, inFront, json, keys, named, panel, plain, run, shell, shot, sleep, stage, terminals, type, until } from './stage.mjs';
 

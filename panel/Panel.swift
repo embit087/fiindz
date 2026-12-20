@@ -226,6 +226,7 @@ final class Search: ObservableObject {
 
   func open() {
     text = ""; query = 0; moved = false; goWhenReady = false; markWhenReady = false; leaving = false; traced = false; ranked = false; marked = []; problem = ""; asked = []; removing = []; scope = []
+    seen = [:] // until the new list is there nothing can be closed: macOS gives the number of a closed tab to the next one
     if mode != .tabs { mode = .tabs; rows = [] }
     group = nil; page = nil; working = [:]; workingNote = ""
     busy = true; note = "reading the open tabs…"
@@ -761,6 +762,7 @@ final class Pages: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
   }
   private(set) var view: Quiet?
   private var wanted: Page?, shown: Page?, drawn: Page?, next: DispatchWorkItem?, late: DispatchWorkItem?, ours = false
+  private var presses: Any?, pressed = Date.distantPast // the last click on the page that is shown
   var dir = "", left: () -> Void = {}, loaded: () -> Void = {}
   static let ground = Color(red: 0x26 / 255, green: 0x2b / 255, blue: 0x38 / 255) // of our own pages about frames (lib/frame/beside.mjs)
 
@@ -787,7 +789,7 @@ final class Pages: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
         guard let self, let view = self.view, let url = URL(string: "page://\(page.id.lowercased())/index.html") else { return }
         guard let rules = Pages.rules else { return } // without the rules nothing is shown
         if self.shown == nil { view.configuration.userContentController.add(rules) }
-        self.shown = page; self.drawn = nil; self.dir = dir
+        self.shown = page; self.drawn = nil; self.dir = dir; self.pressed = .distantPast
         view.setValue(!dark, forKey: "drawsBackground")
         view.load(URLRequest(url: url))
       }
@@ -801,12 +803,18 @@ final class Pages: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
     c.websiteDataStore = .nonPersistent()
     c.mediaTypesRequiringUserActionForPlayback = .all
     c.preferences.javaScriptCanOpenWindowsAutomatically = false
+    // no calls to other computers: the rules do not cover them, and macOS would ask whether the panel may look for devices on the network
+    if c.preferences.responds(to: Selector(("_setPeerConnectionEnabled:"))) { c.preferences.setValue(false, forKey: "peerConnectionEnabled") }
     c.setURLSchemeHandler(self, forURLScheme: "page")
     // what claude.ai offers a page (saved data, connectors) is not here: it finds nothing instead of failing
     c.userContentController.addUserScript(WKUserScript(source: "window.claude ||= { use: async () => null }", injectionTime: .atDocumentStart, forMainFrameOnly: false))
     let v = Quiet(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: c)
     v.navigationDelegate = self
     v.pageZoom = 0.7
+    presses = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] e in
+      if let self, let v = self.view, e.window == v.window, v.bounds.contains(v.convert(e.locationInWindow, from: nil)) { self.pressed = Date() }
+      return e
+    }
     view = v
     return v
   }
@@ -821,6 +829,8 @@ final class Pages: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
   }
   func drop() {
     next?.cancel(); late?.cancel(); late = nil; view?.stopLoading(); view?.removeFromSuperview(); view = nil
+    if let presses { NSEvent.removeMonitor(presses) }
+    presses = nil
     wanted = nil; shown = nil; drawn = nil; ours = false
   }
   func scroll(_ by: Double) { view?.evaluateJavaScript("scrollBy({ top: innerHeight * \(by), behavior: 'smooth' })") }
@@ -829,9 +839,12 @@ final class Pages: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
     let url = task.request.url!, root = URL(fileURLWithPath: dir).resolvingSymlinksInPath()
     let name = url.path.isEmpty || url.path == "/" ? "index.html" : String(url.path.dropFirst())
     let file = root.appendingPathComponent(name).standardizedFileURL.resolvingSymlinksInPath()
-    let data = file.path.hasPrefix(root.path + "/") ? try? Data(contentsOf: file) : nil
+    // the page from before still runs for a moment, and is not told what is in this one
+    let data = url.host == shown?.id.lowercased() && file.path.hasPrefix(root.path + "/") ? try? Data(contentsOf: file) : nil
     let type = file.pathExtension == "html" ? "text/html; charset=utf-8" : UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-    task.didReceive(HTTPURLResponse(url: url, statusCode: data == nil ? 404 : 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": type, "Content-Length": "\(data?.count ?? 0)", "Cache-Control": "no-store"])!)
+    // the rules above do not know every kind of connection (WebTransport), this one is about all of them
+    let own = "connect-src page: data: blob:"
+    task.didReceive(HTTPURLResponse(url: url, statusCode: data == nil ? 404 : 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": type, "Content-Length": "\(data?.count ?? 0)", "Cache-Control": "no-store", "Content-Security-Policy": own])!)
     task.didReceive(data ?? Data())
     task.didFinish()
   }
@@ -840,7 +853,9 @@ final class Pages: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
     let scheme = a.request.url?.scheme ?? ""
     if scheme == "page" || (a.targetFrame?.isMainFrame == false && ["about", "blob", "data"].contains(scheme)) { return decisionHandler(.allow) }
     decisionHandler(.cancel)
-    if a.navigationType == .linkActivated, ["http", "https", "mailto"].contains(scheme), let url = a.request.url { left(); NSWorkspace.shared.open(url) }
+    // to WebKit a click that a script makes is one too, so somebody has to have clicked the page, and one click opens one address
+    guard a.navigationType == .linkActivated, pressed.timeIntervalSinceNow > -5, ["http", "https", "mailto"].contains(scheme), let url = a.request.url else { return }
+    pressed = .distantPast; left(); NSWorkspace.shared.open(url)
   }
   func webView(_ v: WKWebView, didCommit n: WKNavigation!) { if !ours { reveal(v) } } // an artifact may go on loading for a while
   func webView(_ v: WKWebView, didFinish n: WKNavigation!) { loaded(); drawn = shown; reveal(v) }
@@ -971,7 +986,7 @@ final class App: NSObject, NSApplicationDelegate {
 
     panel.onResign = { [weak self] in self?.hide() }
     panel.onKey = { [weak self] e in
-      guard let self, e.modifierFlags.intersection([.command, .option, .control]) == .command, let c = e.charactersIgnoringModifiers else { return false }
+      guard let self, e.modifierFlags.intersection([.command, .option, .control]) == .command, let key = e.charactersIgnoringModifiers, let c = key.allSatisfy(\.isASCII) ? key : e.characters else { return false } // ⌘M, where the key writes ь
       if let n = Int(c), n >= 1 { self.search.go(index: n - 1); return true }
       if c == "\r" { self.search.split(); return true }
       if self.search.mode.wide, e.keyCode == kVK_DownArrow || e.keyCode == kVK_UpArrow { self.search.pages.scroll(e.keyCode == kVK_DownArrow ? 0.8 : -0.8); return true }
@@ -1042,6 +1057,7 @@ if let at = CommandLine.arguments.firstIndex(of: "--split") {
   exit(0)
 }
 
+signal(SIGPIPE, SIG_IGN) // fiindz has ended, and something is written to it
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let delegate = App()

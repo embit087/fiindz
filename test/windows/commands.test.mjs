@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { before, describe, test } from 'node:test';
-import { BIN, at, CONFIG, fiindz, forget, MADE, portOpen, programs, run, serve, sessions, shell, shells, shot, stage, TOOLS } from './stage.mjs';
+import { BIN, at, CONFIG, fiindz, forget, MADE, portOpen, programs, run, serve, sessions, shell, shells, shot, stage, TOOLS, until } from './stage.mjs';
 
 before(async () => { await stage(); await fiindz('--panel', 'off'); await sessions(); await fiindz('--kill', ':4310', '--yes'); await serve('shop', 4310); await fiindz('--reindex'); }, { timeout: 300000 });
 const lines = (r) => r.out.trim().split(/\r?\n/);
@@ -48,6 +48,12 @@ for (const [name, sh] of Object.entries(shells)) describe(name, () => {
     for (const pid of tree) assert.throws(() => process.kill(pid, 0), `${pid} still runs`);
     await serve('shop', 4310);
   });
+});
+test('a number is one of the list in the same PowerShell, although npm puts a cmd of its own in between', { timeout: 120000 }, async () => {
+  const listed = path.join(MADE, 'listed'), go = path.join(MADE, 'go'); forget(listed, go);
+  const first = shells.PowerShell(`fiindz.cmd --dev 4310; New-Item '${listed}' | Out-Null; while (!(Test-Path '${go}')) { Start-Sleep -Milliseconds 100 }; fiindz.cmd --kill 1`); await until('the first list', () => existsSync(listed));
+  const other = await shells.PowerShell(`fiindz.cmd --active 1d '${at('Müller café')}'`); assert.match(other.out, /#1 .*Müller/); writeFileSync(go, '');
+  const r = await first; assert.equal(r.code, 2, r.out + r.err); assert.match(r.out, /#1 .*:4310.*[\s\S]*#1 .*:4310/); forget(listed, go);
 });
 test('--doctor', async () => {
   const { out } = await fiindz('--doctor');

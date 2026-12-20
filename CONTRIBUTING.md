@@ -1,6 +1,6 @@
 # Working on fiindz
 
-Bug reports, small fixes and "it broke on my machine" are all welcome. For anything larger, open an issue first, so that nobody writes a week of code for a no.
+Bug reports, small fixes and "it broke on my machine" are all welcome. A hole that others could use goes [here](SECURITY.md) instead. For anything larger, open an issue first, so that nobody writes a week of code for a no.
 
 ```sh
 git clone https://github.com/embit087/fiindz && cd fiindz
@@ -31,7 +31,7 @@ The Windows part is C# 5, because that is what the compiler in every Windows spe
 
 ## Tests
 
-`npm test` runs on macOS, Linux and Windows: an empty home folder, made-up projects and sessions, a real server, and a stand-in for OpenAI, Gemini and Jev that writes down what it is sent. Frames have two made-up people, Ada and Ben, with accounts, data and opinions of their own; `test/frame/made-up/` is where they live. If your change sends something new, `test/ai.test.mjs` and the table in the manual have to know about it.
+`npm test` runs on macOS, Linux and Windows: an empty home folder, made-up projects and sessions, a real server, and a stand-in for OpenAI, Gemini and Jev that writes down what it is sent. Frames have two made-up people, Ada and Ben, with accounts, data and opinions of their own; `test/frame/made-up/` is where they live. If your change sends something new, `test/ai.test.mjs` and the table in the manual have to know about it. `test/careful.test.mjs` has the names, scripts and pages that want to be more than that: put yours there when you find one.
 
 `npm run test:windows` and `npm run test:mac` are the big ones. They open Windows Terminal or Terminal with made-up Claude Code sessions, press the real keys, and save a picture of every step. They take the screen, the keyboard and your settings of Claude Code, and the Windows one closes every tab it finds, so both refuse to start unless `CI` is set. Do that only in a virtual machine you do not love, or let GitHub do it: all of this runs on every push, on macOS, Ubuntu, Windows Server 2025 and Windows 11, with Node 20 and the current LTS. The pictures are attached to each run. What those machines cannot show is a Windows that asks before something runs as administrator, because on them everything does. If your change is about that, please try it on your own.
 

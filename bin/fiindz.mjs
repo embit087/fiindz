@@ -8,7 +8,7 @@
 
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,8 +16,9 @@ import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { decide, SERVICES } from '../lib/ask.mjs';
-import { aiForFrames, aiOff as offInSettings, askedOf, CACHE_DIR, CONFIG_DIR, CONFIG_FILE, decider as whoDecides, expand, keep, keyFor, KEYS, noMark, readJSON, settings, writeJSONAtomic } from '../lib/config.mjs';
-import { commandOf, cwdOf, LINUX, listening, processes } from '../lib/linux.mjs';
+import { aiForFrames, aiOff as offInSettings, aiOn, askedOf, CACHE_DIR, CONFIG_DIR, CONFIG_FILE, decider as whoDecides, expand, keep, keyFor, KEYS, noMark, readJSON, settings, writeJSONAtomic } from '../lib/config.mjs';
+import { alone, real } from '../lib/frame/text.mjs';
+import { commandOf, cwdOf, LINUX, listening, processes, startOf } from '../lib/linux.mjs';
 import * as win from '../lib/win.mjs';
 import { artifactIn, closeTabs, focusTab, inUtf8, listSessions, listTabs, listWindows, makers, named, nameGroup, openSessions, otherWords, rankByDecisions, rankByWords, rankGroups, runInNewTab, showGroup, shq, splitTabs, tabsBehind, tilde, transcriptOf, trashSessions, workingSessions } from '../lib/tty.mjs';
 import { startFrom } from '../lib/scope.mjs';
@@ -70,6 +71,7 @@ function parseArgs(list) {
   if (WINDOWS) list = list.map((a) => a.replace(/(?<=.)"$/, '')); // "C:\my shop\" arrives as C:\my shop"
   for (let i = 0; i < list.length; i++) {
     const a = list[i];
+    if (a === '--') { f.words = list.slice(i + 1); rest.push(...f.words); break; } // what comes after it is no option
     const actEq = a.match(/^--(?:active|recent)=(.*)$/);
     if (a === '--active' || a === '--recent' || a === '-r' || actEq) {
       // --active [PERIOD] [DIR]; the folder comes from the positionals
@@ -132,6 +134,9 @@ function parseArgs(list) {
   return { flags: f, rest };
 }
 
+// A word that looks like an option and is none: --no-ia must not become a search that goes to a model.
+const notAnOption = (words, f) => { const w = words.slice(0, words.length - (f.words?.length || 0)).find((x) => /^--?[a-z][\w-]*(?:=.*)?$/i.test(x)); return w && `there is no option ${w}; fiindz --help has all of them, and to search for it: -- ${w}`; };
+
 process.argv.splice(2, Infinity, ...win.unquoted(process.argv.slice(2)));
 const { flags, rest: positional } = parseArgs(process.argv.slice(2));
 
@@ -142,14 +147,17 @@ const paint = (code) => (s) => (COLOR ? `\x1b[${code}m${s}\x1b[0m` : String(s));
 const dim = paint('2'), bold = paint('1'), green = paint('32'), yellow = paint('33'), cyan = paint('36'), red = paint('31');
 const ERR_TTY = !!process.stderr.isTTY;
 
-function status(msg) { if (ERR_TTY && !flags.quiet) process.stderr.write(`\r\x1b[2K\x1b[2m${msg}\x1b[0m`); }
+// A name, a title or a script in a package.json can have sequences in it that move the cursor or write to the clipboard. Colors are ours.
+const shown = (s) => String(s).replace(/\x1b(?!\[[\d;]*m)|[\x00-\x08\x0b-\x1a\x1c-\x1f\x7f-\x9f]/g, '');
+if (!flags.json) for (const to of ['log', 'error']) { const print = console[to]; console[to] = (...all) => print(...all.map((s) => (typeof s === 'string' ? shown(s) : s))); }
+function status(msg) { if (ERR_TTY && !flags.quiet) process.stderr.write(`\r\x1b[2K\x1b[2m${shown(msg)}\x1b[0m`); }
 function clearStatus() { if (ERR_TTY && !flags.quiet) process.stderr.write('\r\x1b[2K'); }
 const warned = new Set();
 function warn(msg) {
   if (flags.quiet || warned.has(msg)) return;
   warned.add(msg);
   clearStatus();
-  process.stderr.write(ERR_TTY ? `\x1b[33mfiindz: ${msg}\x1b[0m\n` : `fiindz: ${msg}\n`);
+  process.stderr.write(ERR_TTY ? `\x1b[33mfiindz: ${shown(msg)}\x1b[0m\n` : `fiindz: ${shown(msg)}\n`);
 }
 
 const ANSI = /\x1b\[[0-9;]*m/g;
@@ -182,7 +190,7 @@ function fitted(text, width = process.stdout.columns) {
   return out.join('\n');
 }
 function truncate(s, max) {
-  s = String(s);
+  s = shown(s);
   if (strWidth(s) <= max) return s;
   let out = '', w = 0;
   for (const ch of s) { const cw = charWidth(ch.codePointAt(0)); if (w + cw > max - 1) break; out += ch; w += cw; }
@@ -190,7 +198,7 @@ function truncate(s, max) {
 }
 // Keep the end, which is the informative part of a path: …/billing/invoice-api-next
 function truncateLeft(s, max) {
-  s = String(s);
+  s = shown(s);
   if (strWidth(s) <= max) return s;
   const chars = [...s];
   let out = '', w = 0;
@@ -236,11 +244,15 @@ const codeFolders = () => ['C', 'D', 'E'].flatMap((d) => ['dev', 'code', 'src', 
 function loadConfig() {
   const def = { roots: ['~', ...(WINDOWS ? codeFolders() : [])], exclude: ['~/go/pkg'], aliases: {}, model: DEFAULT_MODEL, ai: false, resumeArgs: [] };
   if (!existsSync(CONFIG_FILE)) {
-    try { mkdirSync(CONFIG_DIR, { recursive: true }); writeFileSync(CONFIG_FILE, JSON.stringify(def, null, 2) + '\n'); } catch {}
+    try { mkdirSync(CONFIG_DIR, { recursive: true }); writeFileSync(CONFIG_FILE, JSON.stringify(def, null, 2) + '\n', { flag: 'wx' }); } catch {}
     return { ...def };
   }
   const { c, wrong } = settings();
   if (wrong) warn(`${wrong}. fiindz goes on without it`);
+  for (const k of ['roots', 'exclude', 'skipDirs', 'languages', 'resumeArgs']) {
+    if (typeof c[k] === 'string') c[k] = [c[k]];
+    else if (c[k] !== undefined && !(Array.isArray(c[k]) && c[k].every((x) => typeof x === 'string'))) { warn(`"${k}" in ${tilde(CONFIG_FILE)} has to be a list of texts, as in ["…"]. fiindz goes on without it`); delete c[k]; }
+  }
   return { ...def, ...c, aliases: { ...(c.aliases || {}) } };
 }
 // Nothing goes to a model until the person has turned it on (fiindz --ai on), also when a key is there.
@@ -256,7 +268,7 @@ function aiSettings(cfg) {
     source,
     model: SERVICES[id] && !SERVICES[id].writes ? SERVICES[id].model : process.env.FIINDZ_MODEL || cfg.model || DEFAULT_MODEL,
     effort: cfg.reasoningEffort || 'low',
-    why: !SERVICES[id] ? `"aiWith" in the config has to be ${Object.keys(SERVICES).join(', ').replace(/,([^,]*)$/, ' or$1')}, and not ${id}` : off ? 'fiindz --ai on says what it sends and turns it on' : !key ? problem || `no key: set "${named}" in the config or ${shared}` : null,
+    why: !SERVICES[id] ? `"${typeof cfg.ai === 'string' ? 'ai' : 'aiWith'}" in the config has to be ${Object.keys(SERVICES).map((x) => `"${x}"`).join(', ').replace(/,([^,]*)$/, ' or$1')}, and not "${id}"` : off ? 'fiindz --ai on says what it sends and turns it on' : !key ? problem || `no key: set "${named}" in the config or ${shared}` : null,
   };
 }
 
@@ -603,7 +615,7 @@ async function buildIndex(cfg, quiet = false) {
   // README headings make descriptions searchable ("northern lights shop" → nl-shop-next)
   await pMap(entries, 64, async (e) => { if (e.kinds.length) { const h = await readHeading(e.path); if (h) e.title = h; } });
   const idx = { version: INDEX_VERSION, builtAt: Date.now(), ms: Date.now() - t0, roots, files: files.length, entries };
-  await writeJSONAtomic(INDEX_FILE, JSON.stringify(idx));
+  try { writeJSONAtomic(INDEX_FILE, JSON.stringify(idx)); } catch (e) { warn(`${tilde(CACHE_DIR)} cannot be written (${e.code || e.message}), so the next run looks through your folders again`); }
   if (!quiet) clearStatus();
   return idx;
 }
@@ -684,7 +696,10 @@ function staticForPort(idx, port) {
 
 const STOP = new Set(['the', 'a', 'an', 'for', 'of', 'my', 'our', 'project', 'repo', 'codebase', 'code', 'where', 'is',
   'which', 'one', 'that', 'with', 'on', 'in', 'to', 'and', 'folder', 'dir', 'path', 'find', 'me', 'thing', 'running']);
-const tokens = (q) => loose(q).replace(/\bnext\.js\b/g, 'nextjs').split(/[^\p{L}\p{N}]+/u).filter((t) => t && !STOP.has(t));
+function tokens(q) {
+  const all = loose(q).replace(/\bnext\.js\b/g, 'nextjs').split(/[^\p{L}\p{N}]+/u).filter(Boolean), telling = all.filter((t) => !STOP.has(t));
+  return telling.length ? telling : all; // a project can be called "code"
+}
 
 // The word "nextjs" (or "next.js") is a filter: only Next.js apps, whatever their folder is called.
 const onlyNext = (q) => tokens(q).includes('nextjs');
@@ -860,7 +875,7 @@ async function titleHints(dir) {
   const hints = {};
   for (const f of ['README.md', 'readme.md', 'Readme.md', 'README.MD']) {
     try {
-      const h = firstHeading(await fs.readFile(path.join(dir, f), 'utf8'));
+      const h = firstHeading((await fs.readFile(path.join(dir, f), 'utf8')).slice(0, 65536));
       if (h) { hints.readme = h; break; }
     } catch {}
   }
@@ -881,6 +896,7 @@ async function titleHints(dir) {
 // muller-shop-next under …/shop/ → "Müller" (spelling borrowed from the README heading)
 function heuristicName(dir, hints = {}) {
   const base = path.basename(dir);
+  if (!base) return dir; // a container can have been started in /
   const parents = new Set(dir.split(path.sep).slice(-4, -1).map(loose));
   const toks = base.split(/[-_.\s]+/).filter(Boolean);
   let kept = toks.filter((t) => !TECH.has(t.toLowerCase()));
@@ -940,7 +956,7 @@ async function learnNames(paths, ctx) {
     const name = String(n.name || '').trim().slice(0, 40);
     if (item && name) names[item.dir] = { name, model: ctx.ai.model, at: new Date().toISOString() };
   }
-  await writeJSONAtomic(NAMES_FILE, names);
+  writeJSONAtomic(NAMES_FILE, names);
 }
 
 // ───────────────────────── context ─────────────────────────
@@ -984,14 +1000,16 @@ function makeCtx(cfg) {
 
 // ───────────────────────── resolvers ─────────────────────────
 
+const there = (r) => existsSync(r.path); // it can have been moved or deleted since the index was made
+
 async function resolvePort(port, ctx) {
   const [live] = await Promise.all([liveForPort(port), ctx.index()]);
   let idx = await ctx.index();
-  let stat = staticForPort(idx, port);
+  let stat = staticForPort(idx, port).filter(there);
   if (!live.length && !stat.some((s) => s.best.weight >= STRONG) && ctx.age() > INDEX_RETRY_AGE) {
     status(`:${port} is not in the index yet; re-scanning …`);
     idx = await ctx.rebuild();
-    stat = staticForPort(idx, port);
+    stat = staticForPort(idx, port).filter(there);
   }
   const rows = [];
   const seen = new Set();
@@ -1011,9 +1029,10 @@ async function resolvePort(port, ctx) {
 }
 
 async function resolveQuery(q, ctx) {
-  const idx = await ctx.index();
-  let res = searchIndex(idx, q, ctx.names);
-  if (!res.length) res = typoSearch(idx, q);
+  const idx = await ctx.index(), known = searchIndex(idx, q, ctx.names);
+  let res = known.filter(there);
+  if (known.length && !res.length && ctx.age() > INDEX_RETRY_AGE) { status('it is not where it was; re-scanning …'); res = searchIndex(await ctx.rebuild(), q, ctx.names).filter(there); }
+  if (!res.length) res = typoSearch(await ctx.index(), q).filter(there);
   const live = await ctx.live();
   const liveBy = new Map();
   for (const l of live) if (l.path && l.port < 49152) { if (!liveBy.has(l.path)) liveBy.set(l.path, []); liveBy.get(l.path).push(l); }
@@ -1034,10 +1053,11 @@ async function resolveQuery(q, ctx) {
 
 async function resolvePathInput(input, ctx) {
   const abs = fullPath(input);
-  const root = findRoot(abs) || abs;
+  if (!existsSync(abs)) return [];
+  const root = findRoot(abs) || abs, itself = real(root); // what runs there says where it really is, also behind a link
   const e = (await ctx.entry(root)) || (await scanDir(root));
   const base = { ...e, path: root, isProject: !!findRoot(abs) || e.kinds?.length > 0 };
-  const live = (await ctx.live()).filter((l) => l.path === root);
+  const live = (await ctx.live()).filter((l) => l.path === root || l.path === itself).map((l) => ({ ...l, path: root }));
   const rows = [];
   const seen = new Set();
   for (const l of live) {
@@ -1153,14 +1173,20 @@ function runningTable(rows) {
 
 // "open: fiindz -o 1,3 · kill: fiindz -k 1,3" built from the list's own numbers.
 // fish and bash read an unquoted # as a comment.
+let kept = true;
 function killHint(nums) {
-  if (!nums.length) return '';
+  if (!nums.length || !kept) return '';
   const pick = nums.slice(0, 2).join(',');
   return `open: fiindz -o ${pick} · kill: fiindz -k ${pick}  (with #, quote it: '${nums.slice(0, 2).map((n) => `#${n}`).join(',')}')`;
 }
 
-// The last numbered list, so `fiindz -k 2,5` / `fiindz -o 2,5` mean the #2 and #5 you just saw.
+// The last numbered list, so `fiindz -k 2,5` / `fiindz -o 2,5` mean the #2 and #5 you just saw: the last one of the same shell, or else the
+// last of all, because a script or an agent starts a new shell for every command. A shell is its number and when it began: the next one gets
+// the number of one that has ended, on Windows within seconds.
+let shell;
+const whose = () => (shell ||= (WINDOWS ? win.shellAbove() : LINUX ? Promise.resolve(startOf(process.ppid)) : sh('ps', ['-o', 'lstart=', '-p', String(process.ppid)])).then((began) => (String(began).trim() ? `${WINDOWS ? '' : `${process.ppid} `}${String(began).trim()}` : ''), () => ''));
 async function saveList(cmd, rows) {
+  const me = await whose();
   const data = {
     at: Date.now(), cmd,
     rows: rows.map((r) => ({
@@ -1168,9 +1194,14 @@ async function saveList(cmd, rows) {
       live: (r.liveList || (r.live ? [r] : [])).map((l) => ({ pid: l.pid, port: l.port, container: l.container || null })),
     })),
   };
-  try { await writeJSONAtomic(LAST_LIST_FILE, JSON.stringify(data)); } catch {}
+  try {
+    alone(LAST_LIST_FILE, () => {
+      const before = Object.entries(readJSON(LAST_LIST_FILE, null)?.shells || {}).filter(([s]) => s !== me).sort(([, a], [, b]) => b.at - a.at).slice(0, 19);
+      writeJSONAtomic(LAST_LIST_FILE, JSON.stringify({ ...data, shells: { ...Object.fromEntries(before), ...(me && { [me]: data }) } }));
+    });
+  } catch (e) { kept = false; warn(`this list cannot be kept (${e.code || e.message}), so its numbers are none for -k and -o`); }
 }
-const loadList = () => { const j = readJSON(LAST_LIST_FILE, null); return j && Array.isArray(j.rows) ? j : null; };
+async function loadList() { const me = await whose(), j = readJSON(LAST_LIST_FILE, null), own = (me && j?.shells?.[me]) || j; return own && Array.isArray(own.rows) ? own : null; }
 
 function emptyMessage(parsed, ctx) {
   const where = (ctx.cfg.roots || ['~']).join(', ');
@@ -1178,6 +1209,7 @@ function emptyMessage(parsed, ctx) {
     return `${yellow('nothing found')} for :${parsed.port}. No process is listening on it and no project under ${where} sets it.\n` +
       dim('  try: fiindz --reindex   ·   add folders to "roots" in ' + (WINDOWS ? tilde(CONFIG_FILE) : '~/.config/fiindz/config.json'));
   }
+  if (parsed.type === 'path') return `${yellow('no such folder')}: ${tilde(fullPath(parsed.path))}`;
   return `${yellow('no project matches')} "${parsed.raw}".` + (ctx.ai.enabled ? '' : dim('  (fiindz --ai on lets a model read looser descriptions)'));
 }
 
@@ -1185,7 +1217,7 @@ function emptyMessage(parsed, ctx) {
 // seldom UTF-8. Git Bash does read UTF-8.
 async function printPaths(lines) {
   const bytes = WINDOWS && !process.stdout.isTTY && !process.env.MSYSTEM && /[^\x00-\x7f]/.test(lines.join()) && await win.encoded(lines).catch(() => null);
-  if (bytes) process.stdout.write(bytes); else for (const l of lines) console.log(l);
+  if (bytes) process.stdout.write(bytes); else for (const l of lines) process.stdout.write(`${process.stdout.isTTY ? shown(l) : l}\n`); // for a program exactly as it is called
 }
 const toJSON = (r) => ({
   name: r.display || null, path: r.path || null, port: r.port ?? null, running: !!r.live, pid: r.pid ?? null,
@@ -1197,7 +1229,7 @@ const toJSON = (r) => ({
 
 async function runOnce(input, ctx, opts = flags) {
   const out = await resolve(input, ctx);
-  if (!out) return false;
+  if (!out) { if (opts.json) console.log('[]'); return false; }
   const { parsed, results } = out;
   await nameRows(results.slice(0, opts.all ? results.length : MAX_ROWS), ctx);
   if (opts.json) console.log(JSON.stringify(results.map(toJSON), null, 2));
@@ -1290,7 +1322,15 @@ function ancestorsOf(pid, procs) {
 const exeName = (cmd) => (WINDOWS ? win.bare(win.argsOf(cmd)[0]) : path.basename(String(cmd).split(/\s+/)[0] || '').replace(/^-/, ''));
 const LAUNCHER = /^(node|nodejs|npm|npx|pnpm|pnpx|yarn|bun|bunx|deno|tsx|ts-node|nodemon|vite|next|next-server|wrangler|workerd|esbuild|turbo|concurrently|python[\d.]*|uv|uvicorn|gunicorn|flask|ruby|rails|puma|air)$/i;
 const SHELL_RUN = WINDOWS ? [/^(sh|bash|dash|zsh|cmd)$/i, /\s[-/]c\s/i] : [/^(sh|bash|dash|zsh)$/, /\s-c\s/]; // a shell that was started for one command
-const AGENTISH = /\b(claude|codex|cursor|copilot|code-server|vscode|electron)\b/i;
+// What starts servers without being a part of them: a coding agent, an editor, a notebook, what keeps other programs running. Many are scripts of
+// node or python themselves. Their names count as the name of a program, a script or a package, not somewhere in a path: a project may be called claude-notes.
+const AGENT = /^(?:claude|codex|cursor|copilot|gemini|qwen|grok|kimi|aider|amp|cline|kilo(?:code)?|opencode|openclaw|crush|goose|droid|auggie|junie|kiro|windsurf|openhands|interpreter|vscode|code|electron|jupyter\w*|ipykernel\w*|ipython|supervisord|pm2)(?:[-_](?:cli|code|agent|server|launcher|lab|notebook|chat|tunnel))?(?:-?\d[\d.]*)?$/i;
+const EDITOR = /\/\.?(?:vscode|cursor|windsurf|kiro|code)-server(?:-[\w.]+)?\/|\/(?:cursor-agent|claude-code|gemini-cli|codex-cli|qwen-code|copilot-cli|kiro-cli)\/|\/(?:Cursor|Windsurf|Kiro|Claude|Codex|Zed|VSCodium|Electron|Visual Studio Code[^/]*)\.app\/|\/(?:cursor|windsurf|kiro|Microsoft VS Code[^/]*)\/resources\/app\//i;
+function agentish(cmd) {
+  const words = (WINDOWS ? win.argsOf(cmd) : String(cmd).split(/\s+/)).filter((w) => !w.startsWith('-')).slice(0, 4).map(slashes);
+  const names = (w) => [w.split('/').pop().replace(/\.(?:exe|cmd|[cm]?js|ts|py)$/i, ''), ...[...w.matchAll(/(?:node_modules|site-packages)\/(?:@[^/]+\/)?([^/]+)/g)].map((m) => m[1])];
+  return EDITOR.test(words.slice(0, 2).join(' ')) || words.some((w) => names(w).some((n) => AGENT.test(n)));
+}
 
 // A dev server is a small tree (npm run dev → node next dev → next-server). Stopping only the
 // listener leaves npm behind, so climb from it through launcher parents and take that whole
@@ -1298,7 +1338,7 @@ const AGENTISH = /\b(claude|codex|cursor|copilot|code-server|vscode|electron)\b/
 function serverTree(pid, procs, mine) {
   let top = procs.get(pid);
   if (!top) return { top: null, pids: [pid] };
-  const climbable = (p, from) => p && number(p.pid) > 1 && !mine.has(p.pid) && p.uid === from.uid && LAUNCHER.test(exeName(p.cmd)) && !AGENTISH.test(p.cmd);
+  const climbable = (p, from) => p && number(p.pid) > 1 && !mine.has(p.pid) && p.uid === from.uid && LAUNCHER.test(exeName(p.cmd)) && !agentish(p.cmd);
   for (;;) {
     const parent = procs.get(top.ppid);
     if (climbable(parent, top)) { top = parent; continue; }
@@ -1355,13 +1395,13 @@ async function runKill(ctx, spec, opts = flags, ask = askLine) {
     if (!tty || opts.json) return fail(`--kill needs list numbers, e.g. fiindz --kill 1,3 (in fish and bash an unquoted # starts a comment: write 1,3 or '#1,#3')`);
     if (!opts.interactive) console.log(dim(`nothing came after --kill. If you typed #1,#3, the shell read it as a comment: write fiindz -k 1,3 or fiindz -k '#1,#3'.`));
     await runLs(ctx, { ...opts, json: false });
-    if (!loadList()?.rows.length) return;
+    if (!(await loadList())?.rows.length) return;
     sel = parseSelection(await ask(`${bold('kill which?')} ${dim('e.g. 1,3 · enter cancels')} › `));
     if (sel.error) return fail(sel.error);
     if (!sel.items.length) return console.log(dim('nothing stopped.'));
   }
 
-  const list = loadList();
+  const list = await loadList();
   status('checking what is still running …');
   const live = await liveAll();
   const targets = [];
@@ -1398,7 +1438,8 @@ async function runKill(ctx, spec, opts = flags, ask = askLine) {
   }
   const plan = [...byKey.values()];
   await nameRows(plan.filter((t) => !t.display), ctx);
-  if (!plan.length) { process.exitCode = 1; return; }
+  const nothing = () => { if (opts.json) console.log('[]'); process.exitCode = 1; };
+  if (!plan.length) return nothing();
 
   const procs = await procTable();
   const mine = ancestorsOf(process.pid, procs);
@@ -1422,7 +1463,7 @@ async function runKill(ctx, spec, opts = flags, ask = askLine) {
   }
   for (const t of plan) if (t.skip) warn(`:${t.ports.join(',:')} skipped: ${t.skip}`);
   const act = plan.filter((t) => !t.skip);
-  if (!act.length) { process.exitCode = 1; return; }
+  if (!act.length) return nothing();
 
   if (!opts.json) {
     if (list && act.some((t) => t.n)) console.log(dim(`from the list of ${list.cmd}, ${ago(Date.now() - list.at)}`));
@@ -1435,9 +1476,19 @@ async function runKill(ctx, spec, opts = flags, ask = askLine) {
     if (!tty) return fail('add --yes to stop without the prompt');
     const a = await ask(`stop ${act.length === 1 ? 'it' : `these ${act.length}`}? ${dim('[y/N]')} `);
     if (!/^y(es)?$/i.test(a.trim())) return console.log(dim('nothing stopped.'));
+    // The question can have stood there for hours: what is another process by now, or has given up its port, is left alone.
+    const now = await procTable(), ports = await liveAll(), taken = new Set();
+    for (const t of act) {
+      if (t.container) continue;
+      const same = now.get(t.pid)?.cmd === procs.get(t.pid)?.cmd && ports.some((l) => l.pid === t.pid && t.ports.includes(l.port));
+      if (!same) { t.error = ports.some((l) => t.ports.includes(l.port)) ? 'is another process by now; list again with fiindz --ls' : 'has stopped meanwhile'; t.pids = []; continue; }
+      t.pids = serverTree(t.pid, now, mine).pids.filter((p) => !taken.has(p));
+      for (const p of t.pids) taken.add(p);
+    }
   }
 
   for (const t of act) {
+    if (t.error) continue;
     if (t.container) {
       try { await execFileP((WINDOWS && win.onPath('docker')) || 'docker', ['stop', t.container], { timeout: 60000 }); }
       catch (e) { t.error = String(e.stderr || e.message).trim().split('\n')[0]; }
@@ -1510,13 +1561,13 @@ async function runOpen(ctx, spec, opts = flags, ask = askLine) {
     if (!tty || opts.json) return fail(`--open needs list numbers, e.g. fiindz --open 1,3 (in fish and bash an unquoted # starts a comment: write 1,3 or '#1,#3')`);
     if (!opts.interactive) console.log(dim(`nothing came after --open. If you typed #1,#3, the shell read it as a comment: write fiindz -o 1,3 or fiindz -o '#1,#3'.`));
     await runLs(ctx, { ...opts, json: false });
-    if (!loadList()?.rows.length) return;
+    if (!(await loadList())?.rows.length) return;
     sel = parseSelection(await ask(`${bold('open which?')} ${dim('e.g. 1,3 · enter cancels')} › `));
     if (sel.error) return fail(sel.error);
     if (!sel.items.length) return console.log(dim('nothing opened.'));
   }
 
-  const list = loadList();
+  const list = await loadList();
   status('checking what is running …');
   const live = await liveAll();
   clearStatus();
@@ -1549,7 +1600,7 @@ async function runOpen(ctx, spec, opts = flags, ask = askLine) {
     }
   }
   for (const n of notes) warn(n);
-  if (!picks.length) { process.exitCode = 1; return; }
+  if (!picks.length) { if (opts.json) console.log('[]'); process.exitCode = 1; return; }
   await nameRows(picks.filter((p) => !p.display), ctx);
 
   let error = null;
@@ -1643,7 +1694,7 @@ async function gitRewriteEvents(dirs, since) {
   await pMap([...dirs], 8, async (d) => { const t = (await sh('git', ['-C', d, 'rev-parse', '--show-toplevel'])).trim(); if (t) tops.add(WINDOWS ? win.exact(path.resolve(t)) : t); });
   const events = [];
   await pMap([...tops], 8, async (top) => {
-    const out = await sh('git', ['-C', top, 'reflog', '--date=unix', '--format=%gd|%gs', '-n', '300']);
+    const out = await sh('git', ['-c', 'log.showSignature=false', '-C', top, 'reflog', '--date=unix', '--format=%gd|%gs', '-n', '300']); // to check one would run the program that this project names for it
     for (const l of out.split('\n')) {
       const m = l.match(/@\{(\d+)\}\|((?:reset|checkout|merge|pull|rebase|cherry-pick|revert)\b.*)$/);
       if (m && Number(m[1]) * 1000 >= since - 120e3) events.push({ top, at: Number(m[1]) * 1000, what: m[2].slice(0, 50), files: 0 });
@@ -2412,7 +2463,8 @@ async function runArtifacts(ctx, topic, opts = flags) {
 //        {"type":"error","note":"…"}
 const SERVE_PAUSE = 350; // ms without typing before the model is asked
 async function serveTty(ctx) {
-  const emit = (m) => process.stdout.write(`${JSON.stringify(m)}\n`);
+  // half an emoji, where a title was cut, is no text for Swift, and the Mac panel would not get this line at all
+  const emit = (m) => process.stdout.write(`${JSON.stringify(m, (key, v) => (typeof v === 'string' ? v.toWellFormed() : v))}\n`);
   const why = (tab) => (tab.open ? (tab.open.tty ? undefined : 'open in another app; close it there first') : tab.sessionId && !tab.tty && !(tab.cwd && existsSync(tab.cwd)) ? 'cannot continue: its folder is gone' : undefined);
   const row = ({ tab, score, top, fits }) => ({ top: !!top, fits: !!fits, id: itemId(tab), blocked: why(tab), open: !!tab.open, session: !!tab.typed, title: tab.title || '(no title)', folder: tilde(tab.cwd) || '—', used: usedText(tab), now: truncate(nowText(tab), 160), here: !!tab.front && !tab.key, match: score ?? null, ...(tab.url && { folder: '', link: tab.url, from: from(tab), now: truncate([tab.kind !== 'web page' && tab.kind, nowText(tab)].filter(Boolean).join(' · '), 160) }) });
   let tabs, sessions, reading, windows, groups, code, rescan;
@@ -2757,9 +2809,9 @@ async function setHotkey(keys) {
 
 // fiindz --ai [on|off|openai|gemini|jev]: whether anything may go to a model, and to whose. Turning it on first says what that is, and asks.
 async function runAi(cfg, how) {
-  if (how === 'off') { try { await keep({ ai: false }); } catch (e) { return fail(e.message); } return console.log('AI is off: nothing goes to a model.'); }
+  if (how === 'off') { try { await keep((c) => ({ ai: false, ...(SERVICES[askedOf(c)] && askedOf(c) !== 'openai' && { aiWith: askedOf(c) }) })); } catch (e) { return fail(e.message); } return console.log('AI is off: nothing goes to a model.'); }
   const was = askedOf(cfg), id = SERVICES[how] ? how : SERVICES[was] ? was : 'openai', { name, whose, writes, note } = SERVICES[id];
-  const on = cfg.ai === true && !!SERVICES[was], now = on && id === was, all = now && cfg.aiFrames === true; // the frames came later
+  const on = aiOn(cfg), now = on && id === was, all = now && cfg.aiFrames === true; // the frames came later
   const sent = [
     ['looking up a project', 'what you type, and of the projects that could be meant the folder, package name, README heading, whether it runs or is a copy, which file sets its port and the day of the last change'],
     writes && ['naming a project', 'when it is shown for the first time: its folder and the three above it, package name and description, README heading and page title'],
@@ -2777,7 +2829,7 @@ async function runAi(cfg, how) {
     if (!process.stdin.isTTY || !process.stdout.isTTY) return fail(`run fiindz --ai ${how} in a terminal, or add --yes`);
     if (!/^y(es)?$/i.test((await askLine(`turn it on${now ? ' for frames too' : on ? `, with ${name} instead of ${SERVICES[was].name}` : ''}? ${dim('[y/N]')} `)).trim())) return console.log(dim(on ? 'it stays as it is.' : 'it stays off.'));
   }
-  const chosen = { ai: true, aiFrames: true, ...(id !== was && { aiWith: id }) };
+  const chosen = { ai: id === 'openai' ? true : id, aiFrames: true, ...(id !== was && { aiWith: id }) };
   try { await keep(chosen); } catch (e) { return fail(e.message); }
   const ai = aiSettings({ ...cfg, ...chosen }), turned = green(`AI is on, with ${name}`), has = Object.keys(SERVICES).filter((x) => x !== id && keyFor(cfg, x).key);
   console.log(fitted(ai.enabled ? `${turned} · key from ${ai.source}` : `${turned}, but there is ${ai.why}${has.map((x) => `. There is one for ${SERVICES[x].name}: fiindz --ai ${x}`).join('')}`, wide));
@@ -2789,8 +2841,8 @@ async function setAlias(cfg, args) {
   const abs = fullPath(target);
   const root = findRoot(abs) || abs;
   const name = nameParts.join(' ').trim();
-  if (name) cfg.aliases[root] = name; else delete cfg.aliases[root];
-  try { await keep({ aliases: cfg.aliases }); } catch (e) { return fail(e.message); }
+  if (name && !existsSync(abs)) return fail(`no such folder: ${tilde(abs)}`);
+  try { await keep(({ aliases = {} }) => ({ aliases: name ? { ...aliases, [root]: name } : Object.fromEntries(Object.entries(aliases).filter(([p]) => p !== root)) })); } catch (e) { return fail(e.message); }
   console.log(name ? `${bold(name)} ${dim('→')} ${root}` : `alias cleared for ${root}`);
 }
 
@@ -2882,7 +2934,7 @@ synonyms and translations; nothing from a session does (AI off, or with Gemini o
 artifacts works the same way. The list and the pages come from claude.ai through Claude Code
 (claude -p, signed in as you, reading only) and are kept in ~/.cache/fiindz/artifacts.
 
-config  ~/.config/fiindz/config.json   (roots, exclude, aliases, ai, aiWith, openaiKeyFile, geminiKeyFile, jevKeyFile, languages, resumeArgs, browser)
+config  ~/.config/fiindz/config.json   (roots, exclude, aliases, ai, openaiKeyFile, geminiKeyFile, jevKeyFile, languages, resumeArgs, browser)
 cache   ~/.cache/fiindz/
 
 by Hochien Wu`);
@@ -2913,7 +2965,7 @@ async function interactive(ctx) {
   rl.setPrompt(`${cyan('fiindz')} ${dim('›')} `);
   rl.on('SIGINT', () => rl.close());
   rl.on('close', () => {
-    try { mkdirSync(CACHE_DIR, { recursive: true }); writeFileSync(HISTORY_FILE, (rl.history || []).join('\n')); } catch {}
+    try { mkdirSync(CACHE_DIR, { recursive: true, mode: 0o700 }); writeFileSync(HISTORY_FILE, (rl.history || []).join('\n'), { mode: 0o600 }); } catch {}
     process.stdout.write('\n');
     process.exit(0);
   });
@@ -2922,9 +2974,11 @@ async function interactive(ctx) {
   for await (const raw of rl) {
     const { flags: lf, rest } = parseArgs(raw.trim().split(/\s+/).filter(Boolean));
     const line = rest.join(' ');
-    const word = rest[0] || '';
+    const word = rest[0] || '', wrong = notAnOption(rest, lf), before = [flags.noAi, ctx.ai];
+    if (lf.noAi) { flags.noAi = true; ctx.ai = aiSettings(ctx.cfg); } // for this line
     try {
       if (/^(:?q|:?quit|:?exit)$/i.test(line)) { rl.close(); break; }
+      else if (wrong) console.log(yellow(wrong));
       else if (/^:?tty$/i.test(word)) await runTty(ctx, rest.slice(1).join(' '), lf);
       else if (/^:?groups?$/i.test(word)) await runGroup(ctx, rest.slice(1).join(' '), lf);
       else if (/^:?busy$/i.test(word)) await runBusy({ ...lf, watch: false });
@@ -2955,7 +3009,7 @@ async function interactive(ctx) {
     } catch (e) {
       clearStatus();
       console.log(yellow(`fiindz: ${e.message}`));
-    }
+    } finally { [flags.noAi, ctx.ai] = before; }
     rl.prompt();
   }
 }
@@ -2972,8 +3026,11 @@ async function main() {
   }
   if (flags.help) return console.log(fitted(HELP));
   if (flags.version) return console.log(VERSION);
+  try { if (!WINDOWS && statSync(CACHE_DIR).mode & 0o077) chmodSync(CACHE_DIR, 0o700); } catch {} // the lines of your scripts are in there
   const cfg = loadConfig();
   if (flags.alias) return setAlias(cfg, positional);
+  const wrong = !flags.learnNames && notAnOption(positional, flags);
+  if (wrong) return fail(wrong);
   if (flags.ai) return runAi(cfg, flags.ai);
   const ctx = makeCtx(cfg);
   if (Array.isArray(cfg.resumeArgs)) resumeArgs = cfg.resumeArgs.map(String);

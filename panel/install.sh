@@ -4,7 +4,11 @@
 # off: stop it and remove the app and its login item
 set -euo pipefail
 how=$1 script=${3:-}
-node=$(command -v node || echo "${2:-}") # the Homebrew link, not the versioned folder that an upgrade removes
+# the Homebrew link, not the versioned folder that an upgrade removes; but not one that works in this shell only, as those of fnm and asdf
+node=$(command -v node || true)
+case $node in *fnm_multishells*) node=;; esac
+[ -n "$node" ] && env -i HOME="$HOME" PATH=/usr/bin:/bin "$node" -e 0 2>/dev/null || node=${2:-}
+xml() { printf %s "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g'; } # a folder can be called R&D
 here=$(cd "$(dirname "$0")" && pwd)
 app="$HOME/Applications/Fiindz Panel.app" label=com.hochienwu.terminal-panel
 plist="$HOME/Library/LaunchAgents/$label.plist" domain="gui/$(id -u)"
@@ -42,13 +46,13 @@ cat > "$new/Contents/Info.plist" <<P
   <key>LSUIElement</key><true/>
   <key>NSAppleEventsUsageDescription</key><string>Fiindz lists your Terminal tabs, switches to the one you choose and moves tabs into their own window.</string>
   <key>FiindzMade</key><string>$made</string>
-  <key>FiindzNode</key><string>$node</string>
-  <key>FiindzScript</key><string>$script</string>
+  <key>FiindzNode</key><string>$(xml "$node")</string>
+  <key>FiindzScript</key><string>$(xml "$script")</string>
 </dict></plist>
 P
 # macOS ties permissions (Terminal, Accessibility) to the signature. A certificate made here, once, keeps them across
 # builds. It lives in its own keychain, so nothing asks for the login password; that keychain is on the search list only
-# while codesign runs. The certificate is trusted by nobody and good for nothing but this app.
+# while codesign runs. Nobody trusts the certificate. But a program that runs as you can use it too, and then has the permissions of the panel.
 keys="$HOME/Library/Application Support/fiindz/signing" chain="$HOME/Library/Application Support/fiindz/signing/fiindz.keychain-db"
 if [ ! -f "$chain" ] || [ ! -f "$keys/id" ]; then
   rm -rf "$keys"; mkdir -p "$keys"; chmod 700 "$keys"; umask 077
@@ -77,12 +81,12 @@ cat > "$plist" <<P
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>$label</string>
-  <key>ProgramArguments</key><array><string>$app/Contents/MacOS/FiindzPanel</string></array>
+  <key>ProgramArguments</key><array><string>$(xml "$app")/Contents/MacOS/FiindzPanel</string></array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
   <key>ProcessType</key><string>Interactive</string>
-  <key>StandardErrorPath</key><string>$HOME/Library/Logs/fiindz-panel.log</string>
+  <key>StandardErrorPath</key><string>$(xml "$HOME")/Library/Logs/fiindz-panel.log</string>
 </dict></plist>
 P
-launchctl bootstrap "$domain" "$plist"
+for i in {1..20}; do launchctl bootstrap "$domain" "$plist" 2>/dev/null && break; [ $i = 20 ] && launchctl bootstrap "$domain" "$plist"; sleep .5; done # the one before can still be ending
 echo "panel on: press Option+F in any Terminal tab"

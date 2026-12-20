@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node
 import os from 'node:os';
 import path from 'node:path';
 import { before, test } from 'node:test';
-import { ask, at, BIN, CONFIG, fiindz, forget, front, inFront, json, keys, MACHINE, named, otherProgram, OWN, panel, plain, portOpen, programs, run, serve, sessions, shot, sleep, stage, standIn, terminals, TOOLS, type, typing, until } from './stage.mjs';
+import { ask, at, BIN, CONFIG, fiindz, forget, front, inFront, json, keys, MACHINE, named, otherProgram, OWN, panel, plain, programs, run, serve, sessions, shot, sleep, stage, standIn, terminals, TOOLS, type, typing, until } from './stage.mjs';
 
 const KEY = '%+z', titles = (p) => p.rows.map((r) => r.name.split(', ')[0]), on = (p) => p.rows.findIndex((r) => /highlighted/.test(r.status)), marked = (p) => p.rows.filter((r) => /marked/.test(r.status)).map((r) => r.name.split(', ')[0]);
 const see = (what, test, seconds = 15) => until(`the panel: ${what}`, async () => { const p = await panel(); return p && test(p) && p; }, seconds);
@@ -92,11 +92,19 @@ test('a number picks a row, Ctrl and a number goes there at once, and so does a 
 test('opened again while the tab that was chosen is still on its way, it stays and keeps the keyboard', { timeout: 120000 }, async () => {
   const again = async (name) => { const p = await open(); await keys(`^${titles(p).indexOf(name) + 1}`); await gone(); await keys(KEY); for (let i = 0; i < 12; i++) { await sleep(200); assert.ok(await panel(), `${name}: gone after ${(i + 1) * 200} ms`); } };
   for (const name of ['Draft the roadmap', 'Fix checkout bug', 'Draft the roadmap', 'Fix checkout bug']) {
-    await again(name); await type('inv'); await see('what is typed then', (p) => p.text === 'inv' && p.typing); await keys('{ESC}', '{ESC}'); await gone(); await inFront('the tab that was chosen', (w) => plain(w.tab) === name);
+    await again(name); await type('inv'); await see('what is typed then', (p) => p.text === 'inv' && p.typing); await keys('{ESC}', '{ESC}'); await gone(); await inFront('the tab that was chosen', (w) => plain(w.tab) === name); await typing(`in ${name}, after Esc`);
   }
   // a click on the terminal closes it, also then
   const { window } = await front(); await ask('show', { window, how: 3 }); await sleep(500); await again('Draft the roadmap'); const [x, y, w, h] = (await terminals()).find((t) => t.window === window).at;
   await ask('click', { at: [Math.round(x + w / 2), y + h - 60] }); await gone(); await sleep(1500); assert.equal(await panel(), null); assert.equal((await front()).window, window); await ask('show', { window, how: 9 });
+  // the tab is there, and has been looked at. Now another window that comes to the front closes the panel, also one of Windows Terminal, as with Alt+Tab
+  await sleep(1500); await open(); await ask('raise', { window }); await gone(); assert.equal((await front()).window, window);
+});
+test('opened again while a new tab is on its way: a click in the panel does not close it, and Esc goes to that tab', { timeout: 120000 }, async () => {
+  const prompt = `PS ${at('北 garden')}>`, there = async () => (await terminals(true)).some((w) => w.text?.includes(prompt)); assert.ok(!(await there()));
+  await open(); await list('Codebases'); await type('4340'); await see('by its port', (p) => titles(p)[0].toLowerCase().includes('garden')); await keys('{ENTER}'); await gone(); await sleep(300); await keys(KEY); // no hand is faster
+  const { at: [x, y] } = await see('there again', (p) => p.typing); await ask('click', { at: [x + 200, y + 24] }); await until('the new tab', there, 40); await sleep(1500); assert.ok(await panel(), 'the panel is still there');
+  await keys('{ESC}', '{ESC}'); await gone(); await inFront('the new tab', (w) => w.text.includes(prompt)); await typing('in the new tab'); await type('exit'); await keys('{ENTER}'); await until('that tab to be closed', async () => !(await there()));
 });
 test('Tab marks, and Ctrl+Enter moves the marked tabs into a window that is a group', async () => {
   await open(); await search('invoice', 'Export invoices as PDF');
@@ -107,6 +115,13 @@ test('Tab marks, and Ctrl+Enter moves the marked tabs into a window that is a gr
   await keys('^{ENTER}'); await gone();
   await until('a window with the two', async () => (await terminals()).some((w) => w.tabs?.length === 2 && w.tabs.map(plain).sort().join() === 'Draft the roadmap,Export invoices as PDF'), 40); await shot('panel-grouped');
   await until('and it is a group', async () => (await json('group')).some((g) => g.name === 'invoice' && g.tabs.length === 2));
+});
+test('another program comes to the front while tabs are moved: it gets no Enter', { timeout: 90000 }, async () => {
+  const ids = (await json('tty')).filter((t) => ['Draft the roadmap', 'Export invoices as PDF'].includes(t.title)).map((t) => t.tty.replace('pane', '')); assert.equal(ids.length, 2); await otherProgram(); const { window } = await front();
+  let said; const moved = run(path.join(programs()[0], 'fiindz.exe'), ['move', ...ids]).then((r) => { said = JSON.parse(r.out); }); while (!said) { await ask('raise', { window }).catch(() => {}); await sleep(100); } await moved;
+  assert.equal(await ask('otherText'), ''); if (said.ok === false) assert.match(said.why, /^(another program came to the front, so the other tabs stay where they are|the command palette of Windows Terminal did not open)/);
+  for (const w of await terminals()) if (w.tabs?.map(plain).some((t) => ['Draft the roadmap', 'Export invoices as PDF'].includes(t))) { await ask('raise', { window: w.window }); await keys('{ESC}', '{ESC}'); } // what it left open there
+  assert.equal((await json('tty')).filter((t) => ['Draft the roadmap', 'Export invoices as PDF'].includes(t.title)).length, 2);
 });
 test('the groups: Enter shows that window and minimizes the others', async () => {
   await open(); const p = await list('Groups'); assert.ok(titles(p).includes('invoice')); await shot('panel-groups');
@@ -168,10 +183,11 @@ test('the codebases: Enter opens a tab in the folder, Ctrl+C copies its path', a
   await ask('clipboard', { text: 'before' }); await open(); await list('Codebases'); await type('shop'); await see('shop', (p) => titles(p)[0].toLowerCase() === 'shop'); await keys('^c'); await gone(); assert.equal(await ask('clipboard'), at('shop'));
 });
 test('the artifacts: the page beside the list, its link, a group, and delete', async () => {
+  const visits = path.join(TOOLS, 'seen-4310.txt'); forget(visits);
   await open(); await list('Artifacts'); let p = await see('the list and the first page', (x) => titles(x)[0] === 'Invoice exports' && x.pagetitle === 'Invoice exports' && !x.waitnote, 40); await sleep(1500); await shot('panel-artifact');
   await keys('{DOWN}'); await see('the next page', (x) => x.pagetitle === 'System architecture' && !x.waitnote); await sleep(1200); await shot('panel-artifact-2');
   await type('handbook'); await see('a Doc', (x) => x.pagetitle === 'Team handbook' && !x.waitnote && x.pagenote === 'text only', 40); await sleep(900); await shot('panel-artifact-doc'); await keys('{ESC}');
-  await type('strange'); await see('a page with files of its own', (x) => x.pagetitle.startsWith('Strange page') && !x.waitnote, 40); await sleep(2500); await shot('panel-artifact-strange'); assert.equal((await panel()).typing, true, 'the page did not take the keyboard'); assert.ok(!existsSync(path.join(os.homedir(), 'Downloads', 'fiindz-not-wanted.txt')), 'and did not save a file'); await keys('^{DOWN}'); await sleep(900); await shot('panel-artifact-scrolled'); await keys('{ESC}');
+  await type('strange'); await see('a page with files of its own', (x) => x.pagetitle.startsWith('Strange page') && !x.waitnote, 40); await sleep(2500); await shot('panel-artifact-strange'); assert.equal((await panel()).typing, true, 'the page did not take the keyboard'); assert.ok(!existsSync(path.join(os.homedir(), 'Downloads', 'fiindz-not-wanted.txt')), 'and did not save a file'); await keys('^{DOWN}'); await sleep(2500); await shot('panel-artifact-scrolled'); assert.ok(await panel(), 'the panel is still there'); assert.ok(!existsSync(visits), 'and the page has not opened the browser by itself'); await keys('{ESC}');
   await type('quarter'); await see('one that cannot be shown', (x) => x.pagetitle === 'Quarter review' && /its content is kept in claude\.ai/.test(x.waitnote)); await keys('{ESC}');
   await ask('clipboard', { text: 'before' }); await type('reliability'); await see('reliability', (x) => titles(x)[0] === 'Reliability'); await keys('^c'); await gone(); assert.match(await ask('clipboard'), /^https:\/\/claude\.ai\/artifact\/7/);
   // a group of artifacts
@@ -198,9 +214,13 @@ test('the page beside the list gets the mouse, and the search every letter', asy
   const wheel = async (what) => { const was = said(await panel())[1]; await ask('click', { at: spot(p, .3, .5), wheel: -120 }); await see(`the wheel, ${what}`, (x) => said(x)?.[1] > was, 5); }; await wheel('after a key'); await wheel('again'); await shot('panel-artifact-wheel');
   const way = await ask('routing', { to: 0 }); try { await wheel('which Windows gives to the window with the keyboard'); await keys('{HOME}'); await wheel('the same after a key'); } finally { await ask('routing', { to: way }); }
   for (const w of ['reliability', 'invoice', 'checkout']) { await ask('click', { at: spot(await panel(), .3, .4) }); await keys('{ESC}'); await words(w); await sleep(500); }
-  // a link in it opens in the browser of Windows
-  await keys('{ESC}'); await words('strange'); await see('it again', (x) => said(x)); forget(seen); await ask('click', { at: spot(p, .9, .9) }); await gone(); await until('a visit', () => existsSync(seen) && /Edg/.test(readFileSync(seen, 'utf8')), 60);
-  execFileSync('powershell.exe', ['-NoProfile', '-Command', 'Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0']); await sleep(500);
+  // a link in it opens in the browser of Windows, and so does one that wants a window of its own
+  await keys('{ESC}');
+  for (const y of [.9, .6]) {
+    if (!(await panel())) { await open(); await list('Artifacts'); }
+    await words('strange'); await see('it again', (x) => said(x), 40); forget(seen); await ask('click', { at: spot(p, .9, y) }); await gone(); await until('a visit', () => existsSync(seen) && /Edg/.test(readFileSync(seen, 'utf8')), 60);
+    execFileSync('powershell.exe', ['-NoProfile', '-Command', 'Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0']); await sleep(500);
+  }
 });
 test('Ctrl counts, also when Windows has forgotten that it was held', async () => { // so Ctrl+M was an m, when the first page of the day got its window meanwhile
   await open(); for (let i = 0; i < 5; i++) await ask('late'); assert.equal((await panel()).text, '', 'Ctrl+B is no letter');
@@ -209,7 +229,7 @@ test('Ctrl counts, also when Windows has forgotten that it was held', async () =
 test('a page that loads without end does not take a letter', async () => { // two ways to lose one: .NET waited after a collection of garbage, and a space came before the letter that was typed before it
   await open(); await list('Artifacts'); await type('strange'); let text = 'strange'; const more = ' s t r a n g e'.repeat(4), p = await see('the page, with its script', (x) => x.pagetitle.startsWith('Strange page') && said(x), 40);
   await sleep(1500); await ask('click', { at: spot(p, .1, .95) }); await see('the click', (x) => said(x)?.[0] === 1); await sleep(500); // not before its script has tried to leave
-  for (let i = 0; i < 8; i++) { await ask('keys', { keys: [more], wait: 1 }); text += more; await see(`all ${text.length} letters`, (x) => x.text === text, 20); }
+  for (let i = 0; i < 8; i++) { await ask('keys', { keys: [more], wait: 1 }); text += more; try { await see(`all ${text.length} letters`, (x) => x.text === text, 20); } catch (e) { assert.equal((await panel())?.text, text, e.message); } }
   await see('the same page, still loading', (x) => said(x)?.[0] === 1); await shot('panel-artifact-busy');
 });
 test('Ctrl+R on an artifact goes to the session that made it, or goes on with it', async () => {
@@ -247,6 +267,11 @@ test('typing Chinese: a word is searched when it is finished, and the arrows are
   await press('1', 'o', '3'); await sleep(500); let p = await panel(); assert.deepEqual([p.text, /match/.test(p.note)], ['北', false], 'not searched yet'); await shot('panel-chinese-typing');
   await press('enter'); p = await see('searched', (x) => /match$/.test(x.note)); assert.equal(p.text, '北'); await shot('panel-chinese');
   await press('esc'); await see('empty', (x) => x.text === ''); await press('c', 'j', '8'); await sleep(300); assert.equal((await panel()).text, 'ㄏㄨㄚ'); await press('esc'); await see('the word is dropped', (x) => x.text === ''); await press('esc'); await gone();
+});
+test('a terminal whose title looks like the one of the panel is not taken for it', { timeout: 60000 }, async () => {
+  await run('wt.exe', ['-w', 'looks-like-it', 'new-tab', '-d', at('shop'), 'cmd.exe', '/k', 'title fiindz panel^|Alt+Q^|']); const there = async () => (await terminals()).find((w) => /fiindz panel\|Alt\+Q/.test(w.title)); const { window } = await until('its window', there);
+  await ask('raise', { window }); assert.match((await fiindz('--doctor')).out, /panel +on · Alt\+Shift\+Z/); const r = await fiindz('--panel', 'on'); assert.equal(r.code, 0, r.err); assert.ok(await there(), 'it is still open');
+  await ask('raise', { window }); await type('exit'); await keys('{ENTER}'); await until('it to be closed', async () => !(await there())); await open(); await keys('{ESC}'); await gone();
 });
 test('a panel that hangs: the commands go on without it, and the next one takes its place', async () => {
   const its = path.join(programs()[0], 'pipe.txt'), services = async () => +(await run('powershell.exe', ['-NoProfile', '-Command', "@(Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object CommandLine -match 'tty --serve').Count"])).out;

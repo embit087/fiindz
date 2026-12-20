@@ -34,7 +34,7 @@
 fiindz --panel on</code></pre>
 <p>The first line installs the command. The second builds the panel and starts it at login. Press Option+F in a Terminal tab.</p>
 <p>macOS asks once whether the panel may control Terminal, and a second time when you first group tabs. Both answers survive an update.</p>
-<p><strong>The panel does not build?</strong> It needs Apple's command line tools: <code class="one">xcode-select --install</code>.</p>
+<p><strong>Something is missing?</strong> Both lines need Apple's command line tools, Git for the first and Swift for the second: <code class="one">xcode-select --install</code>.</p>
 <h2 id="on-windows"><a href="#on-windows">On Windows</a></h2>
 <p>In PowerShell or cmd:</p>
 <pre tabindex="0" class="sh"><code>npm.cmd install -g --allow-remote=all https://github.com/embit087/fiindz/tarball/main
@@ -47,7 +47,7 @@ fiindz.cmd --panel on</code></pre>
 <p>What is different from a Mac, and what Windows does not let fiindz do, is under <a href="windows.html">Windows</a>.</p>
 <h2 id="on-linux"><a href="#on-linux">On Linux</a></h2>
 <pre tabindex="0" class="sh"><code>npm install -g --allow-git=all github:embit087/fiindz</code></pre>
-<p>The panel is for macOS and Windows. The command works on Linux without it: which project is behind a port, what is running, stopping servers, finding and continuing past sessions, and <a href="frames.html">frames</a>, which <code class="one">fiindz frame</code> shows as a list in the terminal.</p>
+<p>npm fetches it with Git, so that has to be there. The panel is for macOS and Windows. The command works on Linux without it: which project is behind a port, what is running, stopping servers, finding and continuing past sessions, and <a href="frames.html">frames</a>, which <code class="one">fiindz frame</code> shows as a list in the terminal.</p>
 <img src="img/linux-install.png" alt="fiindz on a fresh Ubuntu 24.04" loading="lazy">
 <p><code class="one">lsof</code> and <code class="one">ps</code> do not have to be there.</p>
 <img src="img/linux-port.png" alt="Which project is behind port 3000, and what else runs" loading="lazy">
@@ -64,10 +64,11 @@ npm test</code></pre>
 <p>With a key for <a href="https://ai.google.dev/gemini-api/docs/decisions">Gemini</a> in <code class="one">GEMINI_API_KEY</code>, or for <a href="https://docs.typesafe.ai">Jev</a> in <code class="one">TYPESAFE_API_KEY</code>, it is one of these:</p>
 <pre tabindex="0" class="sh"><code>fiindz --ai gemini
 fiindz --ai jev</code></pre>
-<p>Each of them prints exactly what it would send and waits for a yes.</p>
+<p>Each of them says what it would send and waits for a yes.</p>
 <h2 id="update-and-remove"><a href="#update-and-remove">Update and remove</a></h2>
 <p>To update, run the install lines again, on a Mac both of them: the first one brings the new command, the second one makes the panel again. <code class="one">fiindz --doctor</code> tells you when the panel is older than the command.</p>
-<p>To remove it: <code class="one">fiindz --panel off</code>, then <code class="one">npm uninstall -g fiindz</code>.</p>
+<p>The install lines bring what is on <code class="one">main</code>. For one version, or to go back to it, name it: <code class="one">github:embit087/fiindz#v0.16.0</code> on a Mac and Linux, <code>https://github.com/embit087/fiindz/tarball/v0.16.0</code> on Windows.</p>
+<p>To remove it: <code class="one">fiindz --panel off</code>, then <code class="one">npm uninstall -g fiindz</code>, on Windows <code class="one">fiindz.cmd</code> and <code class="one">npm.cmd</code>. If you shared frames or gave fiindz to Claude Code, first <code class="one">fiindz frame leave</code> and <code class="one">claude mcp remove fiindz</code>. What fiindz kept is in <code class="one">.config/fiindz</code> and <code class="one">.cache/fiindz</code> in your home folder, and on a Mac also in <code>~/Library/Application Support/fiindz</code> and <code class="one">~/Library/Logs/fiindz-panel.log</code>. Delete it when you are sure.</p>
 <nav class="next" aria-label="More"><a href="what-is-fiindz.html"><small>Previous</small>What is fiindz</a><a href="around-the-panel.html"><small>Next</small>Around the panel</a></nav>
 </main>
 </div>

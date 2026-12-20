@@ -1,7 +1,7 @@
 // The panel on a Mac: Option+F in a real Terminal, every list, every key, the mouse, and a picture of each.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { before, test } from 'node:test';
 import { ask, at, cut, fiindz, front, HOME, inFront, json, keys, LINK, open as tab, panel, run, sessions, shot, sleep, stage, tabs, TERMINAL, toTerminal, type, typing, until } from './stage.mjs';
@@ -96,7 +96,8 @@ test('the artifacts: the page beside the list, its link, a group, and delete', {
   await open(); await list('Artifacts'); await see('the list and the first page', (p) => titles(p)[0] === 'Invoice exports' && p.page[0] === 'Invoice exports' && p.page.length === 1, 40); await sleep(1500); await shot('panel-artifact');
   await keys('down'); await see('the next page', (p) => p.page[0] === 'System architecture' && p.page.length === 1); await sleep(1200); await shot('panel-artifact-2');
   await type('handbook'); await see('a Doc', (p) => p.page[0] === 'Team handbook' && p.page.includes('text only'), 40); await sleep(900); await shot('panel-artifact-doc'); await keys('esc');
-  await type('strange'); await see('a page with files of its own', (p) => p.page[0]?.startsWith('Strange page') && p.page.length === 1, 40); await sleep(2500); await shot('panel-artifact-strange'); assert.ok(!existsSync(path.join(HOME, 'Downloads/fiindz-not-wanted.txt')), 'it did not save a file'); await keys('cmd+down'); await sleep(900); await shot('panel-artifact-scrolled'); await keys('esc'); await see('the page did not take the keyboard', (p) => p.text === '');
+  const visits = path.join(HOME, 'seen-4310.txt'); rmSync(visits, { force: true });
+  await type('strange'); await see('a page with files of its own', (p) => p.page[0]?.startsWith('Strange page') && p.page.length === 1, 40); await sleep(2500); await shot('panel-artifact-strange'); assert.ok(!existsSync(path.join(HOME, 'Downloads/fiindz-not-wanted.txt')), 'it did not save a file'); await keys('cmd+down'); await sleep(2000); await shot('panel-artifact-scrolled'); assert.ok(await panel(), 'the panel is still there'); assert.ok(!existsSync(visits), 'and the page has not opened the browser by itself'); await keys('esc'); await see('the page did not take the keyboard', (p) => p.text === '');
   await type('quarter'); await see('one that cannot be shown', (p) => p.page.some((t) => /its content is kept in claude\.ai/.test(t))); await keys('esc');
   await ask('clipboard', { text: 'before' }); await type('reliability'); await see('reliability', (p) => titles(p)[0] === 'Reliability'); await keys('cmd+c'); await gone(); assert.match(await ask('clipboard'), /^https:\/\/claude\.ai\/artifact\/7/);
   await open(); await list('Artifacts'); await keys('tab', 'tab'); await type('plans'); await see('two marks', (p) => says(p, '⌘↩') === 'group 2 as “plans”'); await keys('cmd+return'); await see('the group', (p) => p.rows.length === 2 && p.asks === 'Which one in this group?'); await shot('panel-artifact-group'); await keys('esc'); await see('all of them, with the group', (p) => titles(p)[0] === 'plans');
@@ -111,8 +112,12 @@ test('the page beside the list gets the mouse, and the search every letter', { t
   const w = await strange(); for (let n = 1; n <= 5; n++) { await ask('click', { at: spot(w, .3 + n / 20, .5) }); await until(`click ${n}`, async () => said(await page())?.[0] === n, 5); }
   await ask('click', { at: spot(w, .3, .5), wheel: -300 }); await until('the wheel', async () => said(await page())?.[1] > 0, 5); await shot('panel-artifact-wheel');
   for (const text of ['reliability', 'invoice', 'checkout']) { await ask('click', { at: spot(w, .3, .4) }); await keys('esc'); await words(text); await sleep(500); }
-  // a link in it opens in the browser
-  await keys('esc'); await strange(); await ask('click', { at: spot(w, .9, .9) }); await gone(); await until('a visit', () => existsSync(seen) && /Safari/.test(readFileSync(seen, 'utf8')), 60); await sleep(1000); await run('pkill', ['-x', 'Safari']);
+  // a link in it opens in the browser, and so does one that wants a window of its own
+  await keys('esc');
+  for (const y of [.9, .6]) {
+    if (!(await panel())) { await open(); await list('Artifacts'); }
+    rmSync(seen, { force: true }); await strange(); await ask('click', { at: spot(w, .9, y) }); await gone(); await until('a visit', () => existsSync(seen) && /Safari/.test(readFileSync(seen, 'utf8')), 60); await sleep(1000); await run('pkill', ['-x', 'Safari']); await sleep(500);
+  }
 });
 test('⌘R on an artifact goes to the session that made it, or goes on with it', async () => {
   await open(); await list('Artifacts'); await search('invoice exports', 'Invoice exports'); await see('the session that made it', (p) => says(p, '⌘R') === 'go to “Export invoices as PDF”'); await sleep(900); await shot('panel-artifact-session');
@@ -142,6 +147,17 @@ test('typing Chinese: a word is searched when it is finished, and the arrows are
   await open(); await keys('down'); await sleep(2000); // macOS starts it with the first key, and that key is lost in every app
   await open(); for (const [key, row] of [['down', 1], ['down', 2], ['up', 1], ['up', 0]]) { await keys(key); await see(`${key}, with Zhuyin, to row ${row}`, (p) => on(p) === row); }
   await keys('1', 'o', '3'); await sleep(500); let p = await panel(); assert.ok(!/match/.test(p.note), `not searched yet: ${p.text}, ${p.note}`); await shot('panel-chinese-typing'); await keys('return'); p = await see('searched', (x) => /match$|mentions/.test(x.note)); assert.match(p.text, /^\p{Script=Han}$/u); await shot('panel-chinese');
+});
+test('⌘V and the other keys with ⌘, where the keyboard writes Russian', async (t) => {
+  const RUSSIAN = 'com.apple.keylayout.Russian'; t.after(() => ask('input', { id: 'com.apple.keylayout.US' })); await toTerminal(); if (await ask('input', { id: RUSSIAN }) !== RUSSIAN) return t.skip(`no Russian here: ${await ask('input')}`);
+  await ask('clipboard', { text: 'checkout' }); await open(); await keys('cmd+v'); await see('what was pasted', (p) => p.text === 'checkout' && titles(p)[0] === 'Fix checkout bug' && /match$/.test(p.note)); await keys('cmd+a', 'delete'); await see('nothing', (p) => p.text === ''); await keys('cmd+w'); await gone();
+});
+test('installed again from a folder called R&D, over the panel that runs, with a node that works in this shell only', { timeout: 240000 }, async () => {
+  await ask('input', { id: 'com.apple.keylayout.US' }); const copy = path.join(HOME, 'R&D <1>', 'fiindz'), shims = path.join(HOME, 'shims'); for (const d of ['bin', 'lib', 'panel', 'package.json']) cpSync(path.join(import.meta.dirname, '../..', d), path.join(copy, d), { recursive: true });
+  mkdirSync(shims, { recursive: true }); writeFileSync(path.join(shims, 'node'), '#!/usr/bin/env bash\nexec asdf exec node "$@"\n', { mode: 0o755 }); writeFileSync(path.join(shims, 'asdf'), `#!/bin/sh\nshift 2; exec "${process.execPath}" "$@"\n`, { mode: 0o755 });
+  const r = await run(process.execPath, [path.join(copy, 'bin/fiindz.mjs'), '--panel', 'on'], { env: { ...process.env, PATH: `${shims}:${process.env.PATH}` } }); assert.equal(r.code, 0, r.out + r.err);
+  const said = (key) => execFileSync('/usr/libexec/PlistBuddy', ['-c', `Print :${key}`, path.join(APP, 'Contents/Info.plist')], { encoding: 'utf8' }).trim(); assert.deepEqual([said('FiindzNode'), said('FiindzScript')], [process.execPath, path.join(realpathSync(copy), 'bin/fiindz.mjs')]);
+  await sleep(1500); await open(); await search('checkout', 'Fix checkout bug'); await keys('esc', 'esc'); await gone();
 });
 test('--panel off leaves nothing behind', async () => {
   await ask('input', { id: 'com.apple.keylayout.US' }); if (await panel()) { await keys('esc', 'esc'); await gone(); }

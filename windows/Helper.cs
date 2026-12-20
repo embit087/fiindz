@@ -79,7 +79,7 @@ class Proc {
   public bool raised; // runs as administrator
   public Dictionary<string, object> Row(bool withFolder) {
     var r = new Dictionary<string, object> { { "pid", pid }, { "ppid", ppid }, { "name", name }, { "user", user }, { "cmd", cmd ?? name }, { "pane", pane } };
-    if (withFolder) r["cwd"] = Processes.Folder(pid);
+    if (withFolder) { r["cwd"] = Processes.Folder(pid); r["start"] = start.ToString(); }
     return r;
   }
 }
@@ -490,8 +490,9 @@ static class Terminal {
     if (!open()) { Key(0x11, 0x10, 0x50); if (!Until(2500, open)) throw new Problem("the command palette of Windows Terminal did not open with Ctrl+Shift+P, so the tabs stay where they are"); }
     var text = (ValuePattern)box.GetCurrentPattern(ValuePattern.Pattern); text.SetValue(action);
     var found = Until(1200, () => { list = Part(w, "_filteredActionsView"); if (list == null) return false; var all = list.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)); return all.Count == 1 && all[0].Current.Name.StartsWith(action); });
-    if (found) { Key(0x0D); return true; }
-    text.SetValue(""); Key(0x1B); Until(800, () => !open()); // escape closes the palette only when nothing is typed in it
+    var here = GetForegroundWindow() == w.handle; if (found && here) { Key(0x0D); return true; }
+    text.SetValue(""); if (!here) throw new Problem("another program came to the front, so the other tabs stay where they are"); // the key would be for that one
+    Key(0x1B); Until(800, () => !open()); // escape closes the palette only when nothing is typed in it
     return false;
   }
   public static void Move(List<string> ids) {

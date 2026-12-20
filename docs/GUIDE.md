@@ -7,7 +7,7 @@ fiindz is a panel over your terminal, on macOS and Windows. It holds every Claud
 
 Press **Option+F**, type what you remember, press return.
 
-![The panel over a Terminal window, with the open tabs of three windows](img/open.jpg)
+![The panel over a Terminal window, with the open tabs of three windows](../site/docs/img/open.jpg)
 
 ## Who it is for
 
@@ -41,12 +41,12 @@ For files, stay with `find`. It has one i and fifty years of experience.
 
 One Node command without dependencies, and a panel that is made on your own computer: from one Swift file on a Mac, from a little C# on Windows. It reads what Claude Code already keeps on your disk, so there is no account, no server and nothing to sync. The one exception is [sharing frames](#share-frames), with a server that one of you runs.
 
-Nothing goes to an AI model until you turn that on. See [What leaves your computer](#what-leaves-your-computer).
+Nothing goes to an AI model until you turn that on. See [What leaves your computer](MANUAL.md#what-leaves-your-computer).
 
 ## What you need
 
 - **The panel:** macOS 14 or later with Apple's Terminal app, or Windows 11 with Windows Terminal.
-- **The command:** Node 20 or later, on macOS, Windows or Linux.
+- **The command:** Node 20.9 or later, on macOS, Windows or Linux. The install line for a Mac and Linux also needs Git.
 
 Next: [Install](#install).
 
@@ -66,7 +66,7 @@ The first line installs the command. The second builds the panel and starts it a
 
 macOS asks once whether the panel may control Terminal, and a second time when you first group tabs. Both answers survive an update.
 
-**The panel does not build?** It needs Apple's command line tools: `xcode-select --install`.
+**Something is missing?** Both lines need Apple's command line tools, Git for the first and Swift for the second: `xcode-select --install`.
 
 ## On Windows
 
@@ -79,7 +79,7 @@ fiindz.cmd --panel on
 
 Press Alt+Shift+Z, in any program. For another key: `fiindz --hotkey ctrl+alt+k`.
 
-![The panel over Windows Terminal on Windows 11: a search for menu finds the session about the menu of the café](img/windows.jpg)
+![The panel over Windows Terminal on Windows 11: a search for menu finds the session about the menu of the café](../site/docs/img/windows.jpg)
 
 The first run takes a few seconds, because fiindz makes its Windows part on your computer with the C# compiler that Windows has on board. Nothing else is downloaded, and Git is not needed.
 
@@ -87,7 +87,7 @@ The first run takes a few seconds, because fiindz makes its Windows part on your
 
 **Work in WSL?** Install fiindz on Windows. It sees the sessions, servers and folders of a Linux that is running. To make [frames](#frames) of the sessions in there, install it in that Linux too.
 
-What is different from a Mac, and what Windows does not let fiindz do, is under [Windows](#windows).
+What is different from a Mac, and what Windows does not let fiindz do, is under [Windows](MANUAL.md#windows).
 
 ## On Linux
 
@@ -95,13 +95,13 @@ What is different from a Mac, and what Windows does not let fiindz do, is under 
 npm install -g --allow-git=all github:embit087/fiindz
 ```
 
-The panel is for macOS and Windows. The command works on Linux without it: which project is behind a port, what is running, stopping servers, finding and continuing past sessions, and [frames](#frames), which `fiindz frame` shows as a list in the terminal.
+npm fetches it with Git, so that has to be there. The panel is for macOS and Windows. The command works on Linux without it: which project is behind a port, what is running, stopping servers, finding and continuing past sessions, and [frames](#frames), which `fiindz frame` shows as a list in the terminal.
 
-![fiindz on a fresh Ubuntu 24.04](img/linux-install.png)
+![fiindz on a fresh Ubuntu 24.04](../site/docs/img/linux-install.png)
 
 `lsof` and `ps` do not have to be there.
 
-![Which project is behind port 3000, and what else runs](img/linux-port.png)
+![Which project is behind port 3000, and what else runs](../site/docs/img/linux-port.png)
 
 ## Why the flag
 
@@ -132,13 +132,15 @@ fiindz --ai gemini
 fiindz --ai jev
 ```
 
-Each of them prints exactly what it would send and waits for a yes.
+Each of them says what it would send and waits for a yes.
 
 ## Update and remove
 
 To update, run the install lines again, on a Mac both of them: the first one brings the new command, the second one makes the panel again. `fiindz --doctor` tells you when the panel is older than the command.
 
-To remove it: `fiindz --panel off`, then `npm uninstall -g fiindz`.
+The install lines bring what is on `main`. For one version, or to go back to it, name it: `github:embit087/fiindz#v0.16.0` on a Mac and Linux, `https://github.com/embit087/fiindz/tarball/v0.16.0` on Windows.
+
+To remove it: `fiindz --panel off`, then `npm uninstall -g fiindz`, on Windows `fiindz.cmd` and `npm.cmd`. If you shared frames or gave fiindz to Claude Code, first `fiindz frame leave` and `claude mcp remove fiindz`. What fiindz kept is in `.config/fiindz` and `.cache/fiindz` in your home folder, and on a Mac also in `~/Library/Application Support/fiindz` and `~/Library/Logs/fiindz-panel.log`. Delete it when you are sure.
 
 <!-- Start · around-the-panel -->
 # Around the panel
@@ -182,7 +184,7 @@ The line at the bottom always says what the keys do for the row you are on.
 
 Open the panel and type what the work was about, not what the tab is called.
 
-![A search finds the tab by what was said in it](img/search.jpg)
+![A search finds the tab by what was said in it](../site/docs/img/search.jpg)
 
 The best five stand out and the rest is dimmed, so nothing is hidden from you. Return goes there.
 
@@ -201,14 +203,14 @@ fiindz tty 'payments fail twice'
 fiindz past 'csv export'
 ```
 
-More detail: [Finding a terminal tab](#finding-a-terminal-tab), [Continuing a past session](#continuing-a-past-session).
+More detail: [Finding a terminal tab](MANUAL.md#finding-a-terminal-tab), [Continuing a past session](MANUAL.md#continuing-a-past-session).
 
 <!-- Use · look-at-artifacts -->
 # Look at artifacts
 
 Press `←` once from the open tabs. Your artifacts are on the left, the page of the highlighted one on the right.
 
-![An artifact with a business model beside the list](img/artifacts.jpg)
+![An artifact with a business model beside the list](../site/docs/img/artifacts.jpg)
 
 `↑` and `↓` turn the pages, `⌘↓` scrolls one, `↩` opens it in the browser and `⌘C` copies its link. A search also reads the text inside the pages.
 
@@ -224,7 +226,7 @@ Somebody sent you the link of your own page? `fiindz https://claude.ai/artifact/
 
 It works for what Claude Code made on this computer. For other artifacts there is no line, and `⌘S` [starts a new session](#start-something-new) from the page.
 
-More detail: [Artifacts](#artifacts), [From an artifact to its session](#from-an-artifact-to-its-session).
+More detail: [Artifacts](MANUAL.md#artifacts), [From an artifact to its session](MANUAL.md#from-an-artifact-to-its-session).
 
 <!-- Use · start-something-new -->
 # Start something new
@@ -236,11 +238,11 @@ The best start for a new session is often something you already have. `⌘S` pic
 3. `←` to past sessions, `⌘S` on the one that already solved half of it.
 4. `↩` starts Claude Code with all three.
 
-![An artifact, a codebase and a session picked together](img/scope.jpg)
+![An artifact, a codebase and a session picked together](../site/docs/img/scope.jpg)
 
 Claude opens in the folder of the codebase, reads what you picked, says in one line what each one gives it, and asks what to make.
 
-![The new session at work](img/stream.jpg)
+![The new session at work](../site/docs/img/stream.jpg)
 
 ## What it gets
 
@@ -258,7 +260,7 @@ What comes out is a new session, and often a new artifact. Both are in the panel
 
 Search for a topic and press `⌘↩`. Everything that matches gets a check mark. Press it again and it is a group, named after your search.
 
-![Three artifacts in one group](img/groups.jpg)
+![Three artifacts in one group](../site/docs/img/groups.jpg)
 
 **Tabs** move into a window of their own, from whichever windows they were in. What runs in them keeps running. Choosing the group later shows that window and minimizes the rest.
 
@@ -270,7 +272,7 @@ Search for a topic and press `⌘↩`. Everything that matches gets a check mark
 
 `⌘⌫` turns a row red. Go on and pick more the same way. The line at the bottom says what will happen, `↩` does it for all of them and `esc` keeps them.
 
-![Two old sessions picked to delete](img/delete.jpg)
+![Two old sessions picked to delete](../site/docs/img/delete.jpg)
 
 - A **tab** closes, and its session stays in past sessions.
 - A **session** goes to the Trash.
@@ -288,13 +290,13 @@ fiindz -o 1,3      open two of them in the browser
 fiindz -k 2        stop one
 ```
 
-![A server found by its port and stopped with everything it started](img/linux-stop.png)
+![A server found by its port and stopped with everything it started](../site/docs/img/linux-stop.png)
 
 Stopping takes the whole tree: `npm run dev`, the server and what it started. It shows the plan and asks first.
 
 A project that is not running is found by the port in its settings: the dev script, `.env`, the Vite or Wrangler config, Docker Compose.
 
-More detail: [Usage](#usage), [Stopping servers](#stopping-servers).
+More detail: [Usage](MANUAL.md#usage), [Stopping servers](MANUAL.md#stopping-servers).
 
 <!-- Together · frames -->
 # Frames
@@ -305,7 +307,7 @@ Yours is for the tax office: without tax, minus the refunds. Ada's is for the bo
 
 A **frame** is what the question leaves out: the data, what was decided, the commands, the version of the code, and what came out. You make one from a session you already had. Weeks later you go back into it, or into the one of somebody else, and get that number and not a third one.
 
-![The frames: a letter, the frame of Ada and your own, with what is in it beside the list](img/frames.jpg)
+![The frames: a letter, the frame of Ada and your own, with what is in it beside the list](../site/docs/img/frames.jpg)
 
 ## Make one
 
@@ -329,7 +331,7 @@ When you are done, the first row of the list is the way back. `↩`, and you are
 
 `⇥` marks one frame, `↑` and `↓` go to the other, `⌘↩` compares them. The page says what can be the reason and what cannot: another file with the same name, a decision, a step, the version of the code.
 
-![Two frames compared: the same code, another file and other decisions](img/compare.jpg)
+![Two frames compared: the same code, another file and other decisions](../site/docs/img/compare.jpg)
 
 Next: [Share frames](#share-frames).
 
@@ -362,7 +364,7 @@ A name, a passphrase, done. The passphrase never leaves your computer, which als
 
 What comes from others is counted behind the name of the list: **Frames 2**. A letter is a question, an answer, a result or a note, usually about a frame. `↩` opens it, and you write below it. You see all that goes out before it does.
 
-![A letter from Ada about a frame](img/letter.jpg)
+![A letter from Ada about a frame](../site/docs/img/letter.jpg)
 
 `fiindz frame unshare` takes a frame back. What somebody has opened by then, they have. Email works the same way, it just does not say so.
 
@@ -382,4 +384,4 @@ Before anything is shared or sent, fiindz asks you and shows every word of it. I
 - In the frame of someone else Claude Code has none of your rules, your keys and your files. On a Mac a sandbox keeps the commands away from them too. Linux has one with `bubblewrap` and `socat`, when the system lets it. Windows has none, so Claude Code asks before each command. Read them before you say yes.
 - There is no public server. For someone outside, `fiindz frame share NAME -o frame.md` makes a file.
 
-All commands, limits and what the server sees: [Frames, and sharing them](#frames-and-sharing-them).
+All commands, limits and what the server sees: [Frames, and sharing them](MANUAL.md#frames-and-sharing-them).

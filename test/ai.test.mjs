@@ -6,6 +6,7 @@ import path from 'node:path';
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import { inTerminal } from './terminal.mjs';
 
 const WINDOWS = process.platform === 'win32', KEY = 'sk-made-up-0000000000000000', LINK = 'https://claude.ai/artifact/11111111-0000-4000-8000-000000000001';
 const home = (WINDOWS ? realpathSync.native : String)(mkdtempSync(path.join(tmpdir(), 'fiindz-ai-'))), bin = fileURLToPath(new URL('../bin/fiindz.mjs', import.meta.url)), sentTo = path.join(home, 'sent.txt');
@@ -49,6 +50,11 @@ test('on: two projects that could be meant send folder, package name, heading an
   const asked = questions('name_projects'), [{ projects }] = asked; assert.equal(asked.length, 1, 'and the names, once');
   assert.deepEqual(Object.keys(projects[0]), ['id', 'folder', 'parent_folders', 'package_name', 'readme_heading', 'page_title', 'description', 'suggested']); has(JSON.stringify(projects), ['web-7', 'Where people buy them'], ['1234', 'SAFE', 'next dev', 'mat', 'accountant']);
 });
+test('on, at the prompt: --no-ai holds for its line, and a word that only looks like it is no search', { skip: WINDOWS && 'the prompt there is tested in test/windows' }, async () => {
+  const count = []; const then = (keys) => () => { count.push(sent().length); return keys; }, found = /2 matches|web-7[^]*web-8|shoes-repair/;
+  const { said, left } = await inTerminal(`"${process.execPath}" "${bin}"`, [[/paste|:ls/, 'shoes --no-ai\r'], [found, then('shoes\r')], [/top pick|it sells shoes/, then('shoes --no-ia\r')], [/there is no option --no-ia/, then(':q\r')], [/./]], env);
+  assert.equal(left, 0, said.join('\n---\n')); assert.equal(count[0], 0, 'nothing for the first one'); assert.ok(count[1] > 0, 'the next line asks again'); assert.equal(count[2], count[1]);
+});
 test('on: a project that has its name sends nothing when it is found again', async () => {
   const [row] = JSON.parse((await run({}, 'web-7', '--json')).out); assert.deepEqual([row.name, row.path], ['Northlight', shoes]);
   assert.deepEqual(sent(), []);
@@ -91,10 +97,10 @@ for (const { id, name, whose, what: at, model, env: variable, file, auth } of [
 ]) {
   const KEYS = { [variable]: `made-up-${id}` }, free = /With a key of the free tier Google uses what is sent/;
   test(`${name} in place of OpenAI: it says what goes to whom, and waits for a yes of its own although AI is on`, async () => {
-    writeFileSync(config, JSON.stringify({ ...kept(), aiWith: undefined })); const no = await run(KEYS, '--ai', id); assert.equal(no.code, 2); assert.match(no.err, new RegExp(`run fiindz --ai ${id} in a terminal, or add --yes`)); assert.equal(kept().aiWith, undefined);
+    writeFileSync(config, JSON.stringify({ ...kept(), ai: true, aiWith: undefined })); const no = await run(KEYS, '--ai', id); assert.equal(no.code, 2); assert.match(no.err, new RegExp(`run fiindz --ai ${id} in a terminal, or add --yes`)); assert.equal(kept().aiWith, undefined);
     has(no.out.replace(/\s+/g, ' '), [`AI is on, with OpenAI. With ${name} fiindz sends this to ${whose}, with your key:`, 'looking up a project', 'searching the open tabs', 'sorting your sessions', 'making a frame', `${name} decides here and writes nothing.`, 'nothing is sent for these two'], ['naming a project', 'which languages you use', 'sends this to OpenAI']); assert.equal(free.test(no.out.replace(/\s+/g, ' ')), id === 'gemini');
     const show = await run(KEYS, '--ai'); has(show.out.replace(/\s+/g, ' '), ['AI is on, with OpenAI. fiindz sends this to OpenAI, with your key:', 'naming a project', 'to ask another one: fiindz --ai gemini, fiindz --ai jev'], ['decides here', 'free tier']);
-    assert.match((await run(KEYS, '--ai', id, '--yes')).out, new RegExp(`AI is on, with ${name} · key from env ${variable}`)); assert.deepEqual([kept().ai, kept().aiFrames, kept().aiWith], [true, true, id]);
+    assert.match((await run(KEYS, '--ai', id, '--yes')).out, new RegExp(`AI is on, with ${name} · key from env ${variable}`)); assert.deepEqual([kept().ai, kept().aiFrames, kept().aiWith], [id, true, id], 'a fiindz from before 0.17 takes a name for off, and does not ask OpenAI');
     assert.ok((await run(KEYS, '--doctor')).out.includes(`on · model ${model} · key from env ${variable} · used for ties, loose queries and open tabs, and for frames`));
     assert.ok((await run({}, '--doctor')).out.includes(`off (no key: set "${file}" in the config or ${variable})`)); // the key for OpenAI is there
     assert.match((await run({}, '--ai', id, '--yes')).out.replace(/\s+/g, ' '), new RegExp(`AI is on, with ${name}, but there is no key: .*There is one for OpenAI: fiindz --ai openai`));
@@ -132,5 +138,5 @@ test('a tab that Gemini does not read is left out of the question, and when it i
 test('back to OpenAI, and a service that fiindz does not know is never asked', async () => {
   assert.match((await run({}, '--ai', 'openai', '--yes')).out, /AI is on, with OpenAI · key from env OPENAI_API_KEY/); assert.equal(kept().aiWith, 'openai'); await run({}, 'shoes', '--json'); assert.deepEqual([...new Set(sent().map((x) => x.to))], ['openai']);
   await until(() => existsSync(names)); rmSync(sentTo); writeFileSync(config, JSON.stringify({ ...kept(), aiWith: 'jeff' }));
-  assert.match((await run({}, '--doctor')).out, /AI +off \("aiWith" in the config has to be openai, gemini or jev, and not jeff\)/); for (const args of [['shoes'], ['past', 'spreadsheet download']]) await run({ TYPESAFE_API_KEY: 'made-up-jev', GEMINI_API_KEY: 'made-up-gemini' }, ...args, '--json'); assert.deepEqual(sent(), []);
+  assert.match((await run({}, '--doctor')).out, /AI +off \("aiWith" in the config has to be "openai", "gemini" or "jev", and not "jeff"\)/); for (const args of [['shoes'], ['past', 'spreadsheet download']]) await run({ TYPESAFE_API_KEY: 'made-up-jev', GEMINI_API_KEY: 'made-up-gemini' }, ...args, '--json'); assert.deepEqual(sent(), []);
 });

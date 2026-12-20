@@ -12,8 +12,9 @@ const GROUPS = { Windows: 'Reference', 'Finding a terminal tab': 'Terminal', 'Co
   'What leaves your computer': 'Reference', 'What works with what': 'Reference', Files: 'Reference' };
 const NAMES = { Windows: 'On Windows', Usage: 'All commands', 'Option+F panel': 'The panel', 'Groups: one window at a time': 'Groups of tabs', Files: 'Files and settings' };
 const pages = [];
-for (const m of read('GUIDE.md').matchAll(/<!-- ([^·]+) · (\S+) -->\n# (.+)\n([\s\S]*?)(?=\n<!-- |$)/g)) pages.push({ group: m[1], id: m[2], title: m[3], text: m[4] });
-const manual = read('MANUAL.md').split(/\n(?=## )/).slice(1).map((s) => { const [head, ...rest] = s.split('\n'), name = head.slice(3); return { group: GROUPS[name], id: slug(name), title: NAMES[name] || name, text: rest.join('\n').replace(/^### /gm, '## ') }; });
+const here = (text) => text.replace(/\]\((?:GUIDE|MANUAL)\.md#/g, '](#').replaceAll('](../site/docs/img/', '](img/'); // on GitHub they are two files, and the pictures are in the site
+for (const m of here(read('GUIDE.md')).matchAll(/<!-- ([^·]+) · (\S+) -->\n# (.+)\n([\s\S]*?)(?=\n<!-- |$)/g)) pages.push({ group: m[1], id: m[2], title: m[3], text: m[4] });
+const manual = here(read('MANUAL.md')).split(/\n(?=## )/).slice(1).map((s) => { const [head, ...rest] = s.split('\n'), name = head.slice(3); return { group: GROUPS[name], id: slug(name), title: NAMES[name] || name, text: rest.join('\n').replace(/^### /gm, '## ') }; });
 for (const g of new Set(Object.values(GROUPS))) pages.push(...Object.keys(GROUPS).filter((n) => GROUPS[n] === g).map((n) => manual.find((p) => p.id === slug(n))));
 if (pages.some((p) => !p?.group) || manual.some((p) => !p.group)) throw new Error('a section of MANUAL.md has no place in GROUPS');
 for (const p of pages) p.heads = [...p.text.replace(/^```[\s\S]*?^```/gm, '').matchAll(/^## (.+)$/gm)].map((m) => ({ title: m[1], id: slug(m[1]) }));

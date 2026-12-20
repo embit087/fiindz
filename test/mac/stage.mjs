@@ -2,7 +2,7 @@
 // answers. The tests use the keyboard and the screen, so they run one after the other and on a machine that is thrown away
 // afterwards. Nothing in it is real, and nothing needs an account.
 import { execFile, execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -44,7 +44,7 @@ function start() {
   child.unref(); child.stdin.unref?.(); child.stdout.unref?.(); process.on('exit', () => child.kill());
   return { child, waiting };
 }
-const CODES = { return: 36, tab: 48, delete: 51, esc: 53, left: 123, right: 124, down: 125, up: 126, pgup: 116, pgdn: 121, space: 49, c: 8, f: 3, r: 15, s: 1, t: 17, w: 13, 1: 18, 2: 19, 3: 20, 4: 21, 5: 23, 6: 22, 7: 26, 8: 28, 9: 25, j: 38, l: 37, m: 46, o: 31, p: 35 };
+const CODES = { return: 36, tab: 48, delete: 51, esc: 53, left: 123, right: 124, down: 125, up: 126, pgup: 116, pgdn: 121, space: 49, a: 0, c: 8, f: 3, r: 15, s: 1, t: 17, v: 9, w: 13, 1: 18, 2: 19, 3: 20, 4: 21, 5: 23, 6: 22, 7: 26, 8: 28, 9: 25, j: 38, l: 37, m: 46, o: 31, p: 35 };
 export const keys = async (...all) => { for (const k of all) { const parts = k.split('+'), name = parts.pop(); if (!(name in CODES)) throw new Error(`no key ${name}`); await ask('key', { code: CODES[name], with: parts }); await sleep(60); } };
 export const type = (text) => ask('type', { text });
 // The app in front, asked anew each time.

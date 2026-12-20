@@ -1,6 +1,6 @@
 // Two people with separate homes and logins and a real server process between them: the whole way, as they would type it.
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { ASK, right, verdict } from './made-up/dataset.mjs';

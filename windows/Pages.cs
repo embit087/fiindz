@@ -28,6 +28,11 @@ namespace Fiindz {
     void CreateCoreWebView2ControllerOptions(out IWebOptions options);
     void CreateCoreWebView2ControllerWithOptions(IntPtr window, IWebOptions options, IControllerMade made);
   }
+  [ComImport, Guid("2fde08a8-1e9a-4766-8c05-95a9ceb9d1c5"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface IWebChoices {
+    void get_AdditionalBrowserArguments([MarshalAs(UnmanagedType.LPWStr)] out string value); void _2([MarshalAs(UnmanagedType.LPWStr)] string value); void get_Language([MarshalAs(UnmanagedType.LPWStr)] out string value); void _4([MarshalAs(UnmanagedType.LPWStr)] string value);
+    void get_TargetCompatibleBrowserVersion([MarshalAs(UnmanagedType.LPWStr)] out string value); void _6([MarshalAs(UnmanagedType.LPWStr)] string value); void get_AllowSingleSignOnUsingOSPrimaryAccount(out int value); void _8(int value);
+  }
   [ComImport, Guid("12aae616-8ccb-44ec-bcb3-eb1831881635"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
   public interface IWebOptions { void _1(); void _2(); void _3(); void put_IsInPrivateModeEnabled(int on); }
   [ComImport, Guid("4d00c0d1-9434-4eb6-8078-8697a560334f"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -53,7 +58,7 @@ namespace Fiindz {
     void add_FrameNavigationStarting(INavigating handler, out long token); void _16(); void _17(); void _18(); void _19(); void _20();
     void add_PermissionRequested(IAsking handler, out long token); void _22(); void _23(); void _24();
     void AddScriptToExecuteOnDocumentCreated([MarshalAs(UnmanagedType.LPWStr)] string script, IntPtr handler); void _26();
-    void ExecuteScript([MarshalAs(UnmanagedType.LPWStr)] string script, IntPtr handler); void _28(); void _29(); void _30(); void _31(); void _32(); void _33(); void _34(); void _35(); void _36(); void _37(); void _38(); void _39(); void _40(); void Stop();
+    void _27(); void _28(); void _29(); void _30(); void _31(); void _32(); void _33(); void CallDevToolsProtocolMethod([MarshalAs(UnmanagedType.LPWStr)] string method, [MarshalAs(UnmanagedType.LPWStr)] string with, IntPtr handler); void _35(); void _36(); void _37(); void _38(); void _39(); void _40(); void Stop();
     void add_NewWindowRequested(IOpening handler, out long token); void _43(); void _44(); void _45(); void _46(); void _47(); void _48(); void _49(); void _50(); void _51(); void _52();
     void add_WebResourceRequested(IRequesting handler, out long token); void _54(); void AddWebResourceRequestedFilter([MarshalAs(UnmanagedType.LPWStr)] string uri, int kind);
   }
@@ -85,6 +90,8 @@ namespace Fiindz {
       { ".mp4", "video/mp4" }, { ".webm", "video/webm" }, { ".mp3", "audio/mpeg" }, { ".wav", "audio/wav" }, { ".pdf", "application/pdf" }, { ".txt", "text/plain; charset=utf-8" }, { ".md", "text/plain; charset=utf-8" }, { ".csv", "text/csv; charset=utf-8" }, { ".xml", "text/xml; charset=utf-8" }, { ".wasm", "application/wasm" } };
     static readonly string Rules = "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: {0}; style-src 'self' 'unsafe-inline' data: blob: {0}; font-src 'self' data: blob: {0}; form-action 'none'; sandbox allow-scripts allow-same-origin allow-forms allow-popups".Replace("{0}", string.Join(" ", Hosts.Select(h => "https://" + h)));
     const string Own = ".fiindz.invalid";
+    // what claude.ai offers a page (saved data, connectors) is not here: it finds nothing instead of failing. And no calls to other computers
+    const string Ahead = "window.claude ||= { use: async () => null }; for (const x of ['RTCPeerConnection', 'webkitRTCPeerConnection']) delete window[x]";
     static readonly Shade Ground = new Shade { a = 255, r = 0x26, g = 0x2B, b = 0x38 }; // lib/frame/beside.mjs
 
     [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(int ex, string type, string name, int style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr data);
@@ -102,7 +109,16 @@ namespace Fiindz {
     [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibraryW(string file);
     [DllImport("kernel32", CharSet = CharSet.Ansi)] static extern IntPtr GetProcAddress(IntPtr library, string name);
     [DllImport("shlwapi")] static extern IStream SHCreateMemStream(byte[] from, uint size);
-    delegate int Create([MarshalAs(UnmanagedType.I1)] bool running, int kind, [MarshalAs(UnmanagedType.LPWStr)] string data, IntPtr options, IEnvironmentMade made);
+    delegate int Create([MarshalAs(UnmanagedType.I1)] bool running, int kind, [MarshalAs(UnmanagedType.LPWStr)] string data, IWebChoices options, IEnvironmentMade made);
+    // The rules of a page do not hold for everything: an address it wants to have fetched ahead is asked all the same. So the browser behind it knows no
+    // other host than those, and calls nobody.
+    sealed class Choices : IWebChoices {
+      public void get_AdditionalBrowserArguments(out string value) { value = "--host-resolver-rules=\"MAP * ~NOTFOUND," + string.Join(",", Hosts.Select(h => "EXCLUDE " + h)) + "\" --force-webrtc-ip-handling-policy=disable_non_proxied_udp"; }
+      public void get_Language(out string value) { value = null; }
+      public void get_TargetCompatibleBrowserVersion(out string value) { value = "102.0.1245.22"; }
+      public void get_AllowSingleSignOnUsingOSPrimaryAccount(out int value) { value = 0; }
+      public void _2(string value) { } public void _4(string value) { } public void _6(string value) { } public void _8(int value) { }
+    }
 
     public Action Left = delegate { }; // a link was followed
     public Action<string> Failed = delegate { };
@@ -131,7 +147,7 @@ namespace Fiindz {
         var file = Library(); var make = file == null ? IntPtr.Zero : GetProcAddress(LoadLibraryW(file), "CreateWebViewEnvironmentWithOptionsInternal");
         if (make == IntPtr.Zero) throw new Problem("Microsoft Edge WebView2 is not on this computer");
         Directory.CreateDirectory(data);
-        var error = ((Create)Marshal.GetDelegateForFunctionPointer(make, typeof(Create)))(true, 0, data, IntPtr.Zero, this); if (error != 0) throw new Problem("WebView2 did not start (" + error.ToString("x") + ")");
+        var error = ((Create)Marshal.GetDelegateForFunctionPointer(make, typeof(Create)))(true, 0, data, new Choices(), this); if (error != 0) throw new Problem("WebView2 did not start (" + error.ToString("x") + ")");
       } catch (Exception e) { No(e); }
       return new HandleRef(this, box);
     }
@@ -154,8 +170,7 @@ namespace Fiindz {
         web.AddWebResourceRequestedFilter("*", 0); web.add_WebResourceRequested(this, out token);
         web.add_NavigationStarting(new Navigating(this, false), out token); web.add_FrameNavigationStarting(new Navigating(this, true), out token); web.add_NavigationCompleted(this, out token); web.add_NewWindowRequested(this, out token); web.add_PermissionRequested(this, out token);
         controller.put_ZoomFactor(0.7);
-        // what claude.ai offers a page (saved data, connectors) is not here: it finds nothing instead of failing
-        web.AddScriptToExecuteOnDocumentCreated("window.claude ||= { use: async () => null }", IntPtr.Zero);
+        web.AddScriptToExecuteOnDocumentCreated(Ahead, IntPtr.Zero);
         Fit(); Load(); Made();
       } catch (Exception e) { No(e); }
       return 0;
@@ -198,7 +213,8 @@ namespace Fiindz {
       wanted = page; ours = dark; next.Stop(); next.Start();
     }
     void Load() { if (web == null || wanted == null || Same(wanted, shown) || gone) return; shown = wanted; drawn = null; var c = controller as IWebController2; if (c != null) c.put_DefaultBackgroundColor(ours ? Ground : new Shade { a = 255, r = 255, g = 255, b = 255 }); web.Navigate("https://" + shown.id.ToLowerInvariant() + Own + "/index.html"); }
-    public void Scroll(double by) { if (web != null) web.ExecuteScript("scrollBy({ top: innerHeight * " + by.ToString(System.Globalization.CultureInfo.InvariantCulture) + ", behavior: 'smooth' })", IntPtr.Zero); }
+    // Not ExecuteScript: to the page that is a click of the person, and a script in it could then open the browser
+    public void Scroll(double by) { if (web != null) web.CallDevToolsProtocolMethod("Runtime.evaluate", "{\"expression\":\"scrollBy({ top: innerHeight * " + by.ToString(System.Globalization.CultureInfo.InvariantCulture) + ", behavior: 'smooth' })\",\"userGesture\":false}", IntPtr.Zero); }
 
     int IRequesting.Invoke(IntPtr sender, IRequestArgs args) {
       IWebRequest request = null; IWebResponse response = null; IStream stream = null;
