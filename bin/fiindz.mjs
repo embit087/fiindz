@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { decide, SERVICES } from '../lib/ask.mjs';
 import { aiForFrames, aiOff as offInSettings, aiOn, askedOf, CACHE_DIR, CONFIG_DIR, CONFIG_FILE, decider as whoDecides, expand, keep, keyFor, KEYS, noMark, readJSON, settings, writeJSONAtomic } from '../lib/config.mjs';
+import { HELP } from '../lib/help.mjs';
 import { alone, real } from '../lib/frame/text.mjs';
 import { commandOf, cwdOf, LINUX, listening, processes, startOf } from '../lib/linux.mjs';
 import * as win from '../lib/win.mjs';
@@ -127,6 +128,7 @@ function parseArgs(list) {
       case '--panel': f.panel = list[++i] || 'on'; break;
       case '--hotkey': f.hotkey = list[++i] || ''; break;
       case '-h': case '--help': f.help = true; break;
+      case '--zhtw': case '--zh-tw': f.zhtw = true; break;
       case '-V': case '--version': f.version = true; break;
       default: rest.push(a);
     }
@@ -2870,87 +2872,41 @@ async function doctor(ctx) {
   console.log(lines.join('\n'));
 }
 
-// The help is tables: what can be typed in the first column, what it does in the second. "\n" starts a new line in a cell.
-const HELP_COMMANDS = [
-  ['fiindz', 'open the prompt, then paste localhost:3072'],
-  ['fiindz localhost:3072', 'which project serves this URL / port; 3072, :3072 and http://127.0.0.1:3072/login work too'],
-  ['fiindz muller', 'find a project by (loose) name; with the word nextjs only Next.js apps: fiindz nextjs shop'],
-  ['fiindz .', 'which ports this project uses, and whether it is running'],
-  ["fiindz tty 'checkout bug'", 'find an open Terminal tab by what it was about: best match first, ↑↓ and Enter to go there'],
-  ['fiindz tty', 'every open tab, last used first. Tab marks, Ctrl-G moves the marked tabs to their own window'],
-  ["fiindz group 'checkout'", 'the groups made from a tab search, named after it; Enter shows one and minimizes the rest'],
-  ["fiindz past 'invoice export'", 'find an earlier Claude Code session; Enter continues it here, in its own folder (if it is still open: goes to its tab)'],
-  ["fiindz artifacts 'roadmap'", "your claude.ai artifacts, by words in their title and text; Enter opens one in the browser (no words: all of them, last updated first; --sync reads every page into the cache)\nCtrl-R goes back to the Claude Code session that made it, or continues it here\nTab marks, Ctrl-G groups the marked ones under that search; --groups, --group 'roadmap'\nIn these lists Ctrl-X selects the tab to close, or the session (to the Trash) or artifact (for good) to delete; select more the same way, then Enter does it and Esc keeps them"],
-  ['fiindz <artifact link>', 'from the link of an artifact (https://claude.ai/artifact/…) back to the Claude Code session that made it'],
-  ['fiindz frame', 'how you get to a result, kept as a frame: its data, decisions, steps and sessions. Share it, go into the one of someone else and back to yours; fiindz frame --help has all of it'],
-  ['fiindz busy', 'the open Claude sessions in which Claude is working now (--watch keeps it up to date)'],
-  ['fiindz --ls', 'every running dev server, numbered #1, #2 …'],
-  ['fiindz --dev [3000-9999]', 'running dev ports in a range (default 3000-9999), numbered'],
-  ['fiindz --open 1,3', 'open #1 and #3 of the last list as browser tabs (also fiindz open 1,3)'],
-  ['fiindz --kill 1,3', "stop #1 and #3 of the last list (also '#1,#3', 2-4, :3000)"],
-  ['fiindz --active [10d] [DIR]', 'codebases changed in DIR (default: here) over a period (36h, 10d, 2w or a date 2026-12-04; default 7d), with dev ports'],
-];
-const HELP_OPTIONS = [
-  ['--path', 'print only the best path: cd (fiindz --path 3072)'],
-  ['--json', 'machine-readable output'],
-  ['--why, -v', 'show every piece of evidence'],
-  ['--all, -a', 'show all matches (and every listener with --ls / --dev)'],
-  ['--dev, -d [LO-HI]', 'running dev ports in a range; with --path prints "port<TAB>path" lines'],
-  ['--open, -o SEL', 'open list items in the browser, one tab each, in the order given (http://localhost:PORT/; "browser" in config.json picks the app)'],
-  ['--kill, -k SEL', "stop list items: the whole dev server tree (npm → next dev → next-server) after a [y/N] prompt. In fish/bash an unquoted # is a comment: write 1,3 or '#1,#3'. --yes skips the prompt, --force sends SIGKILL to leftovers"],
-  ['--active, -r [PERIOD] [DIR]', '--all also scans data/, public/, logs/ …; --why shows the last file'],
-  ['--reindex', 're-scan your folders now'],
-  ['--ai on|off', 'let fiindz ask OpenAI, with your key. Off until you turn it on; it says first what is sent'],
-  ['--ai gemini, --ai jev', 'the same with Gemini of Google or Jev of TypeSafe. These two decide and write nothing. --ai openai goes back'],
-  ['--no-ai', 'ask none of them for this run'],
-  ['--alias <path> <name>', 'pin a display name (omit the name to clear it)'],
-  ['--doctor', 'show config, index, AI status and panel'],
-  ['--panel on|off', 'the Option+F panel over any Terminal tab: open tabs, past sessions, codebases, groups, artifacts, frames'],
-  ...(WINDOWS ? [['--hotkey KEYS', 'another key for the panel, for example --hotkey ctrl+alt+k']] : []),
-];
-const HELP_FILES = [
-  ['config', '~/.config/fiindz/config.json (roots, exclude, aliases, ai, openaiKeyFile, geminiKeyFile, jevKeyFile, languages, resumeArgs, browser)'],
-  ['cache', '~/.cache/fiindz/'],
-];
-const HELP_HOW = `How it decides: a process listening on the port wins (lsof → its working folder →
-the project root). Otherwise it uses an index of port settings in your projects
-(dev/start scripts, .env PORT, vite/astro server.port, docker compose, wrangler).
-With AI turned on a model breaks ties and reads loose descriptions: OpenAI's, which names
-projects too, Gemini or Jev, whichever you chose.
-fiindz --ai lists what it sees: folders, package names, README headings and the like, no code.
-tty is different: it sends each tab's title, folder, latest recap and the prompts
-you typed there (shortened, credentials masked).
-With AI off it matches words on this machine only.
-past searches the sessions on this machine. Only the words you type go to OpenAI, for
-synonyms and translations; nothing from a session does (AI off, or with Gemini or Jev: nothing at all).
-artifacts works the same way. The list and the pages come from claude.ai through Claude Code
-(claude -p, signed in as you, reading only) and are kept in ~/.cache/fiindz/artifacts.`;
-function help(width = process.stdout.columns) {
-  const say = WINDOWS ? forWindows : (t) => t, cells = (rows) => rows.map(([a, b]) => [say(a), say(b)]);
-  const [commands, options, files] = listTables([[['Command', 'What it does'], cells(HELP_COMMANDS)], [['Option', 'What it does'], cells(HELP_OPTIONS)], [['File', 'Where'], cells(HELP_FILES)]], width);
-  return [fitted(say('fiindz: every Claude Code session and artifact from one panel, and the codebase behind a dev URL, a port or a name'), width), commands, options, fitted(say(HELP_HOW), width), files, 'by Hochien Wu'].join('\n\n');
+// fiindz --help as tables, in English or in Traditional Chinese (--zhtw). On Windows some words are other ones.
+function help(lang = 'en', width = process.stdout.columns) {
+  const h = HELP[lang], say = (t) => (WINDOWS ? h.windows.reduce((s, [a, b]) => s.replace(a, b), t) : t), cells = (rows) => rows.map(([a, b]) => [a, say(b)]);
+  const options = WINDOWS ? [...h.options.slice(0, -1), h.hotkey, h.options.at(-1)] : h.options, prose = (text) => text.split('\n').flatMap((p) => wrapLine(p, (width || 120) - 1)).join('\n');
+  const [commands, opts, files] = listTables([[[h.heads.command, h.heads.does], cells(h.commands)], [[h.heads.option, h.heads.does], cells(options)], [[h.heads.file, h.heads.where], cells(h.files)]], width);
+  return [prose(say(h.intro)), commands, opts, prose(say(h.how)), files, 'by Hochien Wu'].join('\n\n');
+}
+// One line broken to fit `width` columns: between words, and in Chinese between two characters, but never before ，。）」 and the like.
+const WIDE = '\\u2e80-\\u9fff\\uf900-\\ufaff\\uff00-\\uffef\\u3000-\\u303f', CLOSING = /^[，。、；：）」』！？]/;
+function wrapLine(text, width) {
+  const lines = []; let line = '', space = false, opening = '';
+  for (let t of text.match(new RegExp(`[${WIDE}]|[^\\s${WIDE}]+|\\s+`, 'g')) || []) {
+    if (/^\s/.test(t)) { space = !!line; continue; }
+    if (/^[（「『]$/.test(t)) { opening += t; continue; } // goes with what comes after it
+    t = opening + t; opening = '';
+    if (line && CLOSING.test(t)) { // goes with what came before it, a character or a word
+      space = false; if (strWidth(line + t) <= width) { line += t; continue; }
+      const last = line.match(new RegExp(`(?:[^\\s${WIDE}]+|[${WIDE}])$`))?.[0] || '';
+      if (last && last.length < line.length) { lines.push(line.slice(0, -last.length).trimEnd()); line = last + t; } else line += t;
+      continue;
+    }
+    const more = line + (space ? ' ' : '') + t; space = false;
+    if (line && strWidth(more) > width) { lines.push(line); line = t; } else line = more;
+  }
+  return [...lines, line + opening];
 }
 // Tables of [first, second] rows under a header, all with the same two columns, one string each. The first column stays on one
-// line; the second is broken between words to fit the window. So the words keep their order in any width.
+// line; the second is broken to fit the window, and a "\n" in it starts a new line. So nothing is lost or moved in any width.
 function listTables(tables, width = process.stdout.columns) {
   const all = tables.flatMap(([head, rows]) => [head, ...rows]), one = Math.max(...all.map(([a]) => strWidth(a)));
   const two = Math.max(16, Math.min(Math.max(...all.flatMap(([, b]) => b.split('\n').map(strWidth))), (width || 120) - one - 8));
-  const wrap = (text) => text.split('\n').flatMap((part) => {
-    const lines = [''];
-    for (const word of part.split(' ')) { const at = lines.length - 1; if (lines[at] && strWidth(lines[at]) + 1 + strWidth(word) > two) lines.push(word); else lines[at] = lines[at] ? `${lines[at]} ${word}` : word; }
-    return lines;
-  });
+  const wrap = (text) => text.split('\n').flatMap((part) => wrapLine(part, two));
   const pad = (t, w) => t + ' '.repeat(Math.max(0, w - strWidth(t))), bar = dim('│'), rule = (l, m, r) => dim(`${l}${'─'.repeat(one + 2)}${m}${'─'.repeat(two + 2)}${r}`);
   const row = ([a, b], head) => wrap(b).map((t, i) => `${bar} ${pad(i ? '' : head ? dim(a) : a, one)} ${bar} ${pad(head ? dim(t) : t, two)} ${bar}`);
   return tables.map(([head, rows]) => [rule('┌', '┬', '┐'), ...row(head, true), rule('├', '┼', '┤'), ...rows.flatMap((r) => row(r)), rule('└', '┴', '┘')].join('\n'));
-}
-function forWindows(text) {
-  const here = [['an open Terminal tab', 'an open Windows Terminal tab'], ['to the Trash', 'to the Recycle Bin'],
-    ['the Option+F panel over any Terminal tab:', 'the panel, Alt+Shift+Z in any program:'],
-    ["In fish/bash an unquoted # is a comment: write 1,3 or '#1,#3'. --yes skips the prompt, --force sends SIGKILL to leftovers", "In PowerShell an unquoted # is a comment: write 1,3 or '#1,#3'. --yes skips the prompt. Windows ends a program at once, with or without --force"],
-    ['(lsof → its working folder →\nthe project root)', '(its working folder →\nthe project root)'], ['~/.config/fiindz/config.json', '~\\.config\\fiindz\\config.json'], ['~/.cache/fiindz/artifacts', '~\\.cache\\fiindz\\artifacts'], ['~/.cache/fiindz/', '~\\.cache\\fiindz\\']];
-  for (const [a, b] of here) text = text.replace(a, b);
-  return text;
 }
 
 async function interactive(ctx) {
@@ -3029,7 +2985,7 @@ async function main() {
     if (flags.noAi) { process.env.FIINDZ_AI = '0'; process.argv = process.argv.filter((a) => a !== '--no-ai'); }
     return import('../lib/frame/cli.mjs');
   }
-  if (flags.help) return console.log(help());
+  if (flags.help || flags.zhtw) return console.log(help(flags.zhtw ? 'zh' : 'en'));
   if (flags.version) return console.log(VERSION);
   try { if (!WINDOWS && statSync(CACHE_DIR).mode & 0o077) chmodSync(CACHE_DIR, 0o700); } catch {} // the lines of your scripts are in there
   const cfg = loadConfig();

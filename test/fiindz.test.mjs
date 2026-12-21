@@ -116,6 +116,16 @@ test('in a narrow window the help is broken between words, and no word is lost, 
     const all = (await run(args)).out;
     for (const columns of [80, 120]) { const out = await inWindow(columns, args), widest = Math.max(...out.split('\n').map((l) => l.length)); assert.equal(words(out), words(all)); assert.ok(widest < columns && widest > columns * 0.8, `${args}: ${widest} of ${columns}`); }
   }
+  // In Chinese a line is broken between two characters: every character has to be there, in its order, and fit.
+  const wide = (l) => [...l].reduce((n, ch) => n + (/[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/.test(ch) ? 2 : 1), 0);
+  const chars = (text) => text.replace(/[│┌┐└┘├┤┬┴┼─\s]/g, ''), zh = (await run('--help', '--zhtw')).out;
+  assert.match(zh, /工作階段/);
+  for (const columns of [80, 120]) { const out = await inWindow(columns, '--help --zhtw'), widest = Math.max(...out.split('\n').map(wide)); assert.equal(chars(out), chars(zh)); assert.ok(widest < columns && widest > columns * 0.8, `--zhtw: ${widest} of ${columns}`); }
+});
+test('the help says the same in both languages, and on Windows every word that is different there is found', async () => {
+  const { HELP } = await import('../lib/help.mjs'), first = (rows) => rows.map(([a]) => a);
+  assert.deepEqual(first(HELP.zh.commands), first(HELP.en.commands)); assert.deepEqual(first(HELP.zh.options).slice(0, -1), first(HELP.en.options).slice(0, -1)); assert.deepEqual(first(HELP.zh.files), first(HELP.en.files));
+  for (const [lang, h] of Object.entries(HELP)) { const text = [h.intro, h.how, ...h.commands.flat(), ...h.options.flat(), ...h.files.flat()].join('\n'); for (const [a] of h.windows) assert.ok(text.includes(a), `${lang}: ${a}`); }
 });
 test('Ctrl-R in the artifacts goes on with that session, and does not hide a question', { skip: WINDOWS && 'done in Windows Terminal, test/windows', timeout: 60000 }, async (t) => {
   makeUp(); write('stubs/claude', '#!/bin/sh\necho "claude in $PWD: $*"\n');
