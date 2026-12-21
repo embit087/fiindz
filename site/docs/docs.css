@@ -54,6 +54,7 @@ main p a, main li a, main td a { text-decoration-thickness: 1px; text-underline-
 main ul, main ol { margin: 0 0 1.2rem; padding-left: 1.3rem; } main li { margin-block: 0.5rem; padding-left: 0.2rem; } main li ul { margin-block: 0.3rem; } main li::marker { color: var(--soft); }
 main code { padding: 0.1em 0.35em; border-radius: 4px; background: var(--t2); font: 0.86em var(--mono); overflow-wrap: anywhere; }
 main .one { white-space: nowrap; overflow-wrap: normal; }
+main kbd { display: inline-block; min-width: 1.7em; padding: 0.02em 0.4em; border-radius: 5px; background: var(--t2); font: 500 1em/1.35 ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Segoe UI Symbol", sans-serif; text-align: center; white-space: nowrap; vertical-align: 0.05em; } /* a key, big enough to read its symbol */
 main pre { margin: 0 0 1.3rem; padding: 1rem 1.2rem; overflow-x: auto; border-radius: 10px; background: var(--term); color: var(--term-ink); font: 0.84rem/1.6 var(--mono); } main pre code { padding: 0; background: none; font-size: inherit; overflow-wrap: normal; }
 main .sh { white-space: pre-wrap; } main .sh code { overflow-wrap: anywhere; } /* a command is read to its end */
 main img { display: block; width: 100%; height: auto; margin: 0.4rem 0 1.5rem; border-radius: 10px; background: var(--term); }

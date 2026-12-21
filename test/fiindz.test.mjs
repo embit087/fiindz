@@ -109,9 +109,9 @@ test('an artifact leads back to the session that made it', async () => {
   const shut = path.join(home, '.claude/projects/-shut'); mkdirSync(shut); chmodSync(shut, 0); // a folder that may not be read does not hide the others
   try { assert.equal(JSON.parse((await run('artifacts', link(2), '--json')).out)[0].session.title, 'Explain how the invoices are numbered'); } finally { chmodSync(shut, 0o755); rmSync(shut, { recursive: true }); }
 });
-test('in a narrow window the help is broken between words, and no word is lost', { skip: WINDOWS && 'the terminal there is tested in test/windows' }, async () => {
+test('in a narrow window the help is broken between words, and no word is lost, also in its tables', { skip: WINDOWS && 'the terminal there is tested in test/windows' }, async () => {
   const inWindow = (columns, args) => { const start = `/bin/sh -c "stty cols ${columns}; '${process.execPath}' '${bin}' ${args}"`; return new Promise((done) => execFile('/bin/sh', ['-c', process.platform === 'darwin' ? `script -q /dev/null ${start} < /dev/null` : `script -qec '${start.replaceAll("'", `'\\''`)}' /dev/null < /dev/null`], { env: { ...env, TERM: 'xterm', NO_COLOR: '1' } }, (e, out) => done(out.replaceAll('\r', '').replace(/^(\^D)?[\b]*/, '')))); };
-  const words = (text) => text.split(/\s+/).filter(Boolean).join(' ');
+  const words = (text) => text.replace(/[│┌┐└┘├┤┬┴┼─]/g, ' ').split(/\s+/).filter(Boolean).join(' '); // the lines of a table are not words
   for (const args of ['--help', '--ai']) {
     const all = (await run(args)).out;
     for (const columns of [80, 120]) { const out = await inWindow(columns, args), widest = Math.max(...out.split('\n').map((l) => l.length)); assert.equal(words(out), words(all)); assert.ok(widest < columns && widest > columns * 0.8, `${args}: ${widest} of ${columns}`); }

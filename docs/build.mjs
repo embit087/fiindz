@@ -25,7 +25,9 @@ const to = (href) => { // #a-title leads to the page or the heading with that ti
 };
 
 // ── markdown
-const inline = (s) => s.split(/(`[^`]+`)/).map((part) => part.startsWith('`') && part.length > 1 ? `<code${part.length < 34 ? ' class="one"' : ''}>${esc(part.slice(1, -1))}</code>` : esc(part)).join('')
+// A key, such as `⌘M`, `↩`, `esc` or `Ctrl+Enter`, is shown as a key and not as code: the symbols are too small in a code font.
+const KEY = /^(?:[⌘⌥⇧⌃]*(?:[A-Z0-9]|↩|⌫|⌦|⇥|↑|↓|←|→|⎋)|esc|(?:Ctrl|Alt|Shift|Win)(?:\+(?:[A-Z0-9]|Enter|Backspace|Delete|Tab|Space|Esc|↑|↓|←|→))*)$/;
+const inline = (s) => s.split(/(`[^`]+`)/).map((part) => !(part.startsWith('`') && part.length > 1) ? esc(part) : KEY.test(part.slice(1, -1)) ? `<kbd>${esc(part.slice(1, -1))}</kbd>` : `<code${part.length < 34 ? ' class="one"' : ''}>${esc(part.slice(1, -1))}</code>`).join('')
   .replace(/\[((?:[^\]]|<code.*?<\/code>)+)\]\(([^)]+)\)/g, (_, text, href) => `<a href="${to(href)}">${text}</a>`).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
 function html(text) {
   const lines = text.split('\n'), o = []; let i = 0;
