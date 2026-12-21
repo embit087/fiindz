@@ -3,6 +3,7 @@
   "version": "0.17.0",
   "description": "Manage Claude Code sessions and artifacts across every window, from one panel over Terminal on macOS and Windows Terminal on Windows 11. Keeps how you got to a result, and shares it with somebody who wants the same one. Also finds the project behind a port, on macOS, Windows and Linux.",
   "author": "Hochien Wu (https://hochienwu.com)",
+  "license": "MIT",
   "homepage": "https://fiindz.com",
   "repository": {
     "type": "git",

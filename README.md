@@ -173,4 +173,4 @@ On Windows with `.cmd`, as above. If you shared frames or gave fiindz to Claude 
 
 Then delete `.config/fiindz` and `.cache/fiindz` in your home folder, and on a Mac `~/Library/Application Support/fiindz` and `~/Library/Logs/fiindz-panel.log`.
 
-Made by [Hochien Wu](https://hochienwu.com). Not affiliated with Anthropic.
+Made by [Hochien Wu](https://hochienwu.com), under the [MIT License](LICENSE). Not affiliated with Anthropic.
