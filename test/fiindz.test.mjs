@@ -123,9 +123,10 @@ test('in a narrow window the help is broken between words, and no word is lost, 
   for (const columns of [80, 120]) { const out = await inWindow(columns, '--help --zhtw'), widest = Math.max(...out.split('\n').map(wide)); assert.equal(chars(out), chars(zh)); assert.ok(widest < columns && widest > columns * 0.8, `--zhtw: ${widest} of ${columns}`); }
 });
 test('the help says the same in both languages, and on Windows every word that is different there is found', async () => {
-  const { HELP } = await import('../lib/help.mjs'), first = (rows) => rows.map(([a]) => a);
-  assert.deepEqual(first(HELP.zh.commands), first(HELP.en.commands)); assert.deepEqual(first(HELP.zh.options).slice(0, -1), first(HELP.en.options).slice(0, -1)); assert.deepEqual(first(HELP.zh.files), first(HELP.en.files));
-  for (const [lang, h] of Object.entries(HELP)) { const text = [h.intro, h.how, ...h.commands.flat(), ...h.options.flat(), ...h.files.flat()].join('\n'); for (const [a] of h.windows) assert.ok(text.includes(a), `${lang}: ${a}`); }
+  const { HELP } = await import('../lib/help.mjs'), at = (heads) => HELP.en.sections.findIndex((s) => s.heads[0] === heads);
+  const when = at('When'), options = at('Option'), first = (h) => h.sections.map((s, i) => (i === when ? [] : s.rows.map(([a]) => a).slice(0, i === options ? -1 : undefined)));
+  assert.deepEqual(first(HELP.zh), first(HELP.en)); // what is typed is the same; the When column is words, and the last option points at the other language
+  for (const [lang, h] of Object.entries(HELP)) { const text = [h.intro, h.how, ...h.sections.flatMap((s) => [s.title, ...s.heads, ...s.rows.flat()])].join('\n'); for (const [a] of h.windows) assert.ok(text.includes(a), `${lang}: ${a}`); }
 });
 test('Ctrl-R in the artifacts goes on with that session, and does not hide a question', { skip: WINDOWS && 'done in Windows Terminal, test/windows', timeout: 60000 }, async (t) => {
   makeUp(); write('stubs/claude', '#!/bin/sh\necho "claude in $PWD: $*"\n');

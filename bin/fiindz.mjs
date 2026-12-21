@@ -2874,10 +2874,10 @@ async function doctor(ctx) {
 
 // fiindz --help as tables, in English or in Traditional Chinese (--zhtw). On Windows some words are other ones.
 function help(lang = 'en', width = process.stdout.columns) {
-  const h = HELP[lang], say = (t) => (WINDOWS ? h.windows.reduce((s, [a, b]) => s.replace(a, b), t) : t), cells = (rows) => rows.map(([a, b]) => [a, say(b)]);
-  const options = WINDOWS ? [...h.options.slice(0, -1), h.hotkey, h.options.at(-1)] : h.options, prose = (text) => text.split('\n').flatMap((p) => wrapLine(p, (width || 120) - 1)).join('\n');
-  const [commands, opts, files] = listTables([[[h.heads.command, h.heads.does], cells(h.commands)], [[h.heads.option, h.heads.does], cells(options)], [[h.heads.file, h.heads.where], cells(h.files)]], width);
-  return [prose(say(h.intro)), commands, opts, prose(say(h.how)), files, 'by Hochien Wu'].join('\n\n');
+  const h = HELP[lang], say = (t) => (WINDOWS ? h.windows.reduce((s, [a, b]) => s.replace(a, b), t) : t), prose = (text) => text.split('\n').flatMap((p) => wrapLine(p, (width || 120) - 1)).join('\n');
+  const sections = h.sections.map((s) => ({ ...s, rows: (WINDOWS && s.rows.some(([a]) => a === '--panel on|off') ? [...s.rows.slice(0, -1), h.hotkey, s.rows.at(-1)] : s.rows).map(([a, b]) => [a, say(b)]) }));
+  const tables = listTables(sections.map((s) => [s.heads.map(say), s.rows]), width);
+  return [prose(say(h.intro)), ...sections.map((s, i) => `${bold(say(s.title))}\n${tables[i]}`), prose(say(h.how)), 'by Hochien Wu'].join('\n\n');
 }
 // One line broken to fit `width` columns: between words, and in Chinese between two characters, but never before ，。）」 and the like.
 const WIDE = '\\u2e80-\\u9fff\\uf900-\\ufaff\\uff00-\\uffef\\u3000-\\u303f', CLOSING = /^[，。、；：）」』！？]/;
