@@ -2875,7 +2875,7 @@ async function doctor(ctx) {
 // fiindz --help as tables, in English or in Traditional Chinese (--zhtw). On Windows some words are other ones.
 function help(lang = 'en', width = process.stdout.columns) {
   const h = HELP[lang], say = (t) => (WINDOWS ? h.windows.reduce((s, [a, b]) => s.replace(a, b), t) : t), prose = (text) => text.split('\n').flatMap((p) => wrapLine(p, (width || 120) - 1)).join('\n');
-  const sections = h.sections.map((s) => ({ ...s, rows: (WINDOWS && s.rows.some(([a]) => a === '--panel on|off') ? [...s.rows.slice(0, -1), h.hotkey, s.rows.at(-1)] : s.rows).map(([a, b]) => [a, say(b)]) }));
+  const sections = h.sections.map((s) => ({ ...s, rows: (WINDOWS ? s.rows.flatMap((r) => (r[0] === 'fiindz --panel off' ? [r, h.hotkey] : [r])) : s.rows).map(([a, b]) => [a, say(b)]) }));
   const tables = listTables(sections.map((s) => [s.heads.map(say), s.rows]), width);
   return [prose(say(h.intro)), ...sections.map((s, i) => `${bold(say(s.title))}\n${tables[i]}`), prose(say(h.how)), 'by Hochien Wu'].join('\n\n');
 }

@@ -61,6 +61,21 @@ The list of artifacts and their pages come from claude.ai through your own Claud
 
 ## Usage
 
+### Set up and check
+
+| Command | What it does |
+| --- | --- |
+| `fiindz --panel on` | Turns on the Option+F panel: press Option+F over any Terminal tab. It starts again every time you sign in. `fiindz --panel off` turns it off and frees the key. See [Option+F panel](#optionf-panel) |
+| `fiindz --hotkey ctrl+alt+k` | Another key for the panel, on Windows. See [The key](#the-key) |
+| `fiindz --doctor` | Checks the settings, the index, AI and the panel, and says what is wrong. Run it first when something does not work |
+| `fiindz --version` | Prints the version you have |
+| `fiindz --help` | Every command, grouped by what you want to do. `fiindz --help --zhtw` shows it in Traditional Chinese |
+| `fiindz --reindex` | Re-scans your folders now |
+| `fiindz --ai on`, `gemini`, `jev`, `off` | Whether fiindz may ask a model: OpenAI, Gemini of Google or Jev of TypeSafe. Off at first. See [What leaves your computer](#what-leaves-your-computer) |
+| `fiindz --alias <path> <name>` | Pins a display name. Leave out the name to clear it |
+
+### Every command
+
 | Command | What it does |
 | --- | --- |
 | `fiindz` | Opens a prompt: paste `localhost:3072`, type `:ls`, `:dev`, `:open 1,3` (or just `1,3`), `:kill 1,3`, `:active 10d`, `:reindex` or `:q` |
@@ -73,8 +88,6 @@ The list of artifacts and their pages come from claude.ai through your own Claud
 | `fiindz https://claude.ai/artifact/…` | Finds the Claude Code session that made this artifact; Enter continues it here, or goes to its tab. See [From an artifact to its session](#from-an-artifact-to-its-session) |
 | `fiindz frame` | How you got to a result, kept so that you or somebody else gets it again: its data, decisions, commands and sessions. See [Frames, and sharing them](#frames-and-sharing-them) |
 | `fiindz busy` | The open Claude sessions in which Claude is working at this moment, with how long. `--watch` keeps it up to date, `--json` for scripts. See [Who is working](#who-is-working) |
-| `fiindz --panel on` | Installs the Option+F panel over any Terminal tab: open tabs, past sessions, codebases, groups and claude.ai artifacts. `off` removes it. See [Option+F panel](#optionf-panel) |
-| `fiindz --hotkey ctrl+alt+k` | Another key for the panel, on Windows. See [The key](#the-key) |
 | `fiindz --ls` | Every running dev server as a numbered table: `#`, Port, Project, Path, PID, Process (`--all` also shows non-project listeners) |
 | `fiindz --dev` | The same table for dev ports in 3000 to 9999, sorted by port. Takes a range: `--dev 8000-8999`, `--dev=3060-3070`, `-d 3085`. `--all` adds listeners outside any project (ControlCenter, Chrome…), `--path` prints `port<TAB>path` lines, `--json` adds `isProject` |
 | `fiindz --open 1,3` | Opens #1 and #3 of the last numbered list in the browser, one tab each. Same selections as `--kill`; also `fiindz open 1,3`. See [Opening tabs](#opening-tabs) |
@@ -83,9 +96,6 @@ The list of artifacts and their pages come from claude.ai through your own Claud
 | `cd (fiindz --path 3072)` | Prints only the best path, for scripts (as written in fish and PowerShell) |
 | `fiindz --why 3072` | Shows every piece of evidence behind each result |
 | `fiindz --json 3072` | Machine-readable output |
-| `fiindz --alias <path> <name>` | Pins a display name. Leave out the name to clear it |
-| `fiindz --ai on`, `gemini`, `jev`, `off` | Whether fiindz may ask a model: OpenAI, Gemini of Google or Jev of TypeSafe. Off at first. See [What leaves your computer](#what-leaves-your-computer) |
-| `fiindz --reindex`, `fiindz --doctor` | Re-scans now / shows config, index, AI status and panel |
 
 An option that does not exist is refused, so `--no-ia` never becomes a search that goes to a model. After `--` everything is a word to search for: `fiindz -- --watch`.
 

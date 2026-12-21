@@ -53,6 +53,11 @@ h1 { max-width: 34ch; font: 500 clamp(1.45rem, min(3vw, 4.6vh), 2.7rem)/1.16 var
 [data-system="windows"] .cmd code { white-space: normal; overflow-wrap: anywhere; line-height: 1.45; } /* two lines */
 .cmd button { flex: none; min-height: 36px; padding: 0 0.85rem; border-radius: 6px; background: var(--match); color: var(--on-match); font-size: 0.92rem; font-weight: 600; }
 @media (hover: hover) { .cmd button:hover { background: #ffc653; } }
+.then { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.35rem; color: var(--soft); font-size: 0.8rem; }
+.then span { margin-right: 0.15rem; }
+.then button { padding: 0.12rem 0.45rem; border-radius: 5px; background: var(--t2); color: var(--ink); font: 0.92em var(--mono); white-space: nowrap; }
+.then a { margin-left: 0.25rem; color: var(--ink); text-underline-offset: 3px; }
+@media (hover: hover) { .then button:hover, .then a:hover { background: var(--match); color: var(--on-match); } }
 
 /* the demo: a Terminal window with the panel over it */
 .stage { container-type: size; position: relative; min-height: 0; border-radius: 12px; overflow: hidden; background: var(--term); color: var(--term-ink); font: 13px/1.5 var(--mono); }
@@ -156,7 +161,7 @@ footer p:first-child { display: flex; align-items: center; flex-wrap: wrap; gap:
 footer a { color: var(--ink); text-underline-offset: 3px; }
 footer #send { flex: none; padding: 0 0.95rem; background: var(--match); color: var(--on-match); font-size: 0.92rem; font-weight: 600; white-space: nowrap; }
 .short { display: none; }
-#send { display: none; } @media (hover: none) { #send { display: block; } .cmd { display: none; } } /* there is nothing to install on a phone or a tablet */
+#send { display: none; } @media (hover: none) { #send { display: block; } .cmd, .then { display: none; } } /* there is nothing to install on a phone or a tablet */
 
 @media (max-width: 1080px) { [data-wide] #rows { flex-basis: 290px; } #hints span:nth-child(n + 5), :root:not([data-system="mac"]) #hints span:nth-child(n + 4) { display: none; } }
 /* a phone, upright or on its side: the window is the page, the keys are a keypad under the thumb */
@@ -168,7 +173,7 @@ footer #send { flex: none; padding: 0 0.95rem; background: var(--match); color: 
   main { gap: 0.6rem; }
   .lead { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.2rem 0.5rem; padding-block: 0; } .lead > div { display: contents; }
   h1 { grid-column: 1 / -1; max-width: none; font-size: clamp(0.9rem, 4.95vw, 1.6rem); line-height: 1.2; }
-  .cmd { grid-column: 1 / -1; padding-left: 0.8rem; } .cmd code { font-size: 0.72rem; }
+  .cmd { grid-column: 1 / -1; padding-left: 0.8rem; } .cmd code { font-size: 0.72rem; } .then { grid-column: 1 / -1; font-size: 0.74rem; }
   .for { margin: 0; align-self: center; font-size: 0.82rem; line-height: 1.3; } .for span, #needs, .systems [data-system-is="linux"] { display: none; }
   .systems { gap: 0; margin-right: -0.2rem; font-size: 0.82rem; } .systems button { min-height: 36px; padding: 0 0.55rem; }
 

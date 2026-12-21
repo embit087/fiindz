@@ -1,9 +1,9 @@
 // macOS, Windows or Linux: what the visitor has, or has chosen. The home page and the manual write the keys and the install
 // commands for it, from this one place.
 const SYSTEMS = {
-  mac: { name: 'macOS', pc: 'Mac', needs: ['macOS 14 or later', 'macOS 14+'], install: ['npm install -g --allow-git=all github:embit087/fiindz', 'fiindz --panel on'] },
-  windows: { name: 'Windows', pc: 'PC', needs: ['Windows 11, in PowerShell or cmd', 'Windows 11'], install: ['npm.cmd install -g --allow-remote=all https://github.com/embit087/fiindz/tarball/main', 'fiindz.cmd --panel on'] },
-  linux: { name: 'Linux', pc: 'PC', needs: ['The panel below needs macOS or Windows', 'commands only', 'no panel'], install: ['npm install -g --allow-git=all github:embit087/fiindz', 'fiindz --ls'] },
+  mac: { name: 'macOS', pc: 'Mac', run: 'fiindz', needs: ['macOS 14 or later', 'macOS 14+'], install: ['npm install -g --allow-git=all github:embit087/fiindz', 'fiindz --panel on'] },
+  windows: { name: 'Windows', pc: 'PC', run: 'fiindz.cmd', needs: ['Windows 11, in PowerShell or cmd', 'Windows 11'], install: ['npm.cmd install -g --allow-remote=all https://github.com/embit087/fiindz/tarball/main', 'fiindz.cmd --panel on'] },
+  linux: { name: 'Linux', pc: 'PC', run: 'fiindz', needs: ['The panel below needs macOS or Windows', 'commands only', 'no panel'], install: ['npm install -g --allow-git=all github:embit087/fiindz', 'fiindz --ls'] },
 };
 const System = (() => {
   const kept = () => { try { return localStorage.getItem('system'); } catch { return null; } };
