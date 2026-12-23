@@ -160,7 +160,7 @@ No dependencies, no build step. Changes to `bin/` and `lib/` apply the next time
 
 Every push is tested on macOS 26 and 15, Ubuntu, Windows Server 2025 and Windows 11 on ARM, with Node 20 and the current LTS, starting from the commands above. The panel is tested with real keys, on Windows and on macOS, with a picture of every step. Frames are tested by Ada and Ben, who do not exist. Pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md).
 
-**Update it**: the install lines again. On a Mac both of them, because the second one makes the panel. They bring what is on `main`, and nothing gets there before its tests are green. For one version, or to go back to it, name it: `github:embit087/fiindz#v0.16.0`, on Windows `…/fiindz/tarball/v0.16.0`.
+**Update it**: `fiindz --update`. It says what is out, shows the lines it would type, and waits for your yes. `fiindz --update v0.17.0` goes to that one, also back. It never looks by itself unless you say `fiindz --update daily`, and then it only tells you. Older than 0.18, or in a hurry for what is on `main`? The install lines again, on a Mac both of them.
 
 **Remove it**
 

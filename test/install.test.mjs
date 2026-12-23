@@ -26,6 +26,10 @@ test('the first command of the README installs it', { timeout: 300000 }, () => {
   assert.ok(sha, 'GITHUB_SHA'); const line = thisOne(install); assert.ok(line.includes(sha), line);
   assert.equal(type(line).code, 0); for (const shell of Object.keys(shells)) assert.equal(type(`${fiindz} --version`, shell).out.trim(), version, shell);
 });
+test('--update goes to one release and the README line back to this one, with the real npm and GitHub', { timeout: 600000 }, () => {
+  const old = 'v0.17.0', r = type(`${fiindz} --update ${old} --yes`); assert.equal(r.code, 0); assert.match(r.out, /fiindz 0\.17\.0 is here/); assert.equal(type(`${fiindz} --version`).out.trim(), '0.17.0');
+  assert.equal(type(thisOne(install)).code, 0); assert.equal(type(`${fiindz} --version`).out.trim(), version); assert.match(type(`${fiindz} --doctor`).out, /^update +(this is the latest version|\d+\.\d+\.\d+ is out|.*nobody knows)/m);
+});
 test('it finds a project, its server, and stops it', { timeout: 120000 }, async (t) => {
   const shop = path.join(HOME, 'my code', 'Müller shop'); mkdirSync(shop, { recursive: true });
   writeFileSync(path.join(shop, 'package.json'), JSON.stringify({ name: 'shop', scripts: { dev: 'node server.js' } })); writeFileSync(path.join(shop, '.env'), 'PORT=45680\r\n'); writeFileSync(path.join(shop, 'server.js'), "require('http').createServer((q, r) => r.end('ok')).listen(45680, '127.0.0.1');");

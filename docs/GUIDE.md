@@ -136,9 +136,15 @@ Each of them says what it would send and waits for a yes.
 
 ## Update and remove
 
-To update, run the install lines again, on a Mac both of them: the first one brings the new command, the second one makes the panel again. `fiindz --doctor` tells you when the panel is older than the command.
+```sh
+fiindz --update
+```
 
-The install lines bring what is on `main`. For one version, or to go back to it, name it: `github:embit087/fiindz#v0.16.0` on a Mac and Linux, `https://github.com/embit087/fiindz/tarball/v0.16.0` on Windows.
+It asks GitHub for the latest release, shows what it would type, and waits for your yes. On a Mac it makes the panel again as well. `fiindz --update v0.17.0` goes to one version, also back to an older one.
+
+fiindz does not look for a new version by itself. If you want it to, `fiindz --update daily` asks once a day and tells you, in the terminal and in the panel. It installs nothing. `fiindz --update off` ends it.
+
+A version before 0.18 does not know this command. There the install lines do it, on a Mac both of them. They bring what is on `main`.
 
 To remove it: `fiindz --panel off`, then `npm uninstall -g fiindz`, on Windows `fiindz.cmd` and `npm.cmd`. If you shared frames or gave fiindz to Claude Code, first `fiindz frame leave` and `claude mcp remove fiindz`. What fiindz kept is in `.config/fiindz` and `.cache/fiindz` in your home folder, and on a Mac also in `~/Library/Application Support/fiindz` and `~/Library/Logs/fiindz-panel.log`. Delete it when you are sure.
 

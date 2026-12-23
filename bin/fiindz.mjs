@@ -23,9 +23,10 @@ import { commandOf, cwdOf, LINUX, listening, processes, startOf } from '../lib/l
 import * as win from '../lib/win.mjs';
 import { artifactIn, closeTabs, focusTab, inUtf8, listSessions, listTabs, listWindows, makers, named, nameGroup, openSessions, otherWords, rankByDecisions, rankByWords, rankGroups, runInNewTab, showGroup, shq, splitTabs, tabsBehind, tilde, transcriptOf, trashSessions, workingSessions } from '../lib/tty.mjs';
 import { startFrom } from '../lib/scope.mjs';
+import * as update from '../lib/update.mjs';
 import { addToGroup, asTab, BATCHES, canPreview, deleteArtifacts, deleteGroup, fetchAny, listArtifacts, loadArtifacts, loadGroups, pageFile, pageOf, takeFromGroup } from '../lib/artifacts.mjs';
 
-const VERSION = '0.17.0';
+const VERSION = '0.18.0';
 const SELF = fileURLToPath(import.meta.url);
 const HOME = os.homedir(), { WINDOWS } = win;
 const INDEX_FILE = path.join(CACHE_DIR, 'index.json');
@@ -115,6 +116,7 @@ function parseArgs(list) {
       case '--ai': f.ai = ['on', 'off', ...Object.keys(SERVICES)].includes(list[i + 1]?.toLowerCase()) ? list[++i].toLowerCase() : 'show'; break;
       case '--why': case '-v': case '--verbose': f.why = true; break;
       case '--doctor': f.doctor = true; break;
+      case '--update': f.update = /^(daily|off|v?\d+\.\d+\.\d+)$/i.test(list[i + 1] || '') ? list[++i].toLowerCase() : ''; break;
       case '--alias': f.alias = true; break;
       case '--yes': case '-y': f.yes = true; break;
       case '--force': f.force = true; break;
@@ -2476,7 +2478,8 @@ async function serveTty(ctx) {
   const from = (tab) => { const m = sessions && makers(sessions, artifactIn(tab.url))[0]; return m && { title: m.session.title || '(no title)', open: !!m.session.open, blocked: why(m.session) }; };
   const inGroups = () => groups.flatMap((g) => g.tabs), howMany = () => `${groups.length} group${groups.length > 1 ? 's' : ''}`;
   const synonyms = new Map(); // search → other words for it
-  const everyTab = (id) => emit({ type: 'rows', id, final: true, count: tabs.length, ...(WINDOWS && win.above ? { note: `${many(tabs.length, 'tab')} open, not those run as administrator` } : {}), rows: recentFirst(tabs.filter((x) => !x.front)).map(row) });
+  let old = null; // a newer version, for those who have turned that on
+  const everyTab = (id) => emit({ type: 'rows', id, final: true, count: tabs.length, ...(old || WINDOWS && win.above ? { note: [`${many(tabs.length, 'tab')} open${WINDOWS && win.above ? ', not those run as administrator' : ''}`, old && `fiindz ${old} is out: fiindz --update`].filter(Boolean).join(' · ') } : {}), rows: recentFirst(tabs.filter((x) => !x.front)).map(row) });
   const ready = listTabs(TTY_FILE).then((t) => {
     tabs = t; everyTab(0);
   }).catch((e) => { emit({ type: 'error', note: e.message }); process.exit(1); });
@@ -2530,6 +2533,7 @@ async function serveTty(ctx) {
   };
   const askForNews = async () => { if (existsSync(process.env.FIINDZ_FRAMES || path.join(CONFIG_DIR, 'frames'))) await (await framesHere()).news(); };
   ready.then(async () => { for (;;) { await askForNews().catch(() => {}); await sleep(60000); } });
+  ready.then(async () => { for (;;) { old = await update.daily(loadConfig(), VERSION, { wait: 8000 }).catch(() => null); await sleep(3600e3); } });
 
   let timer, abort;
   const search = async (id, q, mode) => {
@@ -2856,10 +2860,46 @@ function panelOnMac() {
   const made = createHash('sha256').update(read(path.join(path.dirname(SELF), '..', 'panel', 'Panel.swift'))).digest('hex').slice(0, 16);
   return !has ? 'off (fiindz --panel on)' : has.includes(`<string>${made}</string>`) ? 'on · Option+F' : yellow('on, but older than this fiindz: fiindz --panel on makes it again');
 }
+// fiindz --update: what is the latest release, and with your yes it is installed. daily, off: whether fiindz looks by itself.
+// A version of your own choice can be an older one, as a way back.
+async function runUpdate(cfg, how) {
+  if (how === 'daily' || how === 'off') {
+    try { await keep({ updates: how === 'daily' }); } catch (e) { return fail(e.message); }
+    return console.log(how === 'daily' ? 'fiindz asks GitHub once a day for the latest version, and says so when there is a newer one. Nothing is installed by itself. fiindz --update off ends it' : 'fiindz does not look for a newer version by itself any more');
+  }
+  let to = update.numbers(how)?.join('.');
+  if (!to) {
+    try { status('asking GitHub for the latest version…'); to = await update.latest(); } catch (e) { return fail(e.message); } finally { clearStatus(); }
+    if (!update.newer(to, VERSION)) return console.log(`fiindz ${VERSION} is ${to === VERSION ? 'the latest version' : `newer than the latest release, ${to}`}`);
+  } else if (to === VERSION) return console.log(`this is fiindz ${VERSION} already`);
+  console.log(`${bold(`fiindz ${to}`)}, and this is ${VERSION}. What is in it: ${update.notes(to)}`);
+  const { how: by, root } = await update.cameBy(SELF), mac = process.platform === 'darwin' && !panelOnMac().startsWith('off');
+  if (by === 'folder') return console.log(`This one runs from a folder with the code, so git brings it: ${tilde(root)}${mac ? '\nThen, for the panel: fiindz --panel on' : ''}`);
+  const line = update.installLine(to), all = [line, ...(mac ? ['fiindz --panel on'] : [])];
+  if (by === 'other') return console.log(`It was not installed by the npm of this shell, so fiindz leaves it alone. By hand:\n${all.map((l) => `  ${l}`).join('\n')}`);
+  console.log(`\n${all.map((l) => `  ${l}`).join('\n')}\n`);
+  if (!flags.yes) {
+    if (!process.stdin.isTTY || !process.stdout.isTTY) { console.log('To do it: fiindz --update --yes'); process.exitCode = 2; return; }
+    if (!/^y(es)?$/i.test((await askLine(`do it? ${dim('[y/N]')} `)).trim())) return console.log('nothing has changed');
+  }
+  const code = await update.install(to);
+  if (code) return fail(`npm did not finish (${code}), and what it says is above. By hand: ${line}`);
+  const now = spawnSync(process.execPath, [SELF, '--version'], { encoding: 'utf8' }).stdout?.trim(); // the new one says it itself
+  if (now !== to) return fail(`npm is done, but fiindz here is still ${now || 'not there'}. By hand: ${line}`);
+  if (mac && spawnSync(process.execPath, [SELF, '--panel', 'on'], { stdio: 'inherit' }).status) return fail(`fiindz is ${to} now, but its panel could not be made. Once more: fiindz --panel on`);
+  console.log(green(`fiindz ${to} is here`));
+}
+// Said at the end of a command that a person has typed, to those who have turned it on
+async function sayIfOld(cfg) {
+  if (!process.stdout.isTTY || !process.stderr.isTTY || flags.json || flags.pathOnly || flags.quiet) return;
+  const is = await update.daily(cfg, VERSION);
+  if (is) console.error(dim(`fiindz ${is} is out, and this is ${VERSION}: fiindz --update`));
+}
 async function doctor(ctx) {
-  const idx = readJSON(INDEX_FILE, null);
+  const idx = readJSON(INDEX_FILE, null), last = await update.latest({ wait: 3000 }).catch((e) => e);
   const lines = [
     `${bold('fiindz')} ${VERSION} · node ${process.version}`,
+    `update  ${last instanceof Error ? `${last.message}, so nobody knows whether there is a newer one` : update.newer(last, VERSION) ? yellow(`${last} is out: fiindz --update`) : 'this is the latest version'}${ctx.cfg.updates === true ? ' · asked once a day' : ''}`,
     `config  ${tilde(CONFIG_FILE)}`,
     `roots   ${(ctx.cfg.roots || []).join(', ')}${ctx.cfg.exclude?.length ? dim(`  (excluding ${ctx.cfg.exclude.join(', ')})`) : ''}`,
     idx ? `index   ${idx.entries.length.toLocaleString()} projects from ${idx.files.toLocaleString()} config files · built ${ago(Date.now() - idx.builtAt)} in ${(idx.ms / 1000).toFixed(1)}s`
@@ -3004,6 +3044,7 @@ async function main() {
     if (!positional.length) return;
   }
   if (flags.doctor) return doctor(ctx);
+  if (flags.update !== undefined) return runUpdate(cfg, flags.update);
   if (flags.panel) return runPanel(flags.panel);
   if (flags.hotkey !== undefined) return setHotkey(flags.hotkey);
   if (flags.kill !== null) return runKill(ctx, [flags.kill, ...positional].join(','));
@@ -3037,4 +3078,4 @@ async function main() {
   return interactive(ctx);
 }
 
-main().then(win.leave).catch((e) => { clearStatus(); console.error(`fiindz: ${e instanceof win.Told ? e.message : e.stack || e.message}`); process.exit(1); });
+main().then(() => flags.update === undefined && !flags.doctor && !/^(frames?|tty)$/i.test(process.argv[2] || '') && sayIfOld(settings().c)).then(win.leave).catch((e) => { clearStatus(); console.error(`fiindz: ${e instanceof win.Told ? e.message : e.stack || e.message}`); process.exit(1); });

@@ -55,6 +55,8 @@ Gemini and Jev decide here and write nothing. So with them fiindz names projects
 
 The last three came with frames, in version 0.17. If AI was on before that, they wait until you say yes to `fiindz --ai on` once more.
 
+**For updates** GitHub is asked which release is the latest: when you type `fiindz --update` or `fiindz --doctor`, and once a day after `fiindz --update daily`. It is told nothing about you or your computer, and sees what every website sees, the address of your network.
+
 **Frames you share** go to the server you have an account on, locked on your computer for the people you name. Without an account nothing is shared. See [Frames, and sharing them](#frames-and-sharing-them).
 
 The list of artifacts and their pages come from claude.ai through your own Claude Code. Previews load scripts, styles and fonts from public hosts, as the page itself does. Everything fiindz keeps is on your computer, see [Files](#files).
@@ -67,7 +69,8 @@ The list of artifacts and their pages come from claude.ai through your own Claud
 | --- | --- |
 | `fiindz --panel on` | Turns on the Option+F panel: press Option+F over any Terminal tab. It starts again every time you sign in. `fiindz --panel off` turns it off and frees the key. See [Option+F panel](#optionf-panel) |
 | `fiindz --hotkey ctrl+alt+k` | Another key for the panel, on Windows. See [The key](#the-key) |
-| `fiindz --doctor` | Checks the settings, the index, AI and the panel, and says what is wrong. Run it first when something does not work |
+| `fiindz --doctor` | Checks the version, the settings, the index, AI and the panel, and says what is wrong. Run it first when something does not work |
+| `fiindz --update` | Asks GitHub for the latest release and installs it with `npm` when you say yes, on a Mac with the panel. `--yes` does not ask, `v0.17.0` goes to that version, also back. `daily` looks once a day and only says so, `off` ends that. One that runs from a clone, or that another package manager has installed, is left alone, and you get the line to type |
 | `fiindz --version` | Prints the version you have |
 | `fiindz --help` | Every command, grouped by what you want to do. `fiindz --help --zhtw` shows it in Traditional Chinese |
 | `fiindz --reindex` | Re-scans your folders now |
@@ -537,8 +540,8 @@ An index of 3,000 projects takes about 3 to 4s to build. It is refreshed in the 
 
 ## Files
 
-- `~/.config/fiindz/config.json`: `roots`, `exclude`, `skipDirs`, `aliases`, `ai` (`false` at first, `true` for OpenAI, or `"gemini"` or `"jev"`), `aiFrames` (the same yes for frames) and `aiWith` (who it was the last time, for `fiindz --ai on`), all three set by `fiindz --ai`, `topics` (which folders belong together, for frames), `model`, `reasoningEffort`, `languages`, `resumeArgs`, `browser` (the app `--open` uses; default: the system browser), `hotkey` (Windows), `openaiKeyFile`, `geminiKeyFile` and `jevKeyFile` (a file that holds your key and nothing else, read at run time and never copied; with a second line in it, it is not used, and fiindz says so) and `decisionsKeyFile` (another OpenAI key for `fiindz tty`, `fiindz past` and frames, if you want one).
-- `~/.cache/fiindz/`: `artifacts/` (the list of artifacts and a copy of each page), `index.json`, `names.json` (names the model learned), `last-list.json` (the numbered rows `--open` and `--kill` refer to, for the last 20 terminals), `tty-digests.json` and `past-digests.json` (titles, recaps, typed prompts and the links of the artifacts they made, of the open tabs and of all sessions, readable by you only) and the prompt history. `scopes/` has the files that sessions started with ⌘S read first.
+- `~/.config/fiindz/config.json`: `roots`, `exclude`, `skipDirs`, `aliases`, `ai` (`false` at first, `true` for OpenAI, or `"gemini"` or `"jev"`), `aiFrames` (the same yes for frames) and `aiWith` (who it was the last time, for `fiindz --ai on`), all three set by `fiindz --ai`, `updates` (`true` after `fiindz --update daily`), `topics` (which folders belong together, for frames), `model`, `reasoningEffort`, `languages`, `resumeArgs`, `browser` (the app `--open` uses; default: the system browser), `hotkey` (Windows), `openaiKeyFile`, `geminiKeyFile` and `jevKeyFile` (a file that holds your key and nothing else, read at run time and never copied; with a second line in it, it is not used, and fiindz says so) and `decisionsKeyFile` (another OpenAI key for `fiindz tty`, `fiindz past` and frames, if you want one).
+- `~/.cache/fiindz/`: `update.json` (the latest release, and when GitHub was asked), `artifacts/` (the list of artifacts and a copy of each page), `index.json`, `names.json` (names the model learned), `last-list.json` (the numbered rows `--open` and `--kill` refer to, for the last 20 terminals), `tty-digests.json` and `past-digests.json` (titles, recaps, typed prompts and the links of the artifacts they made, of the open tabs and of all sessions, readable by you only) and the prompt history. `scopes/` has the files that sessions started with ⌘S read first.
 - `~/.config/fiindz/frames/`, readable by you only: your frames and those you were given, the letters, the folders made for the frames of others (`visits/`), and `account.json` with your private keys. Keep that one to yourself. `serving.json` has the servers of this computer: where each keeps its things, and while it runs the invitation for its first account. `~/.cache/fiindz/frames` can be deleted.
 - The key of OpenAI comes from `FIINDZ_OPENAI_API_KEY` first, then `openaiKeyFile`, then `OPENAI_API_KEY`. That of Gemini comes from `FIINDZ_GEMINI_API_KEY`, then `geminiKeyFile`, then `GEMINI_API_KEY`, and that of Jev from `FIINDZ_JEV_API_KEY`, then `jevKeyFile`, then `TYPESAFE_API_KEY`. A key only goes to the service it is for. `--no-ai` or `FIINDZ_AI=0` turns the model off.
 - fiindz needs no `.env` file and reads none for itself. It does look for `PORT` in those of your projects, to know which port is theirs.
