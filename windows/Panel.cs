@@ -668,12 +668,39 @@ namespace Fiindz {
       File.WriteAllLines(Notes(Here), new[] { node, script, key });
       using (var k = Registry.CurrentUser.CreateSubKey(SignIn)) k.SetValue(Name, "\"" + Me + "\" panel");
       Fresh.Use(); // and not what is set in the tab where this was typed
-      using (Process.Start(new ProcessStartInfo(Me, "panel") { UseShellExecute = true, WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })) { }
-      for (var i = 0; Running() == IntPtr.Zero; i++) { if (i > 150) throw new Problem("the panel did not start"); Thread.Sleep(100); }
+      var from = DateTime.UtcNow;
+      using (var p = Process.Start(new ProcessStartInfo(Me, "panel") { UseShellExecute = true, WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })) while (Running() == IntPtr.Zero) {
+        var ended = p != null && p.HasExited; if (ended && Running() != IntPtr.Zero) break;
+        if (ended || DateTime.UtcNow > from.AddSeconds(40)) throw new Problem("the panel did not start" + (ended ? ", it ended with " + p.ExitCode : "") + Trouble(from));
+        Thread.Sleep(100);
+      }
+    }
+    // It was on the screen before. A window that comes by itself is not always let to the front, or loses it at once and then hides: so it is asked
+    // again until it has stayed for a moment. To be asked twice does not close it, as the key would
+    static readonly IntPtr Come = (IntPtr)2;
+    static void Again() {
+      for (var i = 0; i < 3; i++) {
+        var at = Running(); var stays = 0; uint its, front; Win32.GetWindowThreadProcessId(at, out its); Win32.PostMessageW(at, 0x312, Come, IntPtr.Zero);
+        for (var n = 0; n < 50 && stays < 8; n++) { Thread.Sleep(50); Win32.GetWindowThreadProcessId(Win32.GetForegroundWindow(), out front); if (front == its) stays++; else if (stays > 0) break; }
+        if (stays == 8) return;
+      }
+    }
+    static bool Shown(IntPtr at) { // is a window of that panel on the screen?
+      uint pid; Win32.GetWindowThreadProcessId(at, out pid); var open = false;
+      Win32.EnumWindows((h, l) => { uint its; Win32.GetWindowThreadProcessId(h, out its); open |= its == pid && Win32.IsWindowVisible(h); return !open; }, IntPtr.Zero); return open;
+    }
+    // What goes wrong in a panel that nobody sees
+    static string Errors { get { return Path.Combine(Here, "errors.txt"); } }
+    public static void Note(object e) { try { File.AppendAllText(Errors, DateTime.Now.ToString("s") + " " + e + "\r\n"); } catch (Exception) { } }
+    static string Trouble(DateTime since) {
+      try {
+        if (File.GetLastWriteTimeUtc(Errors) < since) return "";
+        var last = File.ReadAllLines(Errors).LastOrDefault(l => l.StartsWith("20")); return last == null ? "" : ": " + (last.Length > 300 ? last.Substring(0, 300) : last);
+      } catch (IOException) { return ""; }
     }
     static bool Stop() { // → was it on screen?
       var at = Running(); if (at == IntPtr.Zero) return false;
-      uint pid; Win32.GetWindowThreadProcessId(at, out pid); var open = false; Win32.EnumWindows((h, l) => { uint its; Win32.GetWindowThreadProcessId(h, out its); open |= its == pid && Win32.IsWindowVisible(h); return !open; }, IntPtr.Zero);
+      uint pid; Win32.GetWindowThreadProcessId(at, out pid); var open = Shown(at);
       Win32.PostMessageW(at, 0x10, IntPtr.Zero, IntPtr.Zero);
       try {
         using (var p = Process.GetProcessById((int)pid)) if (!p.WaitForExit(3000)) {
@@ -697,7 +724,7 @@ namespace Fiindz {
           string line; using (var k = Registry.CurrentUser.OpenSubKey(SignIn)) line = k == null ? null : k.GetValue(Name) as string; if (line == null) return null;
           var dir = Path.GetDirectoryName(line.Split('"')[1]); string[] was; try { was = File.ReadAllLines(Notes(dir)); } catch (IOException) { return null; } if (was.Length != 3) return null;
           if (dir.Equals(Here, StringComparison.OrdinalIgnoreCase) || !was[1].Equals(a[1], StringComparison.OrdinalIgnoreCase) || Raised()) return dir;
-          var open = Stop(); Start(was[0], was[1], was[2]); if (open) Win32.PostMessageW(Running(), 0x312, IntPtr.Zero, IntPtr.Zero);
+          var open = Stop(); Start(was[0], was[1], was[2]); if (open) Again();
           return Here;
         }
         default: throw new Problem("unknown command " + a[0]);
@@ -743,7 +770,7 @@ namespace Fiindz {
       for (var i = 0; i < 120 && !Directory.Exists(Path.GetPathRoot(script)); i++) Thread.Sleep(1000); // a drive that needs a moment after the sign-in
       if (!File.Exists(script)) { if (Directory.Exists(Path.GetPathRoot(script))) using (var k = Registry.CurrentUser.OpenSubKey(SignIn, true)) if (k != null) k.DeleteValue(Name, false); return; } // fiindz has been removed, and this was left
       var hotkey = new Hotkey(keys); var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-      app.DispatcherUnhandledException += (s, e) => { try { File.AppendAllText(Path.Combine(Here, "errors.txt"), DateTime.Now.ToString("s") + " " + e.Exception + "\r\n"); } catch (IOException) { } e.Handled = true; };
+      app.DispatcherUnhandledException += (s, e) => { Note(e.Exception); e.Handled = true; };
       search.hotkey = hotkey.name; search.close = () => Hide(false); search.reopen = Show; search.resize = Place; search.changed = Draw; search.hold = Hold;
       News.Looking = () => window.IsVisible; News.Open = id => { if (!window.IsVisible) Show(); search.Show(Mode.inbox, id); };
       search.serve = (reply, end) => { if (!File.Exists(script)) throw new FileNotFoundException(script); return new Service(File.Exists(node) ? node : "node.exe", script, reply, end); };
@@ -756,7 +783,7 @@ namespace Fiindz {
         var again = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) }; again.Tick += (s, e) => { if (!listen()) return; again.Stop(); Win32.SetWindowTextW(ears.Handle, Name + "|" + hotkey.name + "|"); }; again.Start();
       }
       ears.AddHook((IntPtr h, int what, IntPtr w, IntPtr l, ref bool handled) => {
-        if (what == 0x312) { handled = true; if (window.IsVisible) Hide(true); else Show(); } else if (what == 0x10 || what == 0x16 && w != IntPtr.Zero) { handled = true; Hide(true); app.Shutdown(); } // the key; to stop; Windows ends
+        if (what == 0x312) { handled = true; if (!window.IsVisible) Show(); else if (w != Come) Hide(true); else if (Win32.GetForegroundWindow() != handle) { Terminal.Front(handle); Keyboard.Focus(field); } } else if (what == 0x10 || what == 0x16 && w != IntPtr.Zero) { handled = true; Hide(true); app.Shutdown(); } // the key; to stop; Windows ends
         return IntPtr.Zero;
       });
       News.Start(node, script);

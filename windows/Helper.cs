@@ -627,7 +627,7 @@ static class Program {
       case "environment": return Fresh.Variables();
       case "encode": return Encode(uint.Parse(a[1]), Input());
       case "languages": using (var k = Registry.CurrentUser.OpenSubKey(@"Control Panel\International\User Profile")) return (k == null ? null : k.GetValue("Languages") as string[]) ?? new[] { CultureInfo.CurrentUICulture.Name };
-      case "panel": Fiindz.App.Run(a.Skip(1).ToArray()); return null;
+      case "panel": try { Fiindz.App.Run(a.Skip(1).ToArray()); } catch (Exception e) { Fiindz.App.Note(e); throw; } return null; // nobody reads what it says
       default: return Fiindz.App.Command(a);
     }
   }

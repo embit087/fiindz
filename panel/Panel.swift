@@ -255,7 +255,8 @@ final class Search: ObservableObject {
     })
     if service == nil { busy = false; note = "cannot start fiindz; run: fiindz --panel on" }
   }
-  func end() { service?.stop(); service = nil; page = nil; if !text.isEmpty { rows = []; ranked = false } }
+  // It ends in the first list, where it begins again: then the page of the list it was in goes too, and is made anew when it is wanted
+  func end() { service?.stop(); service = nil; page = nil; if !text.isEmpty { rows = []; ranked = false }; if mode != .tabs { mode = .tabs; rows = [] } }
 
   func typed(_ value: String) {
     guard value != text else { return }
@@ -863,7 +864,7 @@ final class Pages: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
   final class Quiet: WKWebView {
     override var acceptsFirstResponder: Bool { false }
   }
-  private(set) var view: Quiet?
+  private(set) var view: Quiet?, era = 0 // of each view: one that was dropped is not taken for the next one
   private var wanted: Page?, shown: Page?, drawn: Page?, next: DispatchWorkItem?, late: DispatchWorkItem?, ours = false
   private var presses: Any?, pressed = Date.distantPast // the last click on the page that is shown
   var dir = "", left: () -> Void = {}, loaded: () -> Void = {}
@@ -931,7 +932,7 @@ final class Pages: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
     if same(drawn, page) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: now) } // where nothing is drawn, as behind another window
   }
   func drop() {
-    next?.cancel(); late?.cancel(); late = nil; view?.stopLoading(); view?.removeFromSuperview(); view = nil
+    next?.cancel(); late?.cancel(); late = nil; view?.stopLoading(); view?.removeFromSuperview(); view = nil; era += 1
     if let presses { NSEvent.removeMonitor(presses) }
     presses = nil
     wanted = nil; shown = nil; drawn = nil; ours = false
@@ -995,7 +996,7 @@ struct PageView: View {
       .padding(.horizontal, 4).frame(height: 18)
       ZStack {
         RoundedRectangle(cornerRadius: 8).fill(ours ? Pages.ground : Color.white.opacity(0.05))
-        Web(pages: search.pages, page: page, ours: ours, blank: row == nil || page != nil).clipShape(RoundedRectangle(cornerRadius: 8)).opacity(search.asking == nil && (ready || (ours && row != nil)) ? 1 : 0)
+        Web(pages: search.pages, page: page, ours: ours, blank: row == nil || page != nil).id(search.pages.era).clipShape(RoundedRectangle(cornerRadius: 8)).opacity(search.asking == nil && (ready || (ours && row != nil)) ? 1 : 0)
         if row?.group == true || (row == nil && !search.about.isEmpty) {
           Text(row == nil ? search.about : page?.note ?? " ").font(.system(size: 14)).lineSpacing(9).foregroundStyle(Color.ink.opacity(0.8))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(28)
