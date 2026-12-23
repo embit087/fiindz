@@ -395,6 +395,19 @@ fiindz frame data share ~/exports/orders.csv ben
 
 Ben finds it in **Server** and gets it as it is at that moment. He cannot change it, and sees nothing beside it. It works while the server runs on your computer. `⌘⌫` ends it.
 
+## Let them use a source without its key
+
+When the numbers come from a service that wants a key, the key stays on your server, and the server asks for them:
+
+```sh
+fiindz frame env add SHOP_TOKEN api.example.com
+fiindz frame env grant 'https://api.example.com/v1/orders/*' ben
+```
+
+You type the key once, and it is not shown. Ben sees in **Server** what is granted to him and what is not. `↩` on what is granted gives him an address on his own computer, and his programs ask there without a key. `↩` on what is not granted writes to you.
+
+## Where the numbers come from
+
 `fiindz frame data` is the list for a project: which files, links and MCP servers its numbers come from. `fiindz frame data collect` fills it from the sessions you had there.
 
 ## Ask from inside Claude Code

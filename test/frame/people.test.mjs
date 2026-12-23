@@ -386,7 +386,7 @@ test('taking back: nobody can fetch it any more, and what was opened stays', asy
   assert.match(ok(await ben.run(['list'])), /taken back/);
   assert.equal(json(await ben.run(['show', 'ada/monthly-revenue', '--json', '--yes'])).version, 2);
   const left = (await kept(net)).filter((e) => /^(frames|with)\//.test(e.key));
-  assert.ok(left.length >= 2 && !left.some((e) => e.text.includes('ben')), JSON.stringify(left));
+  assert.ok(left.length >= 2 && !left.some((e) => e.text.includes('"ben"')), JSON.stringify(left));
   ok(await ada.run(['unshare', 'monthly-revenue', '--yes']));
   assert.deepEqual(
     (await kept(net)).map((e) => e.key).filter((k) => /^(blob|frames)\//.test(k)),

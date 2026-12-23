@@ -339,7 +339,11 @@ A frame is how somebody got to a result: what it was for, the data, what was dec
 | `fiindz frame data` | Where the numbers of this project come from: files on this computer, links and MCP servers, with a number for each. Below that stands what others let you read. `--json` for scripts |
 | `fiindz frame data collect` | Puts in that list what the last 20 sessions of this folder used, after it has asked. `add FILE` or `add URL` adds one, `remove 2` takes the row out |
 | `fiindz frame data share 1 ben` | Ben can [read that file here](#data-that-is-read-where-it-is), as it is now. Also with a path. `unshare 1` ends it for all, `unshare 1 ben` for him |
-| `fiindz frame data get ada/orders.csv` | Saves a copy of a file that Ada lets you read. `-o FILE` under that name |
+| `fiindz frame data get ada/orders.csv` | Saves a copy of a file that Ada lets you read, or of an address that is granted to you, as in `ada/api.example.com/v1/orders/7`. `-o FILE` under that name |
+| `fiindz frame env` | The [keys of your server](#sources-that-need-a-key), and what is granted to whom. On the server of somebody else: what is granted to you, and what is not. `--json` for scripts |
+| `fiindz frame env add SHOP_TOKEN api.example.com` | Asks for a key and puts it in the `.env` of your server. `--file .env` takes it from there, `--header 'X-Api-Key: $SHOP_TOKEN'` when it is not a bearer token. `remove SHOP_TOKEN` takes it out |
+| `fiindz frame env grant 'https://api.example.com/v1/orders/*' ben` | Ben can read that through your server. Without `/*` only that one address. `revoke` with the same address ends it, for all or for him |
+| `fiindz frame env open api.example.com` | An address on this computer for what is granted to you there, for programs. With a port behind it always the same one |
 | `fiindz frame topic add`, `sort` | Says which folders belong together, and which of your sessions do |
 | `fiindz frame mcp` | For use [inside Claude Code](#inside-claude-code) |
 
@@ -388,7 +392,12 @@ Everything about sharing that is not a frame or a letter. What needs a passphras
 | A frame that is shared | with whom, or from whom | shares yours with more, shows you that of someone else | takes yours back |
 | A file you may read | how big it is, and when it was changed | saves a copy in your downloads | |
 | A file others may read here | who, and who has read it | | ends it. The file stays |
+| An address that is granted to you | with which key, which stays on the server | gives your programs an address for it | |
+| Not granted | that the server has a key for it | writes to the one who runs the server | |
+| An address you have granted | to whom, who has read it, with which key | grants it to more | closes it. The key stays |
+| A key of your server | its host, to whom something is granted and to whom nothing | grants an address | takes it out of the `.env`, and closes what was granted with it |
 | Let somebody read a file here | when your server runs on this computer | asks which file, and who | |
+| Add a key to the server | that it is for a source in the cloud | asks for its name, its host, and the key | |
 
 `⌘C` copies the address of the server, and on your own row your words. Typing searches the names, and what is written in the rows. The number behind the name of the list says who has come with a link of yours, and who has written without being added; a person who has just come is marked until you have looked, or for a day. A server that somebody has stopped in another way is only seen as not answering.
 
@@ -409,9 +418,34 @@ They see it in **Server** and in `fiindz frame data`, and get it as it is at tha
 - **It is locked for each of them** before it leaves, in pieces, and the last piece has a fingerprint of all of it. What was cut off, changed on the way or changed by you meanwhile is not kept.
 - **Not what looks like a key or a password,** and nothing hidden: `.env`, `.ssh`, `.config`, `AppData`, and `Library` on a Mac but for the folders of iCloud and other clouds.
 - **You see who has read it,** and when. A copy they have made stays with them.
-- **Only while your server runs.** The Worker has no files of yours, so this does not work there. A folder, a database or a page on `localhost` cannot be shared like this: write what others need into a file.
+- **Only while your server runs.** The Worker has no files of yours, so this does not work there. A folder or a database cannot be shared like this: write what others need into a file.
 
 The list itself stays on this computer. Nobody can read anything because it is in there. A link in it has no password and no key any more, and one to `localhost` is marked, because on another computer it leads somewhere else. When you make a frame, what is in the list and did not come up in the session is offered, and not marked.
+
+### Sources that need a key
+
+A source in the cloud often opens only with a key. Sending the key along would give away all that it opens. Instead your server has a `.env` of its own, asks with it, and passes on the answer:
+
+```sh
+fiindz frame env add SHOP_TOKEN api.example.com
+fiindz frame env grant 'https://api.example.com/v1/orders/*' ben
+```
+
+Ben finds it in **Server**, below it what is not granted to him, and `fiindz frame env` shows him both. For one answer he types `fiindz frame data get ada/api.example.com/v1/orders/7`. For a program he takes an address on his own computer, which stands for the other one and needs no key:
+
+```sh
+fiindz frame env open api.example.com 4700
+curl http://127.0.0.1:4700/v1/orders/7
+```
+
+- **Nothing is open because a key is there.** You grant each address to each person, and only the person at that computer can: an agent cannot. The people you have added see that there is a key, its name and its host, and whether something of it is granted to them.
+- **The key goes to one host,** the one you have named, over https. When that host sends the request on to another place, the server does not follow. A key that you add later is not used for what you granted before.
+- **It never leaves with an answer.** Of an answer only its status, its kind and its contents go on, locked for the one who asked, and not at all when the key is in it, as it is or in base64. What a service makes of a key in another way is not seen, so do not grant an address that hands out new ones.
+- **Only reading, and only below that address.** There is `GET` and nothing else. `..` and other ways to write a path lead nowhere. What the key may read below that address, Ben may too: take a key that can only read.
+- **At his computer** the address is for programs. A page in the browser gets nothing from it. An answer can be up to 32 MB.
+- **It ends at once** with `revoke`, with the key, with the person and with the server. What he has read by then, he has.
+
+The values stand in `~/.config/fiindz/frames/.env`, which only your account on this computer can open, in the usual form, so you can also write them there by hand. fiindz never shows one. They are in no frame, no letter and no list. Whoever can use your account on that computer can read the file, as with every `.env`. The Worker does not have this: the server has to run on your computer.
 
 ### What is in a frame
 

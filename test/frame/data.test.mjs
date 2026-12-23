@@ -46,7 +46,7 @@ const panelOf = (p, { then = '' } = {}) =>
           all.push({ ...r, page, went: ran[0] });
         }
         const removed = ${then ? `await server.remove(rows.filter((r) => ${then}).map((r) => r.id))` : 'null'};
-        console.log(JSON.stringify({ note, removed, rows: all, after: (await server.rows('')).rows.map((r) => r.id) })); process.exit();`,
+        process.stdout.write(JSON.stringify({ note, removed, rows: all, after: (await server.rows('')).rows.map((r) => r.id) }), () => process.exit());`,
       ],
       { env: p.env, cwd: p.home, maxBuffer: 1 << 24 },
       (e, out, err) => (e ? not(new Error(err)) : done(JSON.parse(out))),
