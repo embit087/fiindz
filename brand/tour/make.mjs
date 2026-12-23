@@ -22,24 +22,24 @@ add('list', 1300, { ch: 'look', arg: 1, key: '→', what: 'past sessions' }); ad
 add('esc', 1300, { key: 'esc', what: 'clear the search' }); for (const x of ['Business model', 'Codebase map', 'Checkout sequence']) add('move', 1400, { arg: 1, key: '↓', what: x });
 add('enter', 1700, { ch: 'go', key: '↩', what: 'open it in the browser', web: 'Checkout sequence' }); open(450); type('payments', 700); add('enter', 1800, { key: '↩', what: 'go to that tab, in its window', set: { front: 'Checkout retry bug' }, front: 'Checkout retry bug' });
 open(500, { ch: 'combine' }); add('list', 800, { arg: -1, key: '←', what: 'artifacts' }); pick('start from this artifact', 1400);
-add('list', 200, { arg: -1, key: '←', what: 'server' }); add('list', 200, { arg: -1, key: '←', what: 'frames' }); add('list', 200, { arg: -1, key: '←', what: 'groups' }); add('list', 700, { arg: -1, key: '←', what: 'codebases' }); pick('and this codebase', 1300); add('list', 700, { arg: -1, key: '←', what: 'past sessions' }); pick('and this session', 1600);
+for (const what of ['inbox', 'server', 'frames']) add('list', 200, { arg: -1, key: '←', what }); add('list', 200, { arg: -1, key: '←', what: 'groups' }); add('list', 700, { arg: -1, key: '←', what: 'codebases' }); pick('and this codebase', 1300); add('list', 700, { arg: -1, key: '←', what: 'past sessions' }); pick('and this session', 1600);
 add('enter', 900, { key: '↩', what: 'a new session with all three', claude: 0, set: { made: '1' } }); for (let ms = 900; ms < CLAUDE.long; ms += 90) add('rest', 90, { claude: ms });
 add('rest', 2800, { web: MADE.title, at: 'localhost:3000/exports' });
 open(450, { ch: 'gather', set: { front: 'Invoice exports' } }); add('list', 900, { arg: -1, key: '←', what: 'it is here now' }); type('invoice', 700); mark('mark what matches'); mark('one group');
 add('esc', 1300, { key: 'esc', what: 'all artifacts, the group on top' }); add('list', 500, { arg: 1, key: '→', what: 'open tabs' }); type('checkout', 700); mark('three tabs, three windows'); add('group', 2000, { key: '⌘ ↩', what: 'one window', only: ['Checkout retry bug', 'French checkout copy', 'Receipt emails'] });
-const [, ada, mine] = LISTS.frames.rows, toFrames = (hold, what) => { add('list', 250, { arg: -1, key: '←', what: 'artifacts' }); add('list', 250, { arg: -1, key: '←', what: 'server' }); add('list', hold, { arg: -1, key: '←', what }); };
-open(450, { ch: 'share', set: { front: 'Flaky login test' }, front: 'Flaky login test' }); toFrames(2300, 'a question from ada'); add('move', 1900, { arg: 1, key: '↓', what: 'how ada got there' }); add('mark', 900, { key: '⇥', what: 'mark it' }); add('group', 3000, { key: '⌘ ↩', what: 'why two results?' });
+const [ada, mine] = LISTS.frames.rows, toInbox = (hold, what) => { add('list', 250, { arg: -1, key: '←', what: 'artifacts' }); add('list', hold, { arg: -1, key: '←', what }); }, toFrames = (hold, what, from = 200, says = 'inbox') => { toInbox(from, says); add('list', 200, { arg: -1, key: '←', what: 'server' }); add('list', hold, { arg: -1, key: '←', what }); };
+open(450, { ch: 'share', set: { front: 'Flaky login test' }, front: 'Flaky login test' }); toFrames(1900, 'how ada got there', 3200, 'what the Claude of ada found'); add('mark', 900, { key: '⇥', what: 'mark it' }); add('group', 3000, { key: '⌘ ↩', what: 'why two results?' });
 add('esc', 250, { key: 'esc', what: 'clear the marks' }); add('move', 700, { arg: -1, key: '↑', what: 'the one of ada' }); add('enter', 2600, { key: '↩', what: 'go into it, in a copy', tab: opened(ada), set: { front: opened(ada).title, in: '1', away: 'Flaky login test' } });
 open(450); toFrames(1500, 'the way back is on top'); add('enter', 1300, { key: '↩', what: 'back to my own', set: { front: 'Flaky login test', away: '' }, front: 'Flaky login test' });
-open(350); toFrames(400, 'frames'); add('move', 250, { arg: 1, key: '↓', what: 'next' }); add('move', 1100, { arg: 1, key: '↓', what: 'this one is mine' }); add('share', 2600, { key: '⌘ L', what: 'share it', tab: opened(mine, true) });
+open(350); toFrames(500, 'frames'); add('move', 1100, { arg: 1, key: '↓', what: 'this one is mine' }); add('share', 2600, { key: '⌘ L', what: 'share it', tab: opened(mine, true) });
 open(450, { ch: 'remove', set: { front: 'Checkout retry bug' }, front: 'Checkout retry bug' }); add('list', 700, { arg: 1, key: '→', what: 'past sessions' }); add('move', 450, { arg: 1, key: '↓', what: 'next' }); add('remove', 900, { key: '⌘ ⌫', what: 'pick to delete' });
 add('move', 250, { arg: 1, key: '↓', what: 'next' }); add('move', 400, { arg: 1, key: '↓', what: 'next' }); add('remove', 1400, { key: '⌘ ⌫', what: 'and this one' }); add('enter', 2000, { key: '↩', what: 'both to the Trash' });
 
 // ── the real panel: panel/Panel.swift with another service and another ending
-for (const f of ['made', 'looked', 'in', 'away']) rmSync(path.join(tmp, f), { force: true });
+for (const f of ['made', 'looked', 'read', 'in', 'away']) rmSync(path.join(tmp, f), { force: true });
 for (const [title, p] of Object.entries(PAGES)) { const dir = path.join(tmp, 'pages', title); mkdirSync(dir, { recursive: true }); writeFileSync(path.join(dir, 'index.html'), `<!doctype html><meta charset="utf-8"><style>body{margin:0;background:${p.bg}}svg{display:block;width:100%}</style>${p.svg}`); }
 const sheet = (name, blocks) => { const dir = path.join(tmp, 'pages', name); mkdirSync(dir, { recursive: true }); writeFileSync(path.join(dir, 'index.html'), besidePage(blocks)); };
-for (const r of [...LISTS.frames.rows, ...SERVER]) sheet(r.id, r.page);
+for (const r of [...LISTS.frames.rows, ...LISTS.inbox.rows, ...SERVER]) sheet(r.id, r.page);
 for (const [two, c] of Object.entries(COMPARED)) sheet(two, c.page);
 sheet('back', [{ title: 'You were in', lines: ['“Flaky login test”'] }, { title: 'Its folder', lines: ['~/code/api'] }]);
 let source = readFileSync(at('../../panel/Panel.swift'), 'utf8');
@@ -109,7 +109,7 @@ const still = steps.findIndex((s) => s.what === 'clear the search');
 mkdirSync(at('../../site/docs/img'), { recursive: true });
 const picture = (name, n) => execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', path.join(tmp, `f${n}.png`), '-vf', 'scale=1360:-1', '-q:v', '4', at(`../../site/docs/img/${name}.jpg`)]);
 const last = (text) => steps.findLastIndex((s) => s.what === text), typed = (text) => steps.findIndex((s) => s.key === text && s.words);
-for (const [name, n] of [['open', steps.findIndex((s) => s.do === 'open')], ['search', typed('payments fail twice')], ['artifacts', last('Business model')], ['scope', last('and this session')], ['stream', steps.findIndex((s) => s.claude > 8800)], ['groups', last('one group')], ['letter', last('a question from ada')], ['frames', last('how ada got there')], ['compare', last('why two results?')], ['delete', last('and this one')]]) picture(name, n);
+for (const [name, n] of [['open', steps.findIndex((s) => s.do === 'open')], ['search', typed('payments fail twice')], ['artifacts', last('Business model')], ['scope', last('and this session')], ['stream', steps.findIndex((s) => s.claude > 8800)], ['groups', last('one group')], ['letter', last('what the Claude of ada found')], ['frames', last('how ada got there')], ['compare', last('why two results?')], ['delete', last('and this one')]]) picture(name, n);
 execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', path.join(tmp, `f${still}.png`), '-vf', `scale=1360:-1`, '-q:v', '3', at('../../site/tour.jpg')]);
 writeFileSync(at('../../site/chapters.js'), `// written by brand/tour/make.mjs: where each key starts in tour.mp4, in seconds\nconst CHAPTERS = ${JSON.stringify(chapters)};\n`);
 console.log(`${(t / 1000).toFixed(1)} s, ${frames.length} pictures in ${tmp}`, JSON.stringify(chapters));

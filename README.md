@@ -73,6 +73,7 @@ No account, no `.env` to fill in, no key to paste. `fiindz --doctor` tells you h
 | Groups | shows that window, minimizes the rest | `fiindz group 'checkout'` |
 | Frames | goes on in yours, shows you somebody else's first | `fiindz frame use 'tax office'` |
 | Server | the next step: start one, invite somebody, write to them, save a file they let you read | `fiindz frame servers` |
+| Inbox | opens what somebody wrote to you, to read and to answer | `fiindz frame inbox` |
 | Codebases | opens a new tab in the folder | `fiindz shop` |
 
 ## Old work in, new work out
@@ -104,6 +105,8 @@ A **frame** is what the question left out: the data, what was decided, the comma
 Sharing needs a server, and that is one of you: `fiindz frame serve`. There is no public one. What goes through it is locked on your computer for the person you named, so the server sees who, when and how big, and not what.
 
 Whoever runs it can also let one person read a file where it is, or a source in the cloud that needs a key. The server asks with the key, they get the answer, and the key stays in its `.env`. The list Server shows both sides what is granted and what is not. [How it works](https://fiindz.com/docs/frames), and [everything else about it](docs/MANUAL.md#frames-and-sharing-them).
+
+Whoever used it can say how it went: "Tell Ben that six invoices are missing." Claude writes that down, with what it did and what came back, and sends it after your yes. The panel of Ben tells him, and his Claude can answer. All of it is in the list Inbox.
 
 ## Who is busy
 

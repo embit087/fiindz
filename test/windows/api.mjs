@@ -28,6 +28,17 @@ function revenue(messages) {
   if (results.length === (letter ? 1 : 0)) return run(`node report.mjs ~/exports/orders.csv --month 2026-11 --date ${/\bpaid\b/.test(said) ? 'paid --tax without --refunds minus' : 'ordered --tax with --refunds keep'}`);
   return `That did not work: ${last.slice(0, 300)}`;
 }
+// To give feedback, and to answer it: with the tools of fiindz, which ask the person. → a call of one, what to say at the end, or null when this is about
+// something else. Claude Code can ask before it has connected to fiindz: then it is told to wait
+function letters(messages, tools = []) {
+  const now = messages.slice(messages.findLastIndex((m) => typed(m).length)), words = typed(now[0] || {}).join('\n'), results = now.flatMap(cameOut).filter((r) => r !== 'waited'), has = (name) => tools.some((t) => t.name === `mcp__fiindz__${name}`);
+  const [, about] = words.match(/^I want to give feedback on (?:"([^"]+)"|something)/m) || [], [, who, n] = words.match(/^(\S+) has written to me: read letter (\d+) with the tool inbox/m) || [];
+  if (!/^I want to give feedback on |has written to me: read letter/m.test(words)) return null;
+  if (!has('feedback')) return { name: 'Bash', input: { command: 'sleep 1; echo waited', description: 'Wait a moment' } };
+  const call = (name, input) => ({ name: `mcp__fiindz__${name}`, input });
+  if (who) return results.length > 1 ? `Done: ${results[1]}` : results.length ? call('send', { to: who, kind: 'answer', answer_to: +n, text: 'The column is filled now. Please read it again.' }) : call('inbox', { number: +n });
+  return results.length ? `Done: ${results[0]}` : call('feedback', { about: about || 'ben/monthly-revenue', worked: 'partly', summary: 'The refunds of November are missing.', used_for: ['The revenue of November'], problems: ['The column "refunded" is empty in all 26 rows'], needs: ['Fill that column'] });
+}
 const pick = (t) => ANSWERS.find(([re]) => re.test(t)) || [null, 'Say hello', 'Hello. Everything here is made up.'];
 http.createServer((req, res) => {
   let body = '';
@@ -39,7 +50,7 @@ http.createServer((req, res) => {
     if (log) appendFileSync(log, `${req.method} ${req.url} model=${j.model} stream=${j.stream} tools=${j.tools?.length || 0} title=${wantsTitle} fmt=${JSON.stringify(j.output_config || j.output_format || null)?.slice(0, 200)}\n`);
     if (!req.url.startsWith('/v1/messages')) { res.writeHead(req.url.startsWith('/api/hello') ? 200 : 404, { 'content-type': 'application/json' }); return res.end('{"message":"hello"}'); }
     if (req.url.includes('count_tokens')) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end('{"input_tokens":10}'); }
-    const sum = /revenue/i.test(all) && j.tools?.length ? revenue(j.messages) : null, text = wantsTitle ? JSON.stringify({ title }) : typeof sum === 'string' ? sum : answer;
+    const sum = (j.tools?.length ? letters(j.messages, j.tools) : null) || (/revenue/i.test(all) && j.tools?.length ? revenue(j.messages) : null), text = wantsTitle ? JSON.stringify({ title }) : typeof sum === 'string' ? sum : answer;
     if (/stay busy/i.test(all) && !wantsTitle) await new Promise((r) => setTimeout(r, 240e3));
     // Claude Code sends the first question before it has connected to mcp.mjs, so until then it is told to read a file
     const todo = j.tools?.length && body.includes(JSON.stringify(BILLING).slice(1, -1)) && /invoice list/.test(all) && !/claude\.ai\/artifact/.test(all), publish = todo && j.tools.find((t) => t.name.endsWith('__publish_version'))?.name;

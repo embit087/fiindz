@@ -50,7 +50,7 @@ const SHARED = [
     "id": "user/ben",
     "what": "An account, ben",
     "note": "its keys, locked with a passphrase",
-    "locked": "tzZz8RwUYSN9D9OEBp9aPoM606fGn50t8dxX3bsAH4ZHtlD5nWGBdRFCiFVMXJzOa1bI8Vxt9IfrnFi39vyu1FTSzrWd9k7-K9WxTH3_r2CIolFNm0NCYx784iorHGC2u1oFnyT8weL5ABYQiuEpWLhdelhj5WyvM6Rn5T96YUST0L-T_7tzKMUap_wF6fiCO52MIHjmmDv20hNEtQaI-m7PdVM2"
+    "locked": "YjNpQP0kZlrJZH0VDCQQ3CiG1HCk71JpZDZz4L8LyRJrBum1b0jXGO6jyb36EvNKFqtloHJ3vrUpJYG72tLjRL8B9HvF8RaUa5bn7nu7hBg6X6kANQ9ktbiX5NRfFHaIiXX294N4vaZOEK9z9mMrzdOTapgT-RlgXxtw7tkXgpJEa1gE3A2p_Pi9N44fXyrdO1Ar7IQU9oV6XE0vKXkIR84gwZqx"
    }
   ]
  },
@@ -87,7 +87,7 @@ const SHARED = [
    ]
   },
   "ada": {
-   "q": "http://192.168.1.20:4620/i#KTdXPQvhIxxjOzz…",
+   "q": "http://192.168.1.20:4620/i#Kn2gdXBMpuIX0og…",
    "on": 0,
    "rows": [
     {
@@ -105,13 +105,13 @@ const SHARED = [
     "id": "user/ben",
     "what": "An account, ben",
     "note": "its keys, locked with a passphrase",
-    "locked": "tzZz8RwUYSN9D9OEBp9aPoM606fGn50t8dxX3bsAH4ZHtlD5nWGBdRFCiFVMXJzOa1bI8Vxt9IfrnFi39vyu1FTSzrWd9k7-K9WxTH3_r2CIolFNm0NCYx784iorHGC2u1oFnyT8weL5ABYQiuEpWLhdelhj5WyvM6Rn5T96YUST0L-T_7tzKMUap_wF6fiCO52MIHjmmDv20hNEtQaI-m7PdVM2"
+    "locked": "YjNpQP0kZlrJZH0VDCQQ3CiG1HCk71JpZDZz4L8LyRJrBum1b0jXGO6jyb36EvNKFqtloHJ3vrUpJYG72tLjRL8B9HvF8RaUa5bn7nu7hBg6X6kANQ9ktbiX5NRfFHaIiXX294N4vaZOEK9z9mMrzdOTapgT-RlgXxtw7tkXgpJEa1gE3A2p_Pi9N44fXyrdO1Ar7IQU9oV6XE0vKXkIR84gwZqx"
    },
    {
-    "id": "invite/d820515e5f4093db391b84c96b3fc56feac282591a94d279de7704349227b3e6",
+    "id": "invite/3f2051061fc3ce0d6c1fd54e9f5cd3d279ccb15a8e052535adcc4c750350ae3b",
     "what": "An invitation",
     "note": "a fingerprint of it, for 7 days",
-    "locked": "d820515e5f4093db391b84c96b3fc56feac282591a94d279de7704349227b3e6"
+    "locked": "3f2051061fc3ce0d6c1fd54e9f5cd3d279ccb15a8e052535adcc4c750350ae3b"
    }
   ]
  },
@@ -213,13 +213,13 @@ const SHARED = [
     "id": "user/ada",
     "what": "An account, ada",
     "note": "its keys, locked with a passphrase",
-    "locked": "suy56qkPJuf0oIv-2Lsfyg2xWW2yv7S7xrhIdq-2jTWa_XKp2ENz5ZXBH_OcKWNV-G8_Gm4Wjd6Mc3diaz8uA4wB55Vz_Iefw-N9WJ5Q_PxUev0Jq5W5DCt61e3PT3XFurCA8Gr5mNQOnpuZxnvVLbH1I0pLAt651EDMkStVVC9Iy1muV3L79Oc8yu8t_AKW_x_ROc5GZlXxVg_MgV-bMvVsKqIG"
+    "locked": "8kf-VH8f014t7It7xZWt4c0vsgq_iF2fYa62gYCW7PBt0RHinzbQVW9XjiwfDBJYnDdBrJeRJwxFz0GvTq2-nWlUmAaVhdoP615JNlRkClwywQcYFjH3ynuGklkCffh00mF3n4-bvZ2-dYQsuWwQDJIDGEBw2bSDKc0MQ4FCtHt5s-H2j6cUw-BphmTgJTkERDYNXNCyw5ERfAviZRVeiY_5VLB4"
    },
    {
     "id": "user/ben",
     "what": "An account, ben",
     "note": "its keys, locked with a passphrase",
-    "locked": "tzZz8RwUYSN9D9OEBp9aPoM606fGn50t8dxX3bsAH4ZHtlD5nWGBdRFCiFVMXJzOa1bI8Vxt9IfrnFi39vyu1FTSzrWd9k7-K9WxTH3_r2CIolFNm0NCYx784iorHGC2u1oFnyT8weL5ABYQiuEpWLhdelhj5WyvM6Rn5T96YUST0L-T_7tzKMUap_wF6fiCO52MIHjmmDv20hNEtQaI-m7PdVM2"
+    "locked": "YjNpQP0kZlrJZH0VDCQQ3CiG1HCk71JpZDZz4L8LyRJrBum1b0jXGO6jyb36EvNKFqtloHJ3vrUpJYG72tLjRL8B9HvF8RaUa5bn7nu7hBg6X6kANQ9ktbiX5NRfFHaIiXX294N4vaZOEK9z9mMrzdOTapgT-RlgXxtw7tkXgpJEa1gE3A2p_Pi9N44fXyrdO1Ar7IQU9oV6XE0vKXkIR84gwZqx"
    }
   ]
  },
@@ -262,7 +262,7 @@ const SHARED = [
      "does": "write to ada"
     },
     {
-     "id": "shared-ada.4abf8a196a5ebe28",
+     "id": "shared-ada.5b4fa9d1151d8694",
      "title": "Monthly revenue",
      "folder": "from ada",
      "when": "1m",
@@ -323,7 +323,7 @@ const SHARED = [
      "does": "write to ben"
     },
     {
-     "id": "shared-4abf8a196a5ebe28",
+     "id": "shared-5b4fa9d1151d8694",
      "title": "Monthly revenue",
      "folder": "with ben",
      "when": "1m",
@@ -337,19 +337,19 @@ const SHARED = [
     "id": "user/ada",
     "what": "An account, ada",
     "note": "its keys, locked with a passphrase",
-    "locked": "suy56qkPJuf0oIv-2Lsfyg2xWW2yv7S7xrhIdq-2jTWa_XKp2ENz5ZXBH_OcKWNV-G8_Gm4Wjd6Mc3diaz8uA4wB55Vz_Iefw-N9WJ5Q_PxUev0Jq5W5DCt61e3PT3XFurCA8Gr5mNQOnpuZxnvVLbH1I0pLAt651EDMkStVVC9Iy1muV3L79Oc8yu8t_AKW_x_ROc5GZlXxVg_MgV-bMvVsKqIG"
+    "locked": "8kf-VH8f014t7It7xZWt4c0vsgq_iF2fYa62gYCW7PBt0RHinzbQVW9XjiwfDBJYnDdBrJeRJwxFz0GvTq2-nWlUmAaVhdoP615JNlRkClwywQcYFjH3ynuGklkCffh00mF3n4-bvZ2-dYQsuWwQDJIDGEBw2bSDKc0MQ4FCtHt5s-H2j6cUw-BphmTgJTkERDYNXNCyw5ERfAviZRVeiY_5VLB4"
    },
    {
     "id": "user/ben",
     "what": "An account, ben",
     "note": "its keys, locked with a passphrase",
-    "locked": "tzZz8RwUYSN9D9OEBp9aPoM606fGn50t8dxX3bsAH4ZHtlD5nWGBdRFCiFVMXJzOa1bI8Vxt9IfrnFi39vyu1FTSzrWd9k7-K9WxTH3_r2CIolFNm0NCYx784iorHGC2u1oFnyT8weL5ABYQiuEpWLhdelhj5WyvM6Rn5T96YUST0L-T_7tzKMUap_wF6fiCO52MIHjmmDv20hNEtQaI-m7PdVM2"
+    "locked": "YjNpQP0kZlrJZH0VDCQQ3CiG1HCk71JpZDZz4L8LyRJrBum1b0jXGO6jyb36EvNKFqtloHJ3vrUpJYG72tLjRL8B9HvF8RaUa5bn7nu7hBg6X6kANQ9ktbiX5NRfFHaIiXX294N4vaZOEK9z9mMrzdOTapgT-RlgXxtw7tkXgpJEa1gE3A2p_Pi9N44fXyrdO1Ar7IQU9oV6XE0vKXkIR84gwZqx"
    },
    {
-    "id": "frames/ada/4abf8a196a5ebe28",
+    "id": "frames/ada/5b4fa9d1151d8694",
     "what": "ada shares with ben",
     "note": "21 KB",
-    "locked": "A8Fh//B2o15Od+XVS2OYs/eK2zAw2UOf7fUaRXR5gOV7DmvOpvHPFVdTgYtm4zFtynqsskwd4q5XQOZGCgHYP3hUFoGau38cj/oCY8g6sO6nkBl4WociRYC6+JZkj5MkAkW7Uu9iCwqrMv6NFCDuN/aO1PhujgpJbfklXbEM5nTTqrNa52tI4kLre5FpA2YABFANUkk4en+7C+Fm7GJ9iW3YvSY1"
+    "locked": "GgCUM7n/zv7pxUFTZ+v71r8A6ACelHb9bMaCiVoKV6v7x6e3Q+JZGtJ6lO0hUc+pBpxWaYStQbNHarjo9iQxnbFsyXHczYhAmkYEnXlgAKEpC4yhbmk3hUSdAvpCMWouBbCMKnki3rDct+Z5wcdE9w1WrmLZg370RRYFEhKOkUv3XIVDA9OBQMowFhFecslXBxRTRXcqyjrqUwhosZwWP/bbUflb"
    }
   ]
  },
@@ -395,7 +395,7 @@ const SHARED = [
      "does": "write to ben"
     },
     {
-     "id": "shared-4abf8a196a5ebe28",
+     "id": "shared-5b4fa9d1151d8694",
      "title": "Monthly revenue",
      "folder": "with ben",
      "when": "1m",
@@ -409,19 +409,19 @@ const SHARED = [
     "id": "user/ada",
     "what": "An account, ada",
     "note": "its keys, locked with a passphrase",
-    "locked": "suy56qkPJuf0oIv-2Lsfyg2xWW2yv7S7xrhIdq-2jTWa_XKp2ENz5ZXBH_OcKWNV-G8_Gm4Wjd6Mc3diaz8uA4wB55Vz_Iefw-N9WJ5Q_PxUev0Jq5W5DCt61e3PT3XFurCA8Gr5mNQOnpuZxnvVLbH1I0pLAt651EDMkStVVC9Iy1muV3L79Oc8yu8t_AKW_x_ROc5GZlXxVg_MgV-bMvVsKqIG"
+    "locked": "8kf-VH8f014t7It7xZWt4c0vsgq_iF2fYa62gYCW7PBt0RHinzbQVW9XjiwfDBJYnDdBrJeRJwxFz0GvTq2-nWlUmAaVhdoP615JNlRkClwywQcYFjH3ynuGklkCffh00mF3n4-bvZ2-dYQsuWwQDJIDGEBw2bSDKc0MQ4FCtHt5s-H2j6cUw-BphmTgJTkERDYNXNCyw5ERfAviZRVeiY_5VLB4"
    },
    {
     "id": "user/ben",
     "what": "An account, ben",
     "note": "its keys, locked with a passphrase",
-    "locked": "tzZz8RwUYSN9D9OEBp9aPoM606fGn50t8dxX3bsAH4ZHtlD5nWGBdRFCiFVMXJzOa1bI8Vxt9IfrnFi39vyu1FTSzrWd9k7-K9WxTH3_r2CIolFNm0NCYx784iorHGC2u1oFnyT8weL5ABYQiuEpWLhdelhj5WyvM6Rn5T96YUST0L-T_7tzKMUap_wF6fiCO52MIHjmmDv20hNEtQaI-m7PdVM2"
+    "locked": "YjNpQP0kZlrJZH0VDCQQ3CiG1HCk71JpZDZz4L8LyRJrBum1b0jXGO6jyb36EvNKFqtloHJ3vrUpJYG72tLjRL8B9HvF8RaUa5bn7nu7hBg6X6kANQ9ktbiX5NRfFHaIiXX294N4vaZOEK9z9mMrzdOTapgT-RlgXxtw7tkXgpJEa1gE3A2p_Pi9N44fXyrdO1Ar7IQU9oV6XE0vKXkIR84gwZqx"
    },
    {
-    "id": "frames/ada/4abf8a196a5ebe28",
+    "id": "frames/ada/5b4fa9d1151d8694",
     "what": "ada shares with ben",
     "note": "21 KB",
-    "locked": "A8Fh//B2o15Od+XVS2OYs/eK2zAw2UOf7fUaRXR5gOV7DmvOpvHPFVdTgYtm4zFtynqsskwd4q5XQOZGCgHYP3hUFoGau38cj/oCY8g6sO6nkBl4WociRYC6+JZkj5MkAkW7Uu9iCwqrMv6NFCDuN/aO1PhujgpJbfklXbEM5nTTqrNa52tI4kLre5FpA2YABFANUkk4en+7C+Fm7GJ9iW3YvSY1"
+    "locked": "GgCUM7n/zv7pxUFTZ+v71r8A6ACelHb9bMaCiVoKV6v7x6e3Q+JZGtJ6lO0hUc+pBpxWaYStQbNHarjo9iQxnbFsyXHczYhAmkYEnXlgAKEpC4yhbmk3hUSdAvpCMWouBbCMKnki3rDct+Z5wcdE9w1WrmLZg370RRYFEhKOkUv3XIVDA9OBQMowFhFecslXBxRTRXcqyjrqUwhosZwWP/bbUflb"
    }
   ],
   "quiet": true
@@ -465,7 +465,7 @@ const SHARED = [
      "does": "write to ada"
     },
     {
-     "id": "shared-ada.4abf8a196a5ebe28",
+     "id": "shared-ada.5b4fa9d1151d8694",
      "title": "Monthly revenue",
      "folder": "from ada",
      "when": "1m",
@@ -473,7 +473,7 @@ const SHARED = [
      "does": "look, then go in"
     },
     {
-     "id": "lent-bVpt-M9aSUTEVb2W",
+     "id": "lent-FN81mDP_zHnKKfCo",
      "title": "invoices.csv",
      "folder": "ada can read it",
      "when": "",
@@ -534,7 +534,7 @@ const SHARED = [
      "does": "write to ben"
     },
     {
-     "id": "shared-4abf8a196a5ebe28",
+     "id": "shared-5b4fa9d1151d8694",
      "title": "Monthly revenue",
      "folder": "with ben",
      "when": "1m",
@@ -542,7 +542,7 @@ const SHARED = [
      "does": "share it with more"
     },
     {
-     "id": "given-bVpt-M9aSUTEVb2W",
+     "id": "given-FN81mDP_zHnKKfCo",
      "title": "invoices.csv",
      "folder": "data of ben",
      "when": "1m",
@@ -556,26 +556,100 @@ const SHARED = [
     "id": "user/ada",
     "what": "An account, ada",
     "note": "its keys, locked with a passphrase",
-    "locked": "suy56qkPJuf0oIv-2Lsfyg2xWW2yv7S7xrhIdq-2jTWa_XKp2ENz5ZXBH_OcKWNV-G8_Gm4Wjd6Mc3diaz8uA4wB55Vz_Iefw-N9WJ5Q_PxUev0Jq5W5DCt61e3PT3XFurCA8Gr5mNQOnpuZxnvVLbH1I0pLAt651EDMkStVVC9Iy1muV3L79Oc8yu8t_AKW_x_ROc5GZlXxVg_MgV-bMvVsKqIG"
+    "locked": "8kf-VH8f014t7It7xZWt4c0vsgq_iF2fYa62gYCW7PBt0RHinzbQVW9XjiwfDBJYnDdBrJeRJwxFz0GvTq2-nWlUmAaVhdoP615JNlRkClwywQcYFjH3ynuGklkCffh00mF3n4-bvZ2-dYQsuWwQDJIDGEBw2bSDKc0MQ4FCtHt5s-H2j6cUw-BphmTgJTkERDYNXNCyw5ERfAviZRVeiY_5VLB4"
    },
    {
     "id": "user/ben",
     "what": "An account, ben",
     "note": "its keys, locked with a passphrase",
-    "locked": "tzZz8RwUYSN9D9OEBp9aPoM606fGn50t8dxX3bsAH4ZHtlD5nWGBdRFCiFVMXJzOa1bI8Vxt9IfrnFi39vyu1FTSzrWd9k7-K9WxTH3_r2CIolFNm0NCYx784iorHGC2u1oFnyT8weL5ABYQiuEpWLhdelhj5WyvM6Rn5T96YUST0L-T_7tzKMUap_wF6fiCO52MIHjmmDv20hNEtQaI-m7PdVM2"
+    "locked": "YjNpQP0kZlrJZH0VDCQQ3CiG1HCk71JpZDZz4L8LyRJrBum1b0jXGO6jyb36EvNKFqtloHJ3vrUpJYG72tLjRL8B9HvF8RaUa5bn7nu7hBg6X6kANQ9ktbiX5NRfFHaIiXX294N4vaZOEK9z9mMrzdOTapgT-RlgXxtw7tkXgpJEa1gE3A2p_Pi9N44fXyrdO1Ar7IQU9oV6XE0vKXkIR84gwZqx"
    },
    {
-    "id": "frames/ada/4abf8a196a5ebe28",
+    "id": "frames/ada/5b4fa9d1151d8694",
     "what": "ada shares with ben",
     "note": "21 KB",
-    "locked": "A8Fh//B2o15Od+XVS2OYs/eK2zAw2UOf7fUaRXR5gOV7DmvOpvHPFVdTgYtm4zFtynqsskwd4q5XQOZGCgHYP3hUFoGau38cj/oCY8g6sO6nkBl4WociRYC6+JZkj5MkAkW7Uu9iCwqrMv6NFCDuN/aO1PhujgpJbfklXbEM5nTTqrNa52tI4kLre5FpA2YABFANUkk4en+7C+Fm7GJ9iW3YvSY1"
+    "locked": "GgCUM7n/zv7pxUFTZ+v71r8A6ACelHb9bMaCiVoKV6v7x6e3Q+JZGtJ6lO0hUc+pBpxWaYStQbNHarjo9iQxnbFsyXHczYhAmkYEnXlgAKEpC4yhbmk3hUSdAvpCMWouBbCMKnki3rDct+Z5wcdE9w1WrmLZg370RRYFEhKOkUv3XIVDA9OBQMowFhFecslXBxRTRXcqyjrqUwhosZwWP/bbUflb"
    }
   ],
   "through": {
    "what": "invoices.csv goes through, for ada",
    "note": "62 KB, only to read, not kept",
-   "locked": "U4sngk954WfeEMawn4mTcROHqY77u2Ne0rDyba11SfoRYrFvsvs3ntRQbgwW8jOeIQh+mcWNscodlDqlcdrVUUNM87IwhwK9DtMxDqc31vRHtsyXkPYnG3ClqvgP5QZIr3hPgPkHSbX3u1+2GjxX4bAs8w4OIUt4IG9HuXtxqXZSz8gWO4FDBvg8guuc/YgI33CbZuxXpERvyH4nMZvrpg8LPnec"
+   "locked": "NdG6f2+XkL/ksrMeEbn2Kxg8GXjLoB2HbGt5mM6plzC7FHkWAU3Lwcfj+1s08/0IGs/3iOjXzVnqeesbHEgl3OLa8Dzi5ulaStj8QCt6YX3Gc3LU+bBW40Pki7hgkNLI80pAEXLhAnFvQ34U4tJYH7j3pDbBvtA8ptyjya//OqcTaGFkni+kVfEzl6LDFngx6GdfW8cWTDBYUGgI1f0Siq+wj5mT"
   }
+ },
+ {
+  "name": "Feedback",
+  "says": "The Claude of Ada writes how it went, and she says yes to it. The panel of Ben tells him, and his Claude can answer.",
+  "ben": {
+   "asks": "What was it about?",
+   "on": 0,
+   "rows": [
+    {
+     "id": "letter-c3f9db69ab197cf5f3",
+     "title": "ada",
+     "folder": "feedback on invoices.csv",
+     "when": "1m",
+     "now": "new · It worked in part. Six invoices are missing, so your number is too low.",
+     "does": "answer with Claude"
+    },
+    {
+     "id": "feedback",
+     "title": "Give feedback",
+     "folder": "",
+     "when": "",
+     "now": "your Claude writes it, and you see it before it goes",
+     "does": "start Claude"
+    }
+   ]
+  },
+  "ada": {
+   "asks": "What was it about?",
+   "on": 0,
+   "rows": [
+    {
+     "id": "letter-c3f9db69ab197cf5f3",
+     "title": "you to ben",
+     "folder": "feedback on invoices.csv",
+     "when": "1m",
+     "now": "not answered yet · It worked in part. Six invoices are missing, so your number is too low.",
+     "does": ""
+    },
+    {
+     "id": "feedback",
+     "title": "Give feedback",
+     "folder": "",
+     "when": "",
+     "now": "your Claude writes it, and you see it before it goes",
+     "does": "start Claude"
+    }
+   ]
+  },
+  "disk": [
+   {
+    "id": "user/ada",
+    "what": "An account, ada",
+    "note": "its keys, locked with a passphrase",
+    "locked": "8kf-VH8f014t7It7xZWt4c0vsgq_iF2fYa62gYCW7PBt0RHinzbQVW9XjiwfDBJYnDdBrJeRJwxFz0GvTq2-nWlUmAaVhdoP615JNlRkClwywQcYFjH3ynuGklkCffh00mF3n4-bvZ2-dYQsuWwQDJIDGEBw2bSDKc0MQ4FCtHt5s-H2j6cUw-BphmTgJTkERDYNXNCyw5ERfAviZRVeiY_5VLB4"
+   },
+   {
+    "id": "user/ben",
+    "what": "An account, ben",
+    "note": "its keys, locked with a passphrase",
+    "locked": "YjNpQP0kZlrJZH0VDCQQ3CiG1HCk71JpZDZz4L8LyRJrBum1b0jXGO6jyb36EvNKFqtloHJ3vrUpJYG72tLjRL8B9HvF8RaUa5bn7nu7hBg6X6kANQ9ktbiX5NRfFHaIiXX294N4vaZOEK9z9mMrzdOTapgT-RlgXxtw7tkXgpJEa1gE3A2p_Pi9N44fXyrdO1Ar7IQU9oV6XE0vKXkIR84gwZqx"
+   },
+   {
+    "id": "letter/ben/mxzpibdh-MmTe1MxK5csv",
+    "what": "A letter from ada to ben",
+    "note": "1 KB, until it is fetched",
+    "locked": "sl1SmhSrne6XvIQD7DI2Nu5EkAHpQi5apj2Tegku-TLWWuNwae1XS6caL-vYj9p6BtzhCdIGLy8ZrnbVtjr9mfi40Iu3ZVT2fE11w-AHhtvOhPPnhnyhENjdvxtUmTeVxl9VXIa_igWJGn6cs7nyvctkHCQ_NOINpqQf50a0se-ZO3zsdStdcpJg_Uku5XFVJzg8Ebd2NHQPjP3cpKp1Kh601DPx"
+   },
+   {
+    "id": "frames/ada/5b4fa9d1151d8694",
+    "what": "ada shares with ben",
+    "note": "21 KB",
+    "locked": "GgCUM7n/zv7pxUFTZ+v71r8A6ACelHb9bMaCiVoKV6v7x6e3Q+JZGtJ6lO0hUc+pBpxWaYStQbNHarjo9iQxnbFsyXHczYhAmkYEnXlgAKEpC4yhbmk3hUSdAvpCMWouBbCMKnki3rDct+Z5wcdE9w1WrmLZg370RRYFEhKOkUv3XIVDA9OBQMowFhFecslXBxRTRXcqyjrqUwhosZwWP/bbUflb"
+   }
+  ]
  },
  {
   "name": "Use a key",
@@ -612,11 +686,11 @@ const SHARED = [
      "title": "ada",
      "folder": "sure, by invitation",
      "when": "1m",
-     "now": "you have 1 of theirs",
+     "now": "1 new letter · you have 1 of theirs",
      "does": "write to ada"
     },
     {
-     "id": "shared-ada.4abf8a196a5ebe28",
+     "id": "shared-ada.5b4fa9d1151d8694",
      "title": "Monthly revenue",
      "folder": "from ada",
      "when": "1m",
@@ -624,7 +698,7 @@ const SHARED = [
      "does": "look, then go in"
     },
     {
-     "id": "lent-bVpt-M9aSUTEVb2W",
+     "id": "lent-FN81mDP_zHnKKfCo",
      "title": "invoices.csv",
      "folder": "ada can read it",
      "when": "1m",
@@ -632,7 +706,7 @@ const SHARED = [
      "does": ""
     },
     {
-     "id": "lent-lBkHKie6GUIFb0zY",
+     "id": "lent-WanY14uvn2bXleh9",
      "title": "api.example.com/v1/orders/*",
      "folder": "granted",
      "when": "1m",
@@ -709,7 +783,7 @@ const SHARED = [
      "does": "write to ben"
     },
     {
-     "id": "shared-4abf8a196a5ebe28",
+     "id": "shared-5b4fa9d1151d8694",
      "title": "Monthly revenue",
      "folder": "with ben",
      "when": "1m",
@@ -717,7 +791,7 @@ const SHARED = [
      "does": "share it with more"
     },
     {
-     "id": "given-bVpt-M9aSUTEVb2W",
+     "id": "given-FN81mDP_zHnKKfCo",
      "title": "invoices.csv",
      "folder": "data of ben",
      "when": "1m",
@@ -725,7 +799,7 @@ const SHARED = [
      "does": "save a copy"
     },
     {
-     "id": "given-lBkHKie6GUIFb0zY",
+     "id": "given-WanY14uvn2bXleh9",
      "title": "api.example.com/v1/orders/*",
      "folder": "granted",
      "when": "",
@@ -747,19 +821,19 @@ const SHARED = [
     "id": "user/ada",
     "what": "An account, ada",
     "note": "its keys, locked with a passphrase",
-    "locked": "suy56qkPJuf0oIv-2Lsfyg2xWW2yv7S7xrhIdq-2jTWa_XKp2ENz5ZXBH_OcKWNV-G8_Gm4Wjd6Mc3diaz8uA4wB55Vz_Iefw-N9WJ5Q_PxUev0Jq5W5DCt61e3PT3XFurCA8Gr5mNQOnpuZxnvVLbH1I0pLAt651EDMkStVVC9Iy1muV3L79Oc8yu8t_AKW_x_ROc5GZlXxVg_MgV-bMvVsKqIG"
+    "locked": "8kf-VH8f014t7It7xZWt4c0vsgq_iF2fYa62gYCW7PBt0RHinzbQVW9XjiwfDBJYnDdBrJeRJwxFz0GvTq2-nWlUmAaVhdoP615JNlRkClwywQcYFjH3ynuGklkCffh00mF3n4-bvZ2-dYQsuWwQDJIDGEBw2bSDKc0MQ4FCtHt5s-H2j6cUw-BphmTgJTkERDYNXNCyw5ERfAviZRVeiY_5VLB4"
    },
    {
     "id": "user/ben",
     "what": "An account, ben",
     "note": "its keys, locked with a passphrase",
-    "locked": "tzZz8RwUYSN9D9OEBp9aPoM606fGn50t8dxX3bsAH4ZHtlD5nWGBdRFCiFVMXJzOa1bI8Vxt9IfrnFi39vyu1FTSzrWd9k7-K9WxTH3_r2CIolFNm0NCYx784iorHGC2u1oFnyT8weL5ABYQiuEpWLhdelhj5WyvM6Rn5T96YUST0L-T_7tzKMUap_wF6fiCO52MIHjmmDv20hNEtQaI-m7PdVM2"
+    "locked": "YjNpQP0kZlrJZH0VDCQQ3CiG1HCk71JpZDZz4L8LyRJrBum1b0jXGO6jyb36EvNKFqtloHJ3vrUpJYG72tLjRL8B9HvF8RaUa5bn7nu7hBg6X6kANQ9ktbiX5NRfFHaIiXX294N4vaZOEK9z9mMrzdOTapgT-RlgXxtw7tkXgpJEa1gE3A2p_Pi9N44fXyrdO1Ar7IQU9oV6XE0vKXkIR84gwZqx"
    },
    {
-    "id": "frames/ada/4abf8a196a5ebe28",
+    "id": "frames/ada/5b4fa9d1151d8694",
     "what": "ada shares with ben",
     "note": "21 KB",
-    "locked": "A8Fh//B2o15Od+XVS2OYs/eK2zAw2UOf7fUaRXR5gOV7DmvOpvHPFVdTgYtm4zFtynqsskwd4q5XQOZGCgHYP3hUFoGau38cj/oCY8g6sO6nkBl4WociRYC6+JZkj5MkAkW7Uu9iCwqrMv6NFCDuN/aO1PhujgpJbfklXbEM5nTTqrNa52tI4kLre5FpA2YABFANUkk4en+7C+Fm7GJ9iW3YvSY1"
+    "locked": "GgCUM7n/zv7pxUFTZ+v71r8A6ACelHb9bMaCiVoKV6v7x6e3Q+JZGtJ6lO0hUc+pBpxWaYStQbNHarjo9iQxnbFsyXHczYhAmkYEnXlgAKEpC4yhbmk3hUSdAvpCMWouBbCMKnki3rDct+Z5wcdE9w1WrmLZg370RRYFEhKOkUv3XIVDA9OBQMowFhFecslXBxRTRXcqyjrqUwhosZwWP/bbUflb"
    }
   ],
   "through": {
@@ -803,11 +877,11 @@ const SHARED = [
      "title": "ada",
      "folder": "sure, by invitation",
      "when": "1m",
-     "now": "you have 1 of theirs",
+     "now": "1 new letter · you have 1 of theirs",
      "does": "write to ada"
     },
     {
-     "id": "shared-ada.4abf8a196a5ebe28",
+     "id": "shared-ada.5b4fa9d1151d8694",
      "title": "Monthly revenue",
      "folder": "from ada",
      "when": "1m",
@@ -815,7 +889,7 @@ const SHARED = [
      "does": "look, then go in"
     },
     {
-     "id": "lent-bVpt-M9aSUTEVb2W",
+     "id": "lent-FN81mDP_zHnKKfCo",
      "title": "invoices.csv",
      "folder": "ada can read it",
      "when": "1m",
@@ -892,7 +966,7 @@ const SHARED = [
      "does": "write to ben"
     },
     {
-     "id": "given-bVpt-M9aSUTEVb2W",
+     "id": "given-FN81mDP_zHnKKfCo",
      "title": "invoices.csv",
      "folder": "data of ben",
      "when": "1m",
@@ -922,13 +996,13 @@ const SHARED = [
     "id": "user/ada",
     "what": "An account, ada",
     "note": "its keys, locked with a passphrase",
-    "locked": "suy56qkPJuf0oIv-2Lsfyg2xWW2yv7S7xrhIdq-2jTWa_XKp2ENz5ZXBH_OcKWNV-G8_Gm4Wjd6Mc3diaz8uA4wB55Vz_Iefw-N9WJ5Q_PxUev0Jq5W5DCt61e3PT3XFurCA8Gr5mNQOnpuZxnvVLbH1I0pLAt651EDMkStVVC9Iy1muV3L79Oc8yu8t_AKW_x_ROc5GZlXxVg_MgV-bMvVsKqIG"
+    "locked": "8kf-VH8f014t7It7xZWt4c0vsgq_iF2fYa62gYCW7PBt0RHinzbQVW9XjiwfDBJYnDdBrJeRJwxFz0GvTq2-nWlUmAaVhdoP615JNlRkClwywQcYFjH3ynuGklkCffh00mF3n4-bvZ2-dYQsuWwQDJIDGEBw2bSDKc0MQ4FCtHt5s-H2j6cUw-BphmTgJTkERDYNXNCyw5ERfAviZRVeiY_5VLB4"
    },
    {
     "id": "user/ben",
     "what": "An account, ben",
     "note": "its keys, locked with a passphrase",
-    "locked": "tzZz8RwUYSN9D9OEBp9aPoM606fGn50t8dxX3bsAH4ZHtlD5nWGBdRFCiFVMXJzOa1bI8Vxt9IfrnFi39vyu1FTSzrWd9k7-K9WxTH3_r2CIolFNm0NCYx784iorHGC2u1oFnyT8weL5ABYQiuEpWLhdelhj5WyvM6Rn5T96YUST0L-T_7tzKMUap_wF6fiCO52MIHjmmDv20hNEtQaI-m7PdVM2"
+    "locked": "YjNpQP0kZlrJZH0VDCQQ3CiG1HCk71JpZDZz4L8LyRJrBum1b0jXGO6jyb36EvNKFqtloHJ3vrUpJYG72tLjRL8B9HvF8RaUa5bn7nu7hBg6X6kANQ9ktbiX5NRfFHaIiXX294N4vaZOEK9z9mMrzdOTapgT-RlgXxtw7tkXgpJEa1gE3A2p_Pi9N44fXyrdO1Ar7IQU9oV6XE0vKXkIR84gwZqx"
    }
   ]
  }
@@ -1028,7 +1102,7 @@ const SERVER = [
     "title": "ben, on 192.168.1.20:4620",
     "lines": [
      "Your words, for those who want to be sure that it is you:",
-     "harbor coach volcano actor ocean drum forest lily"
+     "engine poem violin candle desert honey arrow biscuit"
     ],
     "kind": "code"
    },
@@ -1097,7 +1171,7 @@ const SERVER = [
   "title": "ada",
   "folder": "sure, by invitation",
   "when": "1m",
-  "now": "you have 1 of theirs",
+  "now": "1 new letter · you have 1 of theirs",
   "does": "write to ada",
   "words": [
    "send",
@@ -1117,7 +1191,7 @@ const SERVER = [
    {
     "title": "The words of ada",
     "lines": [
-     "aunt horse goblet uncle mountain lily koala pocket"
+     "tailor oasis salmon harbor branch autumn wolf marble"
     ],
     "kind": "code"
    },
@@ -1149,6 +1223,16 @@ const SERVER = [
     ]
    },
    {
+    "title": "Letters, the last ones",
+    "items": [
+     {
+      "what": "ada:",
+      "name": "new, in the list Frames",
+      "note": "1m"
+     }
+    ]
+   },
+   {
     "title": "To share something",
     "lines": [
      "⌘L on a frame of yours, in the list Frames. It asks with whom, and shows what goes along."
@@ -1160,7 +1244,7 @@ const SERVER = [
   "did": []
  },
  {
-  "id": "shared-ada.4abf8a196a5ebe28",
+  "id": "shared-ada.5b4fa9d1151d8694",
   "title": "Monthly revenue",
   "folder": "from ada",
   "when": "1m",
@@ -1168,7 +1252,7 @@ const SERVER = [
   "does": "look, then go in",
   "words": [
    "use",
-   "ada.4abf8a196a5ebe28"
+   "ada.5b4fa9d1151d8694"
   ],
   "page": [
    {
@@ -1189,7 +1273,7 @@ const SERVER = [
   "did": []
  },
  {
-  "id": "lent-bVpt-M9aSUTEVb2W",
+  "id": "lent-FN81mDP_zHnKKfCo",
   "title": "invoices.csv",
   "folder": "ada can read it",
   "when": "1m",
@@ -1239,7 +1323,7 @@ const SERVER = [
   "did": []
  },
  {
-  "id": "lent-lBkHKie6GUIFb0zY",
+  "id": "lent-WanY14uvn2bXleh9",
   "title": "api.example.com/v1/orders/*",
   "folder": "granted",
   "when": "1m",

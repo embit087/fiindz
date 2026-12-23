@@ -168,7 +168,7 @@ Your hands stay on the keyboard. These keys do everything.
 
 The line at the bottom always says what the keys do for the row you are on.
 
-## The seven lists
+## The eight lists
 
 **Open tabs** is where it opens. Artifacts are one step to the left, past sessions one step to the right.
 
@@ -181,6 +181,7 @@ The line at the bottom always says what the keys do for the row you are on.
 | Groups | shows that window, minimizes the others |
 | Frames | goes on in yours, shows you that of someone else first |
 | Server | the next step: start one, invite somebody, write to them |
+| Inbox | opens the letter, to read and to answer |
 
 ## Getting out
 
@@ -314,7 +315,7 @@ Yours is for the tax office: without tax, minus the refunds. Ada's is for the bo
 
 A **frame** is what the question leaves out: the data, what was decided, the commands, the version of the code, and what came out. You make one from a session you already had. Weeks later you go back into it, or into the one of somebody else, and get that number and not a third one.
 
-![The frames: a letter, the frame of Ada and your own, with what is in it beside the list](../site/docs/img/frames.jpg)
+![The frames: that of Ada and your own, with what is in it beside the list](../site/docs/img/frames.jpg)
 
 ## Make one
 
@@ -379,11 +380,21 @@ Each person is a row in **Server**. The page beside it says what they have of yo
 
 `⌘L` on one of your frames asks with whom. The data goes along only when you mark it.
 
-What comes from others is counted behind the name of the list: **Frames 2**. Who has come with your link is counted at **Server**. A letter is a question, an answer, a result or a note, usually about a frame. `↩` opens it, and you write below it. You see all that goes out before it does.
-
-![A letter from Ada about a frame](../site/docs/img/letter.jpg)
+What comes from others is counted behind the name of the list: **Frames 1**, **Inbox 2**. Who has come with your link is counted at **Server**. A letter is a question, an answer, a result or a note, usually about a frame. It stands in **Inbox**. `↩` opens it, and you write below it. You see all that goes out before it does.
 
 `fiindz frame unshare` takes a frame back. What somebody has opened by then, they have. Email works the same way, it just does not say so.
+
+## Say how it went
+
+You have used a file of Ada, and a column in it is empty. Tell Claude in that session:
+
+> Give Ada feedback on orders.csv: the refunds are missing.
+
+Claude knows what it did with the file and what came back. It writes that down in five parts: whether it worked, one sentence, what it was for, what did not work, and what would help. You read it, and with your yes it goes to Ada. Without such a session, **Give feedback** in **Inbox** starts one.
+
+A notice tells Ada, also while her panel is closed. In **Inbox** she sees at a glance what is wrong, and `↩` starts her Claude with it. The answer comes into your inbox. Each letter waits for a yes, unless you tick the box that lets Claude go on in this one conversation.
+
+![The inbox: what the Claude of Ada found, and an earlier question with its answer](../site/docs/img/letter.jpg)
 
 ## Let them read a file where it is
 

@@ -5,7 +5,7 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { claude, keeper, person } from '../../test/frame/made-up/world.mjs';
+import { claude, inside, keeper, person } from '../../test/frame/made-up/world.mjs';
 
 const ok = (r) => { if (r.code) throw new Error(r.err + r.out); return r.out; }, lib = (f) => pathToFileURL(fileURLToPath(new URL(`../../lib/frame/${f}`, import.meta.url))).href;
 const P = (name) => person(name, { FIINDZ_PASSPHRASE: 'amber river seven kites' }), ben = P('ben'), ada = P('ada');
@@ -32,6 +32,13 @@ const panel = (p, { q = '', act = '' } = {}) => new Promise((done, not) => execF
   for (const r of rows) { ran = null; await s.show(r.id); await s.go(r.id).catch(() => {}); r.words = ran; r.page = pages[r.id]; }
   process.stdout.write(JSON.stringify({ link, rows, note }), () => process.exit());`],
 { env: p.env, cwd: p.home, maxBuffer: 1 << 24 }, (e, out, err) => (e ? not(new Error(err)) : done(JSON.parse(out)))));
+// The list Inbox of that person, in the same way
+const inbox = (p) => new Promise((done, not) => execFile(process.execPath, ['--input-type=module', '-e', `
+  const { framesList } = await import(${JSON.stringify(lib('list.mjs'))}), app = await import(${JSON.stringify(lib('app.mjs'))});
+  await app.account.news({ quiet: true }); app.refresh();
+  const list = framesList({ emit() {}, changed() {}, front: () => ({}), run() {}, open: () => null, goTo() {}, inbox: true });
+  process.stdout.write(JSON.stringify({ asks: 'What was it about?', ...list.inbox('') }), () => process.exit());`],
+{ env: p.env, cwd: p.home, maxBuffer: 1 << 24 }, (e, out, err) => (e ? not(new Error(err)) : done(JSON.parse(out)))));
 const disk = (dir) => readdirSync(dir, { recursive: true }).map((f) => path.join(dir, f)).filter((f) => statSync(f).isFile()).map((f) => { const b = readFileSync(f), n = b.indexOf(10) + 1; return { key: path.relative(dir, f).replaceAll('\\', '/').replace(/(^|\/)_/g, '$1'), size: b.length - n, bytes: b.subarray(n) }; });
 const much = (n) => (n < 1024 ? `${n} bytes` : `${Math.round(n / 1024)} KB`), part = (b) => Buffer.from(b).toString('base64').slice(0, 220);
 // What whoever runs the server can read of it, and a piece of what nobody there can
@@ -40,6 +47,7 @@ function has(dir) {
   return [
     ...of('user').map((x) => ({ id: x.key, what: `An account, ${x.key.split('/')[1]}`, note: 'its keys, locked with a passphrase', locked: json(x).sealed.slice(0, 220) })),
     ...of('invite').map((x) => ({ id: x.key, what: 'An invitation', note: 'a fingerprint of it, for 7 days', locked: x.key.split('/').pop() })),
+    ...of('letter').map((x) => ({ id: x.key, what: `A letter from ${json(x).from} to ${x.key.split('/')[1]}`, note: `${much(x.size)}, until it is fetched`, locked: json(x).body.slice(0, 220) })),
     ...of('frames').flatMap((x) => Object.values(json(x).versions).map((v) => ({ id: x.key, what: `${x.key.split('/')[1]} shares with ${Object.keys(v.with).filter((n) => n !== x.key.split('/')[1]).join(', ')}`, note: much(v.size), locked: part(all.find((y) => y.key === v.blob).bytes.subarray(0, 200)) }))),
   ];
 }
@@ -68,6 +76,12 @@ ok(await ben.run(['data', 'share', '~/exports/invoices.csv', 'ada', '--yes']));
   const b = await panel(ben), a = await panel(ada), id = b.rows.find((r) => r.id.startsWith('lent-')).id.slice(5), bytes = await passes(id);
   step('Read a file', 'Ada reads the export of Ben where it is, as it is now. She cannot change it, and the server keeps no copy.', { ...b, on: 'lent-' }, { ...a, on: 'given-' }, { through: { what: 'invoices.csv goes through, for ada', note: `${much(bytes.length)}, only to read, not kept`, locked: part(bytes.subarray(600, 800)) } });
 }
+{
+  const m = await inside(ada), sent = await m.call('feedback', { about: 'ben/invoices.csv', worked: 'partly', summary: 'Six invoices are missing, so your number is too low.', used_for: ['Revenue of November for the board'], problems: ['The file has 1,198 invoices, and mine has 1,204'], needs: ['Export it again: it was made before the last six were booked'] });
+  await m.end(); if (sent.bad || sent.error) throw new Error(sent.text || JSON.stringify(sent.error));
+  const lies = has(net.dir), a = await inbox(ada), b = await inbox(ben); // what lies there before it is fetched
+  step('Feedback', 'The Claude of Ada writes how it went, and she says yes to it. The panel of Ben tells him, and his Claude can answer.', { ...b, on: b.rows[0].id }, { ...a, on: a.rows[0].id }, { disk: lies });
+}
 for (const [name, host] of [['SHOP_TOKEN', at], ['BILLING_KEY', 'billing.example.com']]) ok(await ben.run(['env', 'add', name, host], { env: { FIINDZ_KEY: `made-up-${name}` } }));
 ok(await ben.run(['env', 'grant', `http://${at}/v1/orders/*`, 'ada', '--yes'])); ok(await ada.run(['data', 'get', `ben/${at}/v1/orders/7`]));
 step('Use a key', 'The server asks a source in the cloud with a key of Ben. Ada gets the answer for what was granted, and never the key.', { ...(await panel(ben)), on: 'key-SHOP' }, { ...(await panel(ada)), on: 'granted' }, { through: { what: 'api.example.com answers, for ada', note: 'asked with SHOP_TOKEN, which stays here', locked: '' } });
@@ -77,7 +91,7 @@ step('Take back', 'Each of them takes back what is theirs. What was opened stays
 await net.stop(); shop.close();
 
 // ── the file: of a row only what is on the screen
-const small = ({ rows, on, q, compare }) => compare ? { compare } : { ...(q && { q }), on: Math.max(0, rows.findIndex((r) => (on === 'granted' ? r.folder === 'granted' : r.id.startsWith(on)))), rows: rows.map((r) => ({ id: r.id, title: r.title, folder: r.folder, when: r.used, now: r.now, does: r.does })) };
+const small = ({ rows, on, q, compare, asks }) => compare ? { compare } : { ...(q && { q }), ...(asks && { asks }), on: Math.max(0, rows.findIndex((r) => (on === 'granted' ? r.folder === 'granted' : r.id.startsWith(on)))), rows: rows.map((r) => ({ id: r.id, title: r.title, folder: r.folder, when: r.used, now: r.now, does: r.does })) };
 const out = plain(steps.map((s) => ({ ...s, ben: small(s.ben), ada: small(s.ada) })));
 writeFileSync(new URL('../../site/server.js', import.meta.url), `// written by brand/tour/server.mjs: two people and their server after each step, from the real program. In use on the page and in the demo\nconst SHARED = ${JSON.stringify(out, null, 1)};\nconst SERVER = ${JSON.stringify(list.map((r) => ({ id: r.id, title: r.title, folder: r.folder, when: r.used, now: r.now, does: r.does, blocked: r.blocked, words: r.words, page: r.page, note: '', about: '', did: [] })), null, 1)};\nconst SERVER_NOTE = ${JSON.stringify(note)};\n`);
 for (const s of out) { console.log(`\n${s.name}: ${s.says}`); for (const p of ['ben', 'ada']) if (s[p].rows) console.log(` ${p}\n${s[p].rows.map((r, i) => `  ${i === s[p].on ? '>' : ' '} ${r.title} | ${r.folder} | ${r.when} | ${r.now} | ${r.does}`).join('\n')}`); console.log(` disk\n${[...s.disk, s.through].filter(Boolean).map((d) => `    ${d.what} | ${d.note} | ${d.locked.slice(0, 40)}`).join('\n')}`); }

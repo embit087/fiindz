@@ -52,16 +52,18 @@ export const front = async () => (await run('/bin/sh', ['-c', 'lsappinfo info -o
 export const shot = async (name) => { await sleep(350); await run('/usr/sbin/screencapture', ['-x', path.join(SHOTS, `${name}.png`)]); };
 // How light the page beside the list gets in the second after this key, from 0 to 255
 export const flash = async (key) => ask('flash', { code: CODES[key], at: (await ask('page')).at });
-const flat = (e) => [e, ...(e.in || []).flatMap(flat)];
+const flat = (e) => [e, ...(e.in || []).flatMap(flat)], NOTICE = 'Fiindz news';
 // What is on the panel, read as a screen reader reads it; null while it is closed. Rows are "1, title, folder, what happened, when".
 export async function panel() {
-  const said = await ask('panel'), w = said?.in?.find((x) => x.role === 'AXWindow'); if (!w?.at) return null;
+  const said = await ask('panel'), w = said?.in?.find((x) => x.role === 'AXWindow' && x.title !== NOTICE); if (!w?.at) return null;
   const all = flat(w), [x, y, wide, high] = w.at, list = all.find((e) => e.role === 'AXScrollArea' && e.at[0] < x + 60), inList = new Set(list ? flat(list) : []), low = (e) => e.at?.[1] > y + high - 45, rest = all.filter((e) => e.at && !inList.has(e));
   const rows = [...inList].filter((e) => e.role === 'AXButton' && e.at && /^(\d+|✓|\+), /.test(e.label || '')).sort((a, b) => a.at[1] - b.at[1]).map((e) => ({ name: e.label.replace(/^\S+, /, ''), sign: e.label.match(/^\S+(?=,)/)[0], on: !!e.selected, at: e.at }));
   const field = rest.find((e) => e.role === 'AXTextField'), middle = rest.filter((e) => e.role === 'AXStaticText' && !low(e) && e.at[1] > y + 50).map((e) => e.value);
   const cut = all.filter((e) => e.at && /Button|Text|Unknown|Image/.test(e.role) && (e.at[0] < x || e.at[0] + e.at[2] > x + wide)).map((e) => e.label || e.value || e.role); // sticks out at the left or at the right
   return { at: w.at, text: field?.value ?? '', asks: field?.placeholder, rows, list: rest.find((e) => e.role === 'AXButton' && e.selected && e.at[1] < y + 60)?.label, lists: rest.filter((e) => e.role === 'AXButton' && e.at[1] < y + 60).map((e) => e.label), keys: rest.filter((e) => /^(\S+) \S/.test(e.label || '') && !/Text|Field/.test(e.role) && e.at[1] > y + 50).map((e) => e.label), note: rest.filter((e) => e.role === 'AXStaticText' && low(e)).map((e) => e.value).pop() ?? '', page: middle, cut };
 }
+// What says that a letter has come: { text, at }, or null
+export async function notice() { const w = await ask('notice'); return w?.at ? { text: flat(w).flatMap((e) => [e.label, e.value]).filter(Boolean).join(' '), at: w.at } : null; }
 // What sticks out of the panel at the left or at the right. While a line is laid out again it can, for a moment; what stays so is a mistake.
 export async function cut(p) { for (let i = 0; p?.cut.length && i < 8; i++) { await sleep(250); p = await panel(); } return p?.cut || []; }
 

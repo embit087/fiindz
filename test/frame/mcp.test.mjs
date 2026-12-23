@@ -60,7 +60,7 @@ test('it speaks the protocol, and says nothing else', async () => {
   } = await a.ask('tools/list');
   assert.deepEqual(
     tools.map((t) => t.name),
-    ['frames', 'show_frame', 'use_frame', 'compare_frames', 'make_frame', 'share_frame', 'send', 'inbox'],
+    ['frames', 'show_frame', 'use_frame', 'compare_frames', 'make_frame', 'share_frame', 'send', 'feedback', 'inbox'],
   );
   for (const t of tools) {
     assert.equal(t.inputSchema.type, 'object');

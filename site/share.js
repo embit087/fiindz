@@ -1,5 +1,5 @@
 // The three computers on top of the page: what two people and their server have after each step, from site/server.js. It goes on by
-// itself until somebody takes over: a click on a step, ← → or 1 to 8. And what the demo below needs as well: a page of the panel.
+// itself until somebody takes over: a click on a step, ← → or 1 to 9. And what the demo below needs as well: a page of the panel.
 const pathIn = (p) => (System.name === 'windows' ? p.replaceAll('/', '\\') : p); // as in the app
 // what is in a frame, as the app writes it (lib/frame/beside.mjs)
 function sheet(blocks) {
@@ -22,7 +22,7 @@ function sheet(blocks) {
 
   function computer(who, s) {
     const box = $(`#${who} .in`), hint = $(`#${who} .hint`), ask = $(`#${who} .q`), of = s[who];
-    ask.textContent = of.q || (of.compare ? 'why two results?' : 'Who? Or paste an invitation'); ask.classList.toggle('typed', !!(of.q || of.compare));
+    ask.textContent = of.q || (of.compare ? 'why two results?' : of.asks || 'Who? Or paste an invitation'); ask.classList.toggle('typed', !!(of.q || of.compare));
     if (of.compare) { hint.replaceChildren(el('kbd', 'esc'), ' back to the list'); box.replaceChildren(sheet(COMPARED['ada mine'].page)); box.scrollTop = 0; return; }
     const isNew = fresh(who, of.rows), ul = el('ul');
     ul.append(...of.rows.map((r, i) => {

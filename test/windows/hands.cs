@@ -143,6 +143,9 @@ static class Hands {
       case "front": return About(GetForegroundWindow());
       case "windows": return Windows().Select(About).Where(w => (string)w["title"] != "").ToArray();
       case "panel": for (var i = 0; ; i++) try { return Panel(); } catch (Exception e) { if (i > 8) throw; GC.KeepAlive(e); Thread.Sleep(60); } // it was drawing a new list
+      case "notice": { // what says that a letter has come, while the panel is closed
+        var h = Windows().FirstOrDefault(w => Title(w) == "Fiindz news"); if (h == IntPtr.Zero) return null;
+        var said = About(h); said["text"] = string.Join(" ", All(AutomationElement.FromHandle(h), ControlType.Text).Cast<AutomationElement>().Select(t => t.Current.Name)); return said; }
       case "terminals": return Terminals(m.ContainsKey("text"));
       case "other": if (other == null) Other(); other.Invoke(new Action(() => { words.Text = ""; other.Activate(); })); Raise((IntPtr)other.Invoke(new Func<IntPtr>(() => other.Handle))); return null;
       case "raise": Raise((IntPtr)Convert.ToInt64(m["window"])); return null;

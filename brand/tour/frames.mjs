@@ -1,7 +1,9 @@
 // node brand/tour/frames.mjs → site/frames.js: the frames of the demo and of the recording. The people, their invoices and their
 // numbers are made up. What stands beside the list is what fiindz itself makes of such a frame, so the demo says what the app says.
 import { writeFileSync } from 'node:fs';
-import { blocksOf, compared, letterBlocks } from '../../lib/frame/show.mjs';
+import { asWords } from '../../lib/frame/feedback.mjs';
+import { headOf, talkBlocks, talks } from '../../lib/frame/inbox.mjs';
+import { blocksOf, compared } from '../../lib/frame/show.mjs';
 import { much, print } from '../../lib/frame/sources.mjs';
 
 // ── the data: two exports of the same invoices, and the second one is six invoices older
@@ -45,9 +47,16 @@ const items = { ada: [...agent(ada), code(ada, 'same', 'in ~/code/billing'), ite
 const right = (l) => `${l.filter((x) => x.state !== 'different' && x.state !== 'missing').length} of ${l.length} the same here`;
 
 // ── the rows, the pages beside them, and the comparisons
-const question = { id: 'l1', from: 'ada', kind: 'question', text: 'Mine is $482,310.45. Why is yours lower? I have to tell the board one number on Thursday.', at: new Date(Date.now() - 4 * 6e4).toISOString() };
+// the inbox: what the agent of ada says about a file, and a question with its answer
+const letter = (id, minutes, l) => ({ id, by: 'person', seen: true, re: null, frame: null, at: new Date(Date.now() - minutes * 6e4).toISOString(), ...l }), about = { owner: 'me', id: 'f1', version: 2, title: mine.title };
+const use = { about: { kind: 'file', name: 'invoices.csv' }, worked: 'partly', said: 'Six invoices are missing, so your number is too low.', did: ['Revenue of November for the board'], wrong: ['The file has 1,198 invoices, and mine has 1,204', 'It ends with INV-21658, and mine with INV-21664'], needs: ['Export it again: it was made before the last six were booked'] };
+const letters = [
+  letter('l1', 200, { from: 'ada', kind: 'question', frame: about, text: 'Mine is $482,310.45. Why is yours lower? I have to tell the board one number on Thursday.' }),
+  letter('l2', 180, { from: 'ben', to: 'ada', kind: 'answer', re: 'l1', frame: about, text: 'Mine is without tax, and refunds are taken off. For the board take yours.' }),
+  letter('l3', 4, { from: 'ada', kind: 'feedback', by: 'agent', seen: false, use, text: asWords(use) }),
+];
+const inbox = talks(letters).map((t) => ({ id: `talk-${t.root.id}`, kind: 'letter', ...headOf(t), when: `${t.fresh ? '4m' : '3h'}`, about: t.letters.map((l) => l.text).join(' '), page: talkBlocks(t), note: `${t.letters.length} letter${t.letters.length > 1 ? 's' : ''}`, does: t.root.kind === 'feedback' ? 'answer with Claude' : '' }));
 const rows = [
-  { id: 'letter', kind: 'letter', title: 'ada asks', folder: 'about Monthly revenue', when: '4m', now: question.text, about: 'question why lower number', page: letterBlocks(question, { about: 'about your frame monthly-revenue, version 2', note: '' }, []), note: '4m ago' },
   { id: 'ada', kind: 'theirs', title: ada.title, folder: 'from ada', when: '12m', now: `new · ${ada.purpose}`, about: 'revenue november money board invoices paid', page: blocksOf(ada, { owner: 'ada', items: items.ada }), note: right(items.ada) },
   { id: 'mine', kind: 'mine', title: mine.title, folder: '~/code/billing', when: '2d', now: `${mine.purpose} · with ada`, about: 'revenue november money tax office invoices paid', page: blocksOf(mine, { here: here('Revenue for the tax office', '4e7a90c2') }), note: 'version 2, 2d old' },
   { id: 'retries', kind: 'mine', title: retries.title, folder: '~/code/shop', when: '5d', now: retries.purpose, about: 'payments card retry declined checkout', page: blocksOf(retries, { here: here('How often a retry works', 'b31d0c55') }), note: 'version 1, 5d old' },
@@ -59,5 +68,5 @@ for (const a of Object.keys(all)) for (const b of Object.keys(all)) if (a !== b)
   const r = await compared(side(all[a]), side(all[b]));
   pairs[`${a} ${b}`] = { title: r.said || 'Two frames side by side', page: [...r.sides.map(([title, result]) => ({ title, lines: [result], kind: 'came' })), ...r.blocks] };
 }
-writeFileSync(new URL('../../site/frames.js', import.meta.url), `// written by brand/tour/frames.mjs: the sample frames of the demo. Everybody in them is made up.\nconst FRAMES = ${JSON.stringify(rows, null, 1)};\nconst COMPARED = ${JSON.stringify(pairs)};\n`);
-console.log(`${rows.length} rows, ${Object.keys(pairs).length} comparisons`);
+writeFileSync(new URL('../../site/frames.js', import.meta.url), `// written by brand/tour/frames.mjs: the sample frames of the demo. Everybody in them is made up.\nconst FRAMES = ${JSON.stringify(rows, null, 1)};\nconst COMPARED = ${JSON.stringify(pairs)};\nconst INBOX = ${JSON.stringify(inbox, null, 1)};\n`);
+console.log(`${rows.length} rows, ${inbox.length} conversations, ${Object.keys(pairs).length} comparisons`);

@@ -11,7 +11,7 @@ const KEY = '%+z', titles = (p) => p.rows.map((r) => r.name.split(', ')[0]), on 
 const see = (what, test, seconds = 15) => until(`the panel: ${what}`, async () => { const p = await panel(); return p && test(p) && p; }, seconds);
 const gone = () => until('the panel to close', async () => !(await panel()), 10);
 const open = async (key = KEY) => { if (await panel()) { await keys('{ESC}', '{ESC}', '{ESC}', '{ESC}'); await gone(); } await otherProgram(); await keys(key); return see('open with its rows', (p) => p.rows.length && p.typing && !/…$/.test(p.note)); }; // at first it shows those of the last time
-const list = async (name) => { for (let i = 0; i < 6 && (await panel()).list !== name; i++) await keys('{RIGHT}'); return see(`the list ${name}`, (p) => p.list === name && !/…$/.test(p.note)); };
+const list = async (name) => { for (let i = 0; i < 8 && (await panel()).list !== name; i++) await keys('{RIGHT}'); return see(`the list ${name}`, (p) => p.list === name && !/…$/.test(p.note)); };
 const search = async (words, first) => { await type(words); return see(`${first} first`, (p) => titles(p)[0] === first && /match$/.test(p.note)); };
 
 before(async () => {
@@ -68,7 +68,7 @@ test('the arrows', async () => {
   await keys('{UP}'); assert.equal(on(await panel()), 1);
   await keys('{UP}', '{UP}'); await see('the last row', (p) => /highlighted/.test(p.rows.at(-1).status)); await keys('{DOWN}'); await see('the first row again', (p) => on(p) === 0);
   await keys('{PGDN}'); await see('six rows on', (p) => on(p) === Math.min(6, n - 1)); await keys('{PGUP}'); await see('back', (p) => on(p) === 0);
-  for (const name of ['Past sessions', 'Codebases', 'Groups', 'Frames', 'Server', 'Artifacts', 'Open tabs']) { await keys('{RIGHT}'); await see(name, (p) => p.list === name); }
+  for (const name of ['Past sessions', 'Codebases', 'Groups', 'Frames', 'Server', 'Inbox', 'Artifacts', 'Open tabs']) { await keys('{RIGHT}'); await see(name, (p) => p.list === name); }
   await keys('{LEFT}'); await see('around the other way', (p) => p.list === 'Artifacts');
 });
 test('Enter goes to the tab: by its title, one renamed by hand, and one of two with the same title', async () => {

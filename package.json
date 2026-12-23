@@ -44,7 +44,7 @@
   ],
   "private": true,
   "scripts": {
-    "test": "node --test test/fiindz.test.mjs test/careful.test.mjs test/ask.test.mjs test/ai.test.mjs test/update.test.mjs test/frame/list.test.mjs test/frame/shell.test.mjs test/frame/pack.test.mjs test/frame/panel.test.mjs test/frame/frames.test.mjs test/frame/versions.test.mjs test/frame/places.test.mjs test/frame/people.test.mjs test/frame/server.test.mjs test/frame/servers.test.mjs test/frame/data.test.mjs test/frame/env.test.mjs test/frame/mcp.test.mjs",
+    "test": "node --test test/fiindz.test.mjs test/careful.test.mjs test/ask.test.mjs test/ai.test.mjs test/update.test.mjs test/frame/list.test.mjs test/frame/shell.test.mjs test/frame/pack.test.mjs test/frame/panel.test.mjs test/frame/frames.test.mjs test/frame/versions.test.mjs test/frame/places.test.mjs test/frame/people.test.mjs test/frame/server.test.mjs test/frame/servers.test.mjs test/frame/data.test.mjs test/frame/env.test.mjs test/frame/mcp.test.mjs test/frame/feedback.test.mjs",
     "test:windows": "node --test --test-concurrency=1 --test-reporter=spec test/windows/commands.test.mjs test/windows/lists.test.mjs test/windows/panel.test.mjs test/together.test.mjs",
     "test:mac": "node --test --test-concurrency=1 --test-reporter=spec test/mac/panel.test.mjs test/together.test.mjs",
     "docs": "node docs/build.mjs",

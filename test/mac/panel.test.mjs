@@ -13,7 +13,7 @@ const see = async (what, test, seconds = 15) => { const p = await until(`the pan
 const settled = (test) => { let last = ''; return (p) => { const now = JSON.stringify([p.note, p.list, p.rows]), same = now === last; last = now; return same && p.note && !/…$/.test(p.note) && test(p); }; };
 const gone = () => until('the panel to close', async () => !(await panel()), 10);
 const open = async () => { if (await panel()) { await keys('esc', 'esc', 'esc', 'esc'); await gone(); } await toTerminal(); await keys(KEY); return see('open with its rows', settled((p) => p.rows.length)); };
-const list = async (name) => { for (let i = 0; i < 6 && (await panel()).list !== name; i++) await keys('right'); return see(`the list ${name}`, settled((p) => p.list === name), 30); };
+const list = async (name) => { for (let i = 0; i < 8 && (await panel()).list !== name; i++) await keys('right'); return see(`the list ${name}`, settled((p) => p.list === name), 30); };
 const search = async (words, first) => { await type(words); return see(`${first} first`, (p) => titles(p)[0] === first && /match$/.test(p.note)); };
 const SAYS = { 'Fix checkout bug': /Please fix the checkout bug/, 'Export invoices as PDF': /Export the invoice list/, 'Müller café menu': /Is the menu of the café/, 'Draft the roadmap': /Write the roadmap/ };
 const goTo = async (words, title) => { await open(); await search(words, title); await keys('return'); await gone(); return inFront(title, (t) => SAYS[title].test(t.text)); };
@@ -44,7 +44,7 @@ test('the arrows', async () => {
   const { rows } = await open(), n = rows.length; assert.equal(on(await panel()), 0);
   await keys('down', 'down'); await see('two down', (p) => on(p) === 2); await keys('up'); await see('one up', (p) => on(p) === 1); await keys('up', 'up'); await see('the last row', (p) => on(p) === n - 1); await keys('down'); await see('the first again', (p) => on(p) === 0);
   await keys('pgdn'); await see('a page down', (p) => on(p) === Math.min(6, n - 1)); await keys('pgup'); await see('and back', (p) => on(p) === 0);
-  for (const name of ['Past sessions', 'Codebases', 'Groups', 'Frames', 'Server', 'Artifacts', 'Open tabs']) { await keys('right'); await see(name, (p) => p.list === name); } await keys('left'); await see('around the other way', (p) => p.list === 'Artifacts');
+  for (const name of ['Past sessions', 'Codebases', 'Groups', 'Frames', 'Server', 'Inbox', 'Artifacts', 'Open tabs']) { await keys('right'); await see(name, (p) => p.list === name); } await keys('left'); await see('around the other way', (p) => p.list === 'Artifacts');
 });
 test('Return goes to the tab: by its title, one renamed by hand, and one in a minimized window', async () => {
   for (const [words, title] of [['checkout', 'Fix checkout bug'], ['menu', 'Müller café menu'], ['roadmap', 'Draft the roadmap']]) { await goTo(words, title); await typing(`in ${title}`); }

@@ -1,31 +1,6 @@
 // written by brand/tour/frames.mjs: the sample frames of the demo. Everybody in them is made up.
 const FRAMES = [
  {
-  "id": "letter",
-  "kind": "letter",
-  "title": "ada asks",
-  "folder": "about Monthly revenue",
-  "when": "4m",
-  "now": "Mine is $482,310.45. Why is yours lower? I have to tell the board one number on Thursday.",
-  "about": "question why lower number",
-  "page": [
-   {
-    "title": "",
-    "lines": [
-     "about your frame monthly-revenue, version 2"
-    ],
-    "ink": "faint"
-   },
-   {
-    "title": "",
-    "lines": [
-     "Mine is $482,310.45. Why is yours lower? I have to tell the board one number on Thursday."
-    ]
-   }
-  ],
-  "note": "4m ago"
- },
- {
   "id": "ada",
   "kind": "theirs",
   "title": "Monthly revenue",
@@ -342,3 +317,103 @@ const FRAMES = [
  }
 ];
 const COMPARED = {"ada mine":{"title":"The two came out differently.","page":[{"title":"ada/monthly-revenue","lines":["November 2026: $482,310.45, from 1,204 invoices"],"kind":"came"},{"title":"monthly-revenue","lines":["November 2026: $431,905.20, from 1,198 invoices"],"kind":"came"},{"title":"This can be why","items":[{"what":"data","name":"~/exports/invoices.csv","note":"1,204 rows, 62 KB in ada's, 1,198 rows, 62 KB in yours: 6 only in ada's"},{"what":"definition","name":"With tax, as the customer sees it","note":"only in ada's"},{"what":"definition","name":"Refunds stay out of it","note":"only in ada's"},{"what":"definition","name":"Without tax","note":"only in yours"},{"what":"definition","name":"Refunds are taken off in the month they were paid back","note":"only in yours"},{"what":"step","name":"node report.mjs","note":"--tax with / without, --refunds keep / minus"}]},{"title":"This cannot be why","items":[{"what":"definition","name":"An invoice counts on the day it was paid","note":"in both"},{"what":"code","name":"github.com/acme/billing at 75f5138c","note":"the same version"},{"what":"agent","name":"Claude Code, claude-opus-5-5, effort high","note":"the same"}]}]},"ada retries":{"title":"The two came out differently.","page":[{"title":"ada/monthly-revenue","lines":["November 2026: $482,310.45, from 1,204 invoices"],"kind":"came"},{"title":"second-attempts","lines":["61% of 212 second attempts went through in October"],"kind":"came"},{"title":"This can be why","items":[{"what":"data","name":"~/exports/invoices.csv","note":"only in ada's"},{"what":"data","name":"~/exports/attempts.csv","note":"only in yours"},{"what":"definition","name":"An invoice counts on the day it was paid","note":"only in ada's"},{"what":"definition","name":"With tax, as the customer sees it","note":"only in ada's"},{"what":"definition","name":"Refunds stay out of it","note":"only in ada's"},{"what":"definition","name":"Only attempts within 24 hours of the first","note":"only in yours"},{"what":"definition","name":"A new card is a first attempt","note":"only in yours"},{"what":"step","name":"node report.mjs ~/exports/invoices.csv --month 2026-11 --tax with --refunds keep","note":"only in ada's"},{"what":"step","name":"node scripts/retries.mjs ~/exports/attempts.csv --month 2026-10 --within 24h","note":"only in yours"},{"what":"code","name":"github.com/acme/billing","note":"github.com/acme/shop in yours"}]},{"title":"This cannot be why","items":[{"what":"agent","name":"Claude Code, claude-opus-5-5, effort high","note":"the same"}]}]},"ada ben":{"title":"The two came out differently.","page":[{"title":"ada/monthly-revenue","lines":["November 2026: $482,310.45, from 1,204 invoices"],"kind":"came"},{"title":"ben/slowest-pages","lines":["Search results: 2.9 s for one visitor in twenty"],"kind":"came"},{"title":"This can be why","items":[{"what":"data","name":"~/exports/invoices.csv","note":"only in ada's"},{"what":"data","name":"~/exports/visits.csv","note":"only in ben's"},{"what":"definition","name":"An invoice counts on the day it was paid","note":"only in ada's"},{"what":"definition","name":"With tax, as the customer sees it","note":"only in ada's"},{"what":"definition","name":"Refunds stay out of it","note":"only in ada's"},{"what":"definition","name":"The 95th percentile counts, not the average","note":"only in ben's"},{"what":"definition","name":"Pages with under 200 visits a week stay out","note":"only in ben's"},{"what":"definition","name":"Our own office is not a visitor","note":"only in ben's"},{"what":"step","name":"node report.mjs ~/exports/invoices.csv --month 2026-11 --tax with --refunds keep","note":"only in ada's"},{"what":"step","name":"node scripts/speed.mjs ~/exports/visits.csv --week 50 --percentile 95 --least 200","note":"only in ben's"},{"what":"code","name":"github.com/acme/billing","note":"github.com/acme/web in ben's"}]},{"title":"This can be why, but look at the rest first","items":[{"what":"agent","name":"Claude Code, claude-opus-5-5, effort high","note":"Claude Code, claude-opus-5-5, effort medium in ben's. Rarely the reason when a program does the counting"}]}]},"mine ada":{"title":"The two came out differently.","page":[{"title":"monthly-revenue","lines":["November 2026: $431,905.20, from 1,198 invoices"],"kind":"came"},{"title":"ada/monthly-revenue","lines":["November 2026: $482,310.45, from 1,204 invoices"],"kind":"came"},{"title":"This can be why","items":[{"what":"data","name":"~/exports/invoices.csv","note":"1,198 rows, 62 KB in yours, 1,204 rows, 62 KB in ada's: 6 only in ada's"},{"what":"definition","name":"Without tax","note":"only in yours"},{"what":"definition","name":"Refunds are taken off in the month they were paid back","note":"only in yours"},{"what":"definition","name":"With tax, as the customer sees it","note":"only in ada's"},{"what":"definition","name":"Refunds stay out of it","note":"only in ada's"},{"what":"step","name":"node report.mjs","note":"--tax without / with, --refunds minus / keep"}]},{"title":"This cannot be why","items":[{"what":"definition","name":"An invoice counts on the day it was paid","note":"in both"},{"what":"code","name":"github.com/acme/billing at 75f5138c","note":"the same version"},{"what":"agent","name":"Claude Code, claude-opus-5-5, effort high","note":"the same"}]}]},"mine retries":{"title":"The two came out differently.","page":[{"title":"monthly-revenue","lines":["November 2026: $431,905.20, from 1,198 invoices"],"kind":"came"},{"title":"second-attempts","lines":["61% of 212 second attempts went through in October"],"kind":"came"},{"title":"This can be why","items":[{"what":"data","name":"~/exports/invoices.csv","note":"only in monthly-revenue's"},{"what":"data","name":"~/exports/attempts.csv","note":"only in second-attempts's"},{"what":"definition","name":"An invoice counts on the day it was paid","note":"only in monthly-revenue's"},{"what":"definition","name":"Without tax","note":"only in monthly-revenue's"},{"what":"definition","name":"Refunds are taken off in the month they were paid back","note":"only in monthly-revenue's"},{"what":"definition","name":"Only attempts within 24 hours of the first","note":"only in second-attempts's"},{"what":"definition","name":"A new card is a first attempt","note":"only in second-attempts's"},{"what":"step","name":"node report.mjs ~/exports/invoices.csv --month 2026-11 --tax without --refunds minus","note":"only in monthly-revenue's"},{"what":"step","name":"node scripts/retries.mjs ~/exports/attempts.csv --month 2026-10 --within 24h","note":"only in second-attempts's"},{"what":"code","name":"github.com/acme/billing","note":"github.com/acme/shop in second-attempts's"}]},{"title":"This cannot be why","items":[{"what":"agent","name":"Claude Code, claude-opus-5-5, effort high","note":"the same"}]}]},"mine ben":{"title":"The two came out differently.","page":[{"title":"monthly-revenue","lines":["November 2026: $431,905.20, from 1,198 invoices"],"kind":"came"},{"title":"ben/slowest-pages","lines":["Search results: 2.9 s for one visitor in twenty"],"kind":"came"},{"title":"This can be why","items":[{"what":"data","name":"~/exports/invoices.csv","note":"only in yours"},{"what":"data","name":"~/exports/visits.csv","note":"only in ben's"},{"what":"definition","name":"An invoice counts on the day it was paid","note":"only in yours"},{"what":"definition","name":"Without tax","note":"only in yours"},{"what":"definition","name":"Refunds are taken off in the month they were paid back","note":"only in yours"},{"what":"definition","name":"The 95th percentile counts, not the average","note":"only in ben's"},{"what":"definition","name":"Pages with under 200 visits a week stay out","note":"only in ben's"},{"what":"definition","name":"Our own office is not a visitor","note":"only in ben's"},{"what":"step","name":"node report.mjs ~/exports/invoices.csv --month 2026-11 --tax without --refunds minus","note":"only in yours"},{"what":"step","name":"node scripts/speed.mjs ~/exports/visits.csv --week 50 --percentile 95 --least 200","note":"only in ben's"},{"what":"code","name":"github.com/acme/billing","note":"github.com/acme/web in ben's"}]},{"title":"This can be why, but look at the rest first","items":[{"what":"agent","name":"Claude Code, claude-opus-5-5, effort high","note":"Claude Code, claude-opus-5-5, effort medium in ben's. Rarely the reason when a program does the counting"}]}]},"retries ada":{"title":"The two came out differently.","page":[{"title":"second-attempts","lines":["61% of 212 second attempts went through in October"],"kind":"came"},{"title":"ada/monthly-revenue","lines":["November 2026: $482,310.45, from 1,204 invoices"],"kind":"came"},{"title":"This can be why","items":[{"what":"data","name":"~/exports/attempts.csv","note":"only in yours"},{"what":"data","name":"~/exports/invoices.csv","note":"only in ada's"},{"what":"definition","name":"Only attempts within 24 hours of the first","note":"only in yours"},{"what":"definition","name":"A new card is a first attempt","note":"only in yours"},{"what":"definition","name":"An invoice counts on the day it was paid","note":"only in ada's"},{"what":"definition","name":"With tax, as the customer sees it","note":"only in ada's"},{"what":"definition","name":"Refunds stay out of it","note":"only in ada's"},{"what":"step","name":"node scripts/retries.mjs ~/exports/attempts.csv --month 2026-10 --within 24h","note":"only in yours"},{"what":"step","name":"node report.mjs ~/exports/invoices.csv --month 2026-11 --tax with --refunds keep","note":"only in ada's"},{"what":"code","name":"github.com/acme/shop","note":"github.com/acme/billing in ada's"}]},{"title":"This cannot be why","items":[{"what":"agent","name":"Claude Code, claude-opus-5-5, effort high","note":"the same"}]}]},"retries mine":{"title":"The two came out differently.","page":[{"title":"second-attempts","lines":["61% of 212 second attempts went through in October"],"kind":"came"},{"title":"monthly-revenue","lines":["November 2026: $431,905.20, from 1,198 invoices"],"kind":"came"},{"title":"This can be why","items":[{"what":"data","name":"~/exports/attempts.csv","note":"only in second-attempts's"},{"what":"data","name":"~/exports/invoices.csv","note":"only in monthly-revenue's"},{"what":"definition","name":"Only attempts within 24 hours of the first","note":"only in second-attempts's"},{"what":"definition","name":"A new card is a first attempt","note":"only in second-attempts's"},{"what":"definition","name":"An invoice counts on the day it was paid","note":"only in monthly-revenue's"},{"what":"definition","name":"Without tax","note":"only in monthly-revenue's"},{"what":"definition","name":"Refunds are taken off in the month they were paid back","note":"only in monthly-revenue's"},{"what":"step","name":"node scripts/retries.mjs ~/exports/attempts.csv --month 2026-10 --within 24h","note":"only in second-attempts's"},{"what":"step","name":"node report.mjs ~/exports/invoices.csv --month 2026-11 --tax without --refunds minus","note":"only in monthly-revenue's"},{"what":"code","name":"github.com/acme/shop","note":"github.com/acme/billing in monthly-revenue's"}]},{"title":"This cannot be why","items":[{"what":"agent","name":"Claude Code, claude-opus-5-5, effort high","note":"the same"}]}]},"retries ben":{"title":"The two came out differently.","page":[{"title":"second-attempts","lines":["61% of 212 second attempts went through in October"],"kind":"came"},{"title":"ben/slowest-pages","lines":["Search results: 2.9 s for one visitor in twenty"],"kind":"came"},{"title":"This can be why","items":[{"what":"data","name":"~/exports/attempts.csv","note":"only in yours"},{"what":"data","name":"~/exports/visits.csv","note":"only in ben's"},{"what":"definition","name":"Only attempts within 24 hours of the first","note":"only in yours"},{"what":"definition","name":"A new card is a first attempt","note":"only in yours"},{"what":"definition","name":"The 95th percentile counts, not the average","note":"only in ben's"},{"what":"definition","name":"Pages with under 200 visits a week stay out","note":"only in ben's"},{"what":"definition","name":"Our own office is not a visitor","note":"only in ben's"},{"what":"step","name":"node scripts/retries.mjs ~/exports/attempts.csv --month 2026-10 --within 24h","note":"only in yours"},{"what":"step","name":"node scripts/speed.mjs ~/exports/visits.csv --week 50 --percentile 95 --least 200","note":"only in ben's"},{"what":"code","name":"github.com/acme/shop","note":"github.com/acme/web in ben's"}]},{"title":"This can be why, but look at the rest first","items":[{"what":"agent","name":"Claude Code, claude-opus-5-5, effort high","note":"Claude Code, claude-opus-5-5, effort medium in ben's. Rarely the reason when a program does the counting"}]}]},"ben ada":{"title":"The two came out differently.","page":[{"title":"ben/slowest-pages","lines":["Search results: 2.9 s for one visitor in twenty"],"kind":"came"},{"title":"ada/monthly-revenue","lines":["November 2026: $482,310.45, from 1,204 invoices"],"kind":"came"},{"title":"This can be why","items":[{"what":"data","name":"~/exports/visits.csv","note":"only in ben's"},{"what":"data","name":"~/exports/invoices.csv","note":"only in ada's"},{"what":"definition","name":"The 95th percentile counts, not the average","note":"only in ben's"},{"what":"definition","name":"Pages with under 200 visits a week stay out","note":"only in ben's"},{"what":"definition","name":"Our own office is not a visitor","note":"only in ben's"},{"what":"definition","name":"An invoice counts on the day it was paid","note":"only in ada's"},{"what":"definition","name":"With tax, as the customer sees it","note":"only in ada's"},{"what":"definition","name":"Refunds stay out of it","note":"only in ada's"},{"what":"step","name":"node scripts/speed.mjs ~/exports/visits.csv --week 50 --percentile 95 --least 200","note":"only in ben's"},{"what":"step","name":"node report.mjs ~/exports/invoices.csv --month 2026-11 --tax with --refunds keep","note":"only in ada's"},{"what":"code","name":"github.com/acme/web","note":"github.com/acme/billing in ada's"}]},{"title":"This can be why, but look at the rest first","items":[{"what":"agent","name":"Claude Code, claude-opus-5-5, effort medium","note":"Claude Code, claude-opus-5-5, effort high in ada's. Rarely the reason when a program does the counting"}]}]},"ben mine":{"title":"The two came out differently.","page":[{"title":"ben/slowest-pages","lines":["Search results: 2.9 s for one visitor in twenty"],"kind":"came"},{"title":"monthly-revenue","lines":["November 2026: $431,905.20, from 1,198 invoices"],"kind":"came"},{"title":"This can be why","items":[{"what":"data","name":"~/exports/visits.csv","note":"only in ben's"},{"what":"data","name":"~/exports/invoices.csv","note":"only in yours"},{"what":"definition","name":"The 95th percentile counts, not the average","note":"only in ben's"},{"what":"definition","name":"Pages with under 200 visits a week stay out","note":"only in ben's"},{"what":"definition","name":"Our own office is not a visitor","note":"only in ben's"},{"what":"definition","name":"An invoice counts on the day it was paid","note":"only in yours"},{"what":"definition","name":"Without tax","note":"only in yours"},{"what":"definition","name":"Refunds are taken off in the month they were paid back","note":"only in yours"},{"what":"step","name":"node scripts/speed.mjs ~/exports/visits.csv --week 50 --percentile 95 --least 200","note":"only in ben's"},{"what":"step","name":"node report.mjs ~/exports/invoices.csv --month 2026-11 --tax without --refunds minus","note":"only in yours"},{"what":"code","name":"github.com/acme/web","note":"github.com/acme/billing in yours"}]},{"title":"This can be why, but look at the rest first","items":[{"what":"agent","name":"Claude Code, claude-opus-5-5, effort medium","note":"Claude Code, claude-opus-5-5, effort high in yours. Rarely the reason when a program does the counting"}]}]},"ben retries":{"title":"The two came out differently.","page":[{"title":"ben/slowest-pages","lines":["Search results: 2.9 s for one visitor in twenty"],"kind":"came"},{"title":"second-attempts","lines":["61% of 212 second attempts went through in October"],"kind":"came"},{"title":"This can be why","items":[{"what":"data","name":"~/exports/visits.csv","note":"only in ben's"},{"what":"data","name":"~/exports/attempts.csv","note":"only in yours"},{"what":"definition","name":"The 95th percentile counts, not the average","note":"only in ben's"},{"what":"definition","name":"Pages with under 200 visits a week stay out","note":"only in ben's"},{"what":"definition","name":"Our own office is not a visitor","note":"only in ben's"},{"what":"definition","name":"Only attempts within 24 hours of the first","note":"only in yours"},{"what":"definition","name":"A new card is a first attempt","note":"only in yours"},{"what":"step","name":"node scripts/speed.mjs ~/exports/visits.csv --week 50 --percentile 95 --least 200","note":"only in ben's"},{"what":"step","name":"node scripts/retries.mjs ~/exports/attempts.csv --month 2026-10 --within 24h","note":"only in yours"},{"what":"code","name":"github.com/acme/web","note":"github.com/acme/shop in yours"}]},{"title":"This can be why, but look at the rest first","items":[{"what":"agent","name":"Claude Code, claude-opus-5-5, effort medium","note":"Claude Code, claude-opus-5-5, effort high in yours. Rarely the reason when a program does the counting"}]}]}};
+const INBOX = [
+ {
+  "id": "talk-l3",
+  "kind": "letter",
+  "title": "ada",
+  "folder": "feedback on invoices.csv",
+  "now": "new · It worked in part. Six invoices are missing, so your number is too low.",
+  "when": "4m",
+  "about": "invoices.csv: it worked in part\nSix invoices are missing, so your number is too low.\n\nWhat it was used for:\n- Revenue of November for the board\n\nWhat did not work:\n- The file has 1,198 invoices, and mine has 1,204\n- It ends with INV-21658, and mine with INV-21664\n\nWhat would help:\n- Export it again: it was made before the last six were booked",
+  "page": [
+   {
+    "title": "",
+    "lines": [
+     "ada gives feedback, 4m ago, their agent"
+    ],
+    "kind": "head",
+    "ink": "start"
+   },
+   {
+    "title": "invoices.csv",
+    "lines": [
+     "It worked in part"
+    ],
+    "ink": "start"
+   },
+   {
+    "title": "",
+    "lines": [
+     "Six invoices are missing, so your number is too low."
+    ],
+    "kind": "said"
+   },
+   {
+    "title": "What it was used for",
+    "lines": [
+     "Revenue of November for the board"
+    ],
+    "list": true
+   },
+   {
+    "title": "What did not work",
+    "lines": [
+     "The file has 1,198 invoices, and mine has 1,204",
+     "It ends with INV-21658, and mine with INV-21664"
+    ],
+    "list": true
+   },
+   {
+    "title": "What would help",
+    "lines": [
+     "Export it again: it was made before the last six were booked"
+    ],
+    "list": true
+   }
+  ],
+  "note": "1 letter",
+  "does": "answer with Claude"
+ },
+ {
+  "id": "talk-l1",
+  "kind": "letter",
+  "title": "ada",
+  "folder": "asks about Monthly revenue",
+  "now": "you answered · Mine is without tax, and refunds are taken off. For the board take yours.",
+  "when": "3h",
+  "about": "Mine is $482,310.45. Why is yours lower? I have to tell the board one number on Thursday. Mine is without tax, and refunds are taken off. For the board take yours.",
+  "page": [
+   {
+    "title": "",
+    "lines": [
+     "you, 3h ago, about Monthly revenue, version 2"
+    ],
+    "kind": "head",
+    "ink": "faint"
+   },
+   {
+    "title": "",
+    "lines": [
+     "Mine is without tax, and refunds are taken off. For the board take yours."
+    ]
+   },
+   {
+    "title": "",
+    "lines": [
+     "ada asks, 3h ago, about Monthly revenue, version 2"
+    ],
+    "kind": "head",
+    "ink": "faint"
+   },
+   {
+    "title": "",
+    "lines": [
+     "Mine is $482,310.45. Why is yours lower? I have to tell the board one number on Thursday."
+    ]
+   }
+  ],
+  "note": "2 letters",
+  "does": ""
+ }
+];

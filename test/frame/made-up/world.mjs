@@ -120,6 +120,7 @@ export function person(name, env = {}, at_ = null) {
       SystemRoot: process.env.SystemRoot || '',
       GIT_CONFIG_NOSYSTEM: '1',
       NO_COLOR: '1',
+      BROWSER: 'none', // no page opens on the screen of who runs the tests
       ...env,
     };
   const git = (dir, ...a) =>
@@ -549,7 +550,7 @@ export const mine = (child) => {
 };
 export const endAll = () => going.forEach((c) => c.kill());
 
-export async function inside(p, { cwd = p.home, session, say = () => 'accept', can = true, env = {}, version = '2025-11-25', by } = {}) {
+export async function inside(p, { cwd = p.home, session, say = () => 'accept', can = true, env = {}, version = '2025-11-25', by, client = 'another-program' } = {}) {
   const [first, ...more] = by || [process.execPath, BIN, 'frame', 'mcp'];
   const child = mine(
       spawn(first, more, {
@@ -573,8 +574,8 @@ export async function inside(p, { cwd = p.home, session, say = () => 'accept', c
       const m = JSON.parse(x);
       if (m.method === 'elicitation/create') {
         me.asked.push(m.params.message);
-        const a = me.say(m.params.message, m);
-        if (a) write({ id: m.id, result: { action: a, ...(a === 'accept' ? { content: {} } : {}) } });
+        const a = me.say(m.params.message, m); // or { alone: true }: a yes, with that box ticked
+        if (a) write({ id: m.id, result: { action: typeof a === 'string' ? a : 'accept', ...(a === 'accept' ? { content: {} } : typeof a === 'object' ? { content: a } : {}) } });
       } else if (m.method) me.notes.push(m);
       else {
         waiting.get(m.id)?.(m);
@@ -591,7 +592,7 @@ export async function inside(p, { cwd = p.home, session, say = () => 'accept', c
     await ask('initialize', {
       protocolVersion: version,
       capabilities: can ? { elicitation: { form: {}, url: {} } } : {},
-      clientInfo: { name: 'claude-code', version: '2.1.353' },
+      clientInfo: { name: client, version: '2.1.357' }, // claude-code shows three lines of a question, so it gets a page for the rest
     })
   ).result;
   write({ method: 'notifications/initialized' });

@@ -31,6 +31,7 @@ const LISTS = {
     { ...tab('release', '', '6h ago', 'Release notes 2.4, Dark mode for settings', 'docs version'), of: ['Release notes 2.4', 'Dark mode for settings'] }, { ...tab('database', '', '1d ago', 'Postgres upgrade plan, Rename billing tables', 'postgres migration'), of: ['Postgres upgrade plan', 'Rename billing tables'] }] },
   frames: { name: 'Frames', ask: 'Which frame? Say what it is for', hints: [], rows: FRAMES.map((r) => ({ did: [], ...r })) }, // site/frames.js
   server: { name: 'Server', ask: 'Who? Or paste an invitation', hints: [], rows: SERVER }, // site/server.js
+  inbox: { name: 'Inbox', ask: 'What was it about?', hints: [], rows: INBOX.map((r) => ({ did: [], ...r })) }, // site/frames.js
   artifacts: { name: 'Artifacts', ask: 'Which artifact?', hints: [['↩', 'open in the browser'], ['⌘C', 'copy link'], ['⌘↓', 'scroll']], rows: [
     by('Why staging went down', tab('System architecture', '', '2h ago', 'Every service, store and queue of the shop', 'diagram services gateway billing invoices postgres redis checkout')),
     tab('Business model', '', '5h ago', 'Where $482k a month comes from and goes', 'revenue margin plans cost profit sankey'),
@@ -46,7 +47,7 @@ const opened = (r, share) => {
   const of = (title) => r.page.find((b) => b.title === title)?.lines || [], name = `${r.kind === 'theirs' ? `${r.folder.slice(5)}/` : ''}${r.title.toLowerCase().replace(/ /g, '-')}`;
   const t = (command, about, did, now) => ({ title: share ? `share: ${r.title}` : r.kind === 'theirs' ? `${r.folder.slice(5)}: ${r.title}` : r.title, folder: r.kind === 'mine' ? r.folder : '~/code/billing', when: 'now', command: `fiindz frame ${command}`, about, did, now });
   if (share) return t(`share ${name}`, '', ['With          ada', `Goes along    ${of('Where the data came from')[0].split('  ').slice(0, 2).join('  ')}`, 'Stays here    your sessions, and where your folders are'], `ada has ${r.note.split(',')[0]} of ${name}, with its data.`);
-  if (r.kind === 'letter') return t('open letter-1', '', [`${r.title}, ${r.note}, ${r.page[0].lines[0]}`], r.now);
+  if (r.kind === 'letter') return { ...t('reply 2', 'ada has written to me: read letter 2 with the tool inbox, and answer with me', ['fiindz: inbox (MCP)', '  Let Claude read it?  Accept'], 'Your export was made before the last six invoices were booked. Shall I make it again and tell ada?'), title: `${r.title}: ${r.folder}` };
   if (r.kind === 'mine') return t(`use ${name}`, of('Prompt')[0], [`going on with “${r.title}”`], `${of('What came out')[0]}.`);
   return t(`use ${name}`, of('Prompt')[0], [`${r.note}. This is a copy: their code, their data and what they decided.`], `${of('What came out')[0]}.`);
 };

@@ -18,9 +18,9 @@ func dump(_ e: AXUIElement, _ depth: Int = 0) -> [String: Any] {
   if !c.isEmpty { d["in"] = c }
   return d
 }
-func onScreen(_ id: String) -> [[String: Any]] { // its windows, the one in front first
+func onScreen(_ id: String, higher: CGFloat = 60) -> [[String: Any]] { // its windows, the one in front first
   let pid = NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.processIdentifier
-  return (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []).filter { ($0[kCGWindowOwnerPID as String] as? pid_t) == pid && (($0[kCGWindowBounds as String] as? [String: CGFloat])?["Height"] ?? 0) > 60 }
+  return (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []).filter { ($0[kCGWindowOwnerPID as String] as? pid_t) == pid && (($0[kCGWindowBounds as String] as? [String: CGFloat])?["Height"] ?? 0) > higher }
 }
 func press(_ code: CGKeyCode, _ with: [String], _ letters: String? = nil) {
   var flags: CGEventFlags = []
@@ -36,7 +36,10 @@ func answer(_ q: [String: Any]) throws -> Any {
   switch q["do"] as? String ?? "" {
   case "key": press(CGKeyCode(q["code"] as! Int), q["with"] as? [String] ?? []); return true
   case "type": for c in q["text"] as! String { press(0, [], String(c)); usleep(25_000) }; return true
-  case "panel": return onScreen(panelID).isEmpty ? NSNull() : (app(panelID).map { dump($0) } ?? [:])
+  case "panel": return onScreen(panelID, higher: 200).isEmpty ? NSNull() : // the notice of a letter is a window of it too, and a low one
+    (app(panelID).map { dump($0) } ?? [:])
+  case "notice": // what says that a letter has come, while the panel is closed
+    guard let w = app(panelID).map(kids)?.first(where: { text($0, kAXTitleAttribute) == "Fiindz news" }) else { return NSNull() }; return dump(w)
   case "app": return app(q["id"] as! String).map { dump($0) } ?? [:]
   case "click":
     let at = q["at"] as! [Double], p = CGPoint(x: at[0], y: at[1])

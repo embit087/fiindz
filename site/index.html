@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>fiindz: share how you got to a result</title>
-<meta name="claude:search" content="The home page of fiindz, a free tool for people who work with Claude Code. Its first screen shows a server for sharing frames: two computers with a panel each and between them what the server has on its disk, in eight steps from starting the server to taking back. Below: who sees what, four ways for the data, the commands to start, and a working demo of the panel over Terminal that finds sessions and artifacts across every window. Restrained developer tool style, light and dark. Also: landing page, product page, end-to-end encryption, collaboration, session manager, documentation.">
+<meta name="claude:search" content="The home page of fiindz, a free tool for people who work with Claude Code. Its first screen shows a server for sharing frames: two computers with a panel each and between them what the server has on its disk, in nine steps from starting the server to taking back. Below: who sees what, four ways for the data, the commands to start, and a working demo of the panel over Terminal that finds sessions and artifacts across every window. Restrained developer tool style, light and dark. Also: landing page, product page, end-to-end encryption, collaboration, session manager, documentation.">
 <meta name="description" content="Share how you got to a result in Claude Code: the data, the decisions and the commands, through a server of your own that cannot read them. And one panel for every session and artifact, on macOS and Windows.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9ebed">
@@ -82,7 +82,8 @@
     <div><h3>Everybody else</h3><ol>
       <li><button type="button" data-run="frame join 'LINK'"></button><span>or paste the link into the list Server of the panel</span></li>
       <li><button type="button" data-run="frame make"></button><span>a frame of the last session in that folder. It shows you first</span></li>
-      <li><button type="button" data-run="frame share NAME WHO"></button><span>to the people you name</span></li></ol></div>
+      <li><button type="button" data-run="frame share NAME WHO"></button><span>to the people you name</span></li>
+      <li><button type="button" data-run="frame feedback NAME"></button><span>how it went with theirs. Claude writes it, you read it first</span></li></ol></div>
   </div>
   <p class="under">In an office that is all. Between two places it needs an address with TLS, or the same server as a Worker of your own at Cloudflare, which has no files and no keys of yours. <a href="docs/share-frames.html#once-for-everybody">Step by step</a></p>
 </section>

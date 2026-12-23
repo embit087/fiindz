@@ -78,6 +78,7 @@ export const type = (text) => keys(text.replace(/[+^%~(){}[\]]/g, '{$&}'));
 export const front = () => ask('front');
 export const otherProgram = () => ask('other');
 export const panel = () => ask('panel');
+export const notice = () => ask('notice'); // what says that a letter has come: { text, at }, or null
 export const terminals = (text) => ask('terminals', text ? { text: true } : {});
 export const shot = async (name) => { await sleep(250); await ask('picture', { file: path.join(SHOTS, `${name}.png`) }); };
 // How light the page beside the list gets in the second after this key, from 0 to 255

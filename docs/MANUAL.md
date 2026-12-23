@@ -327,7 +327,10 @@ A frame is how somebody got to a result: what it was for, the data, what was dec
 | `fiindz frame share NAME ben` | Shares it with people you have added. `--with orders.csv` sends that file along, `--link` makes a link, `-o frame.md` a file |
 | `fiindz frame unshare NAME ben` | Takes it back |
 | `fiindz frame send ben 'a question'` | Sends a letter. `--frame NAME` says about which frame, `--re 2` answers that letter, `--kind result` sends a result |
-| `fiindz frame inbox` | What came from others. With a number, that letter in full |
+| `fiindz frame feedback NAME` | Says how it went with something of somebody else: a frame, a file, an address or their server. Claude writes it and you see it before it goes, see [the list Inbox](#the-list-inbox) |
+| `fiindz frame inbox` | What came from others. With a number, that letter in full. `--watch` stays and says what comes, `--notify off` ends the notices of the panel |
+| `fiindz frame reply 2` | Starts Claude with letter 2 to answer it |
+| `fiindz frame asked` | What a dialog in Claude Code asks just now, in full. `--pages off`: no page opens for it any more |
 | `fiindz frame open FILE` | Opens a frame somebody gave you as a file or a link |
 | `fiindz frame told LINK` | For how many people a link worked, and which difference seems to matter. They say so themselves, or not |
 | `fiindz frame join LINK`, `login SERVER`, `logout`, `me` | Your account on a server. The first one on a server of this computer needs no link. `me` shows your words, your computers and how much room you use; `logout --everywhere` logs out all of them |
@@ -376,7 +379,25 @@ Frames are the list after the groups. What is in the highlighted one, and what i
 | `⌘↩` | Compares the marked frame with the highlighted one, or two marked ones |
 | `⌘⌫` | Removes it from this computer, after it has asked |
 
-Letters stand at the top, `↩` opens one to read and answer it. After you went into a frame, the first row leads back to where you were. A question stays in the list until you have answered or removed it. In a letter with a question about one of your frames, `Ctrl+F` asks it there: a copy of your session reads the letter, answers here and sends nothing. The number behind the name of the list says how many frames and letters are new. While the panel is open it asks the server for them once a minute, and it asks nobody when you have no account.
+After you went into a frame, the first row leads back to where you were. The number behind the name of the list says how many frames are new. In the terminal, `fiindz frame` has the letters in the same list, at the top.
+
+### The list Inbox
+
+What others wrote to you and what you wrote to them, one row for each conversation, the newest first. The page beside it has all of it. A letter is a question, an answer, a result, a note or feedback.
+
+| Key | On a conversation |
+| --- | --- |
+| `↩` | Opens it in a new tab, to read and to answer. On feedback: starts Claude there, which reads it and answers with you |
+| `↩` on **Give feedback** | Starts Claude, which asks what it was about and what came back, and writes it down |
+| `⌘⌫` | Removes it from this computer, after it has asked. The other one keeps theirs |
+
+- **Feedback comes from an agent.** Claude has the session in which the frame or the file was used, so it can say what was done and which message came back. It is not typed by hand. It has the same parts each time: whether it worked, one sentence, what it was used for, what did not work, and what would help. When the panel is open over the session that used it, a copy of that session writes it.
+- **Nothing goes without your yes.** A dialog shows all of it before it is sent. When it has no room for that, a page opens in the browser, see [inside Claude Code](#inside-claude-code).
+- **The two agents can go on by themselves,** when you tick that in the dialog. The box is empty at first. It holds for this one conversation, 10 letters and 2 hours, in this session only, and only with somebody whose words you have compared. You are still asked when there is something in a letter that looks like a key, and before it names another frame. All of it is in your inbox, with a note that Claude wrote it by itself.
+- **A notice comes when there is something new,** also while the panel is closed: at the top right on a Mac, at the bottom right on Windows, for ten seconds. A click opens the inbox there. It takes nothing from the keyboard, and it does not come while the screen is shared or something fills it. The panel asks the server once a minute, and nobody when you have no account. `fiindz frame inbox --notify off` ends it. Without a panel, `fiindz frame inbox --watch` says the same in a terminal.
+- **New** is what has not been on the page for two seconds. For Claude that is not enough: it reads a letter when you have opened it, or have said yes to it.
+
+In a letter with a question about one of your frames, `Ctrl+F` asks it there: a copy of your session reads the letter, answers here and sends nothing.
 
 ### The list Server
 
@@ -512,7 +533,7 @@ claude mcp add --scope user fiindz -- fiindz frame mcp
 
 Then say it: "Keep this as a frame." "Why are our numbers different?" "Send Ada mine." "What does Ada get for November?"
 
-Claude can look at frames and letters, compare two, and keep this session as one. Before it shares or sends anything, fiindz asks you in a dialog of its own, with everything that would go out. It asks before Claude reads what somebody else wrote for the first time, and every time a question is to be answered in a frame, because that runs commands. Claude cannot answer these dialogs. A program that cannot show one gets no.
+Claude can look at frames and letters, compare two, and keep this session as one. It can also say how it went with something of somebody else, and wait up to five minutes at a time for an answer: "Tell Ada that the refunds are missing, and wait for her answer." Before it shares or sends anything, fiindz asks you in a dialog of its own, with everything that would go out. Claude Code shows three lines of a dialog. When there is more, all of it opens as a page in your browser, and is deleted when you have answered. Over SSH or without a browser, `fiindz frame asked` shows it in another terminal. It asks before Claude reads what somebody else wrote for the first time, and every time a question is to be answered in a frame, because that runs commands. Claude cannot answer these dialogs. A program that cannot show one gets no.
 
 The last question is answered by a session of its own, in the frame of Ada, and only its answer comes back. That needs the sandbox. Without one Claude names the command, and you go there yourself.
 
@@ -523,6 +544,7 @@ The last question is answered by a session of its own, in the frame of Ada, and 
 | A frame | 12 MB packed. Data that goes along: 8 MB a file, 16 MB in all. The last 10 versions stay on the server, and with those who have it |
 | What is written in one | 160 characters for the title, 2,000 for the purpose, 8,000 for the result, 60,000 for the prompt and for each rule. 200 decisions, 100 commands, 10 checks and 100 sources. What is too long is refused and never cut |
 | A letter | 20,000 characters |
+| Feedback | 400 characters for the sentence, and three lists with 12 points of 800 characters each |
 | A person | 200 frames, 200 MB, 100 open links, 20 computers, 20 open invitations |
 | From one person to another | 50 frames, and 20 letters that have not been fetched |
 | Data that is read where it is | 200 files, and 6 of them are read at the same time. There is no limit for the size |
@@ -625,7 +647,7 @@ An index of 3,000 projects takes about 3 to 4s to build. It is refreshed in the 
 
 - `~/.config/fiindz/config.json`: `roots`, `exclude`, `skipDirs`, `aliases`, `ai` (`false` at first, `true` for OpenAI, or `"gemini"` or `"jev"`), `aiFrames` (the same yes for frames) and `aiWith` (who it was the last time, for `fiindz --ai on`), all three set by `fiindz --ai`, `updates` (`true` after `fiindz --update daily`), `topics` (which folders belong together, for frames), `model`, `reasoningEffort`, `languages`, `resumeArgs`, `browser` (the app `--open` uses; default: the system browser), `hotkey` (Windows), `openaiKeyFile`, `geminiKeyFile` and `jevKeyFile` (a file that holds your key and nothing else, read at run time and never copied; with a second line in it, it is not used, and fiindz says so) and `decisionsKeyFile` (another OpenAI key for `fiindz tty`, `fiindz past` and frames, if you want one).
 - `~/.cache/fiindz/`: `update.json` (the latest release, and when GitHub was asked), `artifacts/` (the list of artifacts and a copy of each page), `index.json`, `names.json` (names the model learned), `last-list.json` (the numbered rows `--open` and `--kill` refer to, for the last 20 terminals), `tty-digests.json` and `past-digests.json` (titles, recaps, typed prompts and the links of the artifacts they made, of the open tabs and of all sessions, readable by you only) and the prompt history. `scopes/` has the files that sessions started with ⌘S read first.
-- `~/.config/fiindz/frames/`, readable by you only: your frames and those you were given, the letters, the folders made for the frames of others (`visits/`), and `account.json` with your private keys. Keep that one to yourself. `serving.json` has the servers of this computer: where each keeps its things, and while it runs the invitation for its first account. `~/.cache/fiindz/frames` can be deleted.
+- `~/.config/fiindz/frames/`, readable by you only: your frames and those you were given, the letters, the folders made for the frames of others (`visits/`), and `account.json` with your private keys. Keep that one to yourself. `serving.json` has the servers of this computer: where each keeps its things, and while it runs the invitation for its first account. `~/.cache/fiindz/frames` can be deleted. While a dialog waits, `asked/` in it has what it asks.
 - The key of OpenAI comes from `FIINDZ_OPENAI_API_KEY` first, then `openaiKeyFile`, then `OPENAI_API_KEY`. That of Gemini comes from `FIINDZ_GEMINI_API_KEY`, then `geminiKeyFile`, then `GEMINI_API_KEY`, and that of Jev from `FIINDZ_JEV_API_KEY`, then `jevKeyFile`, then `TYPESAFE_API_KEY`. A key only goes to the service it is for. `--no-ai` or `FIINDZ_AI=0` turns the model off.
 - fiindz needs no `.env` file and reads none for itself. It does look for `PORT` in those of your projects, to know which port is theirs.
 
