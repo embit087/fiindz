@@ -221,7 +221,7 @@ test('a program of his gets an address on his computer that is signed in already
   for (const method of ['POST', 'DELETE', 'PUT']) assert.equal((await at('/v1/orders/7', { method })).status, 405);
   assert.equal((await at('/v1/orders/7', { headers: { origin: 'https://evil.example' } })).status, 403, 'a page in the browser cannot use it');
   assert.equal((await at('/v1/orders/7', { headers: { 'sec-fetch-site': 'cross-site' } })).status, 403);
-  const name = await new Promise((done) => import('node:http').then(({ get: g }) => g(`${url}/v1/orders/7`, { headers: { host: 'evil.example' } }, (x) => done(x.statusCode))));
+  const name = await new Promise((done) => import('node:http').then(({ get: g }) => g(`${url}/v1/orders/7`, { agent: false, headers: { host: 'evil.example' } }, (x) => x.resume().on('end', () => done(x.statusCode))).on('error', done)));
   assert.equal(name, 403, 'nor under another name for this computer');
   ok(await env(ada, 'revoke', `${shop.url}/v1/orders/*`));
   assert.equal((await at('/v1/orders/7')).status, 502, 'it ends at once, also for what is open');
