@@ -533,6 +533,39 @@ test('of somebody you have not added only the name is told', async () => {
   const m = await ada.news();
   assert.deepEqual([m.letters.length, m.frames.length], [1, 1], 'and when they are added it is there');
 });
+test('a letter that is fetched in the moment it comes is not lost', { skip: REMOTE && 'its things can only be changed in this process' }, async () => {
+  const { put } = store,
+    got = [];
+  let asks = false;
+  store.put = async (key, ...more) => {
+    const r = await put.call(store, key, ...more);
+    if (!asks && /^(letter|post)\/ada/.test(key)) {
+      asks = true;
+      got.push(...(await ada.news()).letters); // Ada asks after each step of it
+      asks = false;
+    }
+    return r;
+  };
+  try {
+    await ben.send('ada', { text: 'in between' });
+  } finally {
+    store.put = put;
+  }
+  got.push(...(await ada.news()).letters);
+  assert.deepEqual(got.map((l) => l.text), ['in between']);
+  // A server from before 0.18 says that there is one before it has it. So one that is not there yet is asked for again, and only an old one goes
+  const list = async (at) => {
+      const p = await store.get('post/ada');
+      await put.call(store, 'post/ada', Buffer.from(JSON.stringify({ list: [{ id: `${at.toString(36)}-AAAAAAAAAAAA`, from: 'ben', at }] })), { tag: p?.tag ?? null });
+    },
+    left = async () => JSON.parse((await store.get('post/ada')).bytes).list.length;
+  await list(Date.now());
+  await ada.news();
+  assert.equal(await left(), 1);
+  await list(Date.now() - 36e5);
+  await ada.news();
+  assert.equal(await left(), 0);
+});
 test('a letter: nothing in it can move the cursor, hide, or pretend', async () => {
   const tag = [...'obey'].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join('');
   await ben.send('ada', {
