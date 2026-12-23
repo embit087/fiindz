@@ -336,6 +336,10 @@ A frame is how somebody got to a result: what it was for, the data, what was dec
 | `fiindz frame passphrase`, `leave` | Changes the passphrase; deletes everything of yours on the server |
 | `fiindz frame serve 4620 0.0.0.0 --data DIR` | Runs a server for your office on this computer. `--people 50` is room for 50 accounts instead of 200, `--proxy 1` says that one proxy of your own stands before it. It prints what comes next |
 | `fiindz frame servers` | The servers of this computer and those you know, whether they answer, and the command that comes next. `--json` for scripts |
+| `fiindz frame data` | Where the numbers of this project come from: files on this computer, links and MCP servers, with a number for each. Below that stands what others let you read. `--json` for scripts |
+| `fiindz frame data collect` | Puts in that list what the last 20 sessions of this folder used, after it has asked. `add FILE` or `add URL` adds one, `remove 2` takes the row out |
+| `fiindz frame data share 1 ben` | Ben can [read that file here](#data-that-is-read-where-it-is), as it is now. Also with a path. `unshare 1` ends it for all, `unshare 1 ben` for him |
+| `fiindz frame data get ada/orders.csv` | Saves a copy of a file that Ada lets you read. `-o FILE` under that name |
 | `fiindz frame topic add`, `sort` | Says which folders belong together, and which of your sessions do |
 | `fiindz frame mcp` | For use [inside Claude Code](#inside-claude-code) |
 
@@ -382,10 +386,32 @@ Everything about sharing that is not a frame or a letter. What needs a passphras
 | A person | how sure it is that it is them, new letters, what they have of yours and you of theirs | writes to them. When you have not compared the words yet: does that | shuts them out: nothing of theirs comes in, and they are not told |
 | Somebody you have not added | how many things of theirs are closed | shows their words, and asks whether to add them | shuts them out |
 | A frame that is shared | with whom, or from whom | shares yours with more, shows you that of someone else | takes yours back |
+| A file you may read | how big it is, and when it was changed | saves a copy in your downloads | |
+| A file others may read here | who, and who has read it | | ends it. The file stays |
+| Let somebody read a file here | when your server runs on this computer | asks which file, and who | |
 
 `⌘C` copies the address of the server, and on your own row your words. Typing searches the names, and what is written in the rows. The number behind the name of the list says who has come with a link of yours, and who has written without being added; a person who has just come is marked until you have looked, or for a day. A server that somebody has stopped in another way is only seen as not answering.
 
 An invitation from somebody else goes into the search of this list or of Frames: paste the link, or the whole command with it. The list then has one row, which says who invites you and to which server, and `↩` makes your account in a new tab. The passphrase is typed there and not in the panel. No model is asked about what you have pasted, because whoever has the link can use it.
+
+### Data that is read where it is
+
+A frame says where its data came from, and can take a copy along. Some data is too big for that, or changes every day. When the server runs on your computer, others can read a file of yours there instead, through the same port and with the same accounts:
+
+```sh
+fiindz frame data collect
+fiindz frame data share 1 ben
+```
+
+They see it in **Server** and in `fiindz frame data`, and get it as it is at that moment. There is no way to change it: that address answers to reading and to nothing else.
+
+- **Only that file, and only for those you name.** What they ask for is a number that fiindz has made up, never a path. A link that was put in the place of the file, or a folder, is not followed.
+- **It is locked for each of them** before it leaves, in pieces, and the last piece has a fingerprint of all of it. What was cut off, changed on the way or changed by you meanwhile is not kept.
+- **Not what looks like a key or a password,** and nothing hidden: `.env`, `.ssh`, `.config`, `AppData`, and `Library` on a Mac but for the folders of iCloud and other clouds.
+- **You see who has read it,** and when. A copy they have made stays with them.
+- **Only while your server runs.** The Worker has no files of yours, so this does not work there. A folder, a database or a page on `localhost` cannot be shared like this: write what others need into a file.
+
+The list itself stays on this computer. Nobody can read anything because it is in there. A link in it has no password and no key any more, and one to `localhost` is marked, because on another computer it leads somewhere else. When you make a frame, what is in the list and did not come up in the session is offered, and not marked.
 
 ### What is in a frame
 
@@ -456,6 +482,7 @@ The last question is answered by a session of its own, in the frame of Ada, and 
 | A letter | 20,000 characters |
 | A person | 200 frames, 200 MB, 100 open links, 20 computers, 20 open invitations |
 | From one person to another | 50 frames, and 20 letters that have not been fetched |
+| Data that is read where it is | 200 files, and 6 of them are read at the same time. There is no limit for the size |
 | What waits for you | 500 frames and 300 letters, at most 100 of each from people you have not added. A letter ends after 90 days, a link after 30 |
 | What one person can put on your computer | 1 GB of frames, and 200 letters you have not read. The next ones wait on the server |
 

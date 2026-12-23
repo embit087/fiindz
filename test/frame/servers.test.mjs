@@ -152,7 +152,7 @@ test('the people and what is shared: each is a row, with one key to write, to sh
   assert.match((await row('you')).now, /^1 frame shared/);
 
   let found = await list.server.rows('BEN');
-  assert.deepEqual([found.note, found.rows.filter((x) => x.fits).map((x) => x.id)], ['3 of 5 match', ['server', 'person-ben', shared]]);
+  assert.deepEqual([found.note, found.rows.filter((x) => x.fits).map((x) => x.id)], ['3 of 6 match', ['server', 'person-ben', shared]]);
   assert.equal((await list.server.rows('zebra')).note, 'nothing here fits that');
 
   for (const [id, why] of [['you', /that row stays/], ['invite', /that row stays/]]) assert.match((await list.server.remove([id])).why, why);

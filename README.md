@@ -72,7 +72,7 @@ No account, no `.env` to fill in, no key to paste. `fiindz --doctor` tells you h
 | Artifacts | opens it in the browser | `fiindz artifacts 'roadmap'` |
 | Groups | shows that window, minimizes the rest | `fiindz group 'checkout'` |
 | Frames | goes on in yours, shows you somebody else's first | `fiindz frame use 'tax office'` |
-| Server | the next step: start one, invite somebody, write to them | `fiindz frame servers` |
+| Server | the next step: start one, invite somebody, write to them, save a file they let you read | `fiindz frame servers` |
 | Codebases | opens a new tab in the folder | `fiindz shop` |
 
 ## Old work in, new work out

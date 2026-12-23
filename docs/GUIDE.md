@@ -385,6 +385,18 @@ What comes from others is counted behind the name of the list: **Frames 2**. Who
 
 `fiindz frame unshare` takes a frame back. What somebody has opened by then, they have. Email works the same way, it just does not say so.
 
+## Let them read a file where it is
+
+A copy that goes along with a frame is as it was that day. For an export that is new every morning, let them read the one you have:
+
+```sh
+fiindz frame data share ~/exports/orders.csv ben
+```
+
+Ben finds it in **Server** and gets it as it is at that moment. He cannot change it, and sees nothing beside it. It works while the server runs on your computer. `⌘⌫` ends it.
+
+`fiindz frame data` is the list for a project: which files, links and MCP servers its numbers come from. `fiindz frame data collect` fills it from the sessions you had there.
+
 ## Ask from inside Claude Code
 
 ```sh
