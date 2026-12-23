@@ -121,6 +121,7 @@ test('the agent of Ben writes it, Ben sees all of it, and a no is a no', { skip:
   assert.equal(b.asked.length, 0, 'and nobody was asked about any of these');
   b.say = () => 'accept';
   assert.match(good(await b.call('feedback', PARTS)), /^Sent to ada\. An answer comes into the inbox/);
+  assert.match(ok(await ada.run(['inbox'])), /ben gives feedback · orders\.csv · \S+ · new\n +It worked in part\. The refunds of November are missing/, 'one line in a terminal, and not all parts run together');
 });
 
 test('nobody types it: a person is sent to their Claude, and an agent to the tool', async () => {
