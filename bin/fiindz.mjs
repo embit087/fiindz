@@ -2449,8 +2449,9 @@ async function runArtifacts(ctx, topic, opts = flags) {
 //      the groups of artifacts are rows with "group":true and the id "group:<name>"; a search with "in":"<name>" lists one
 //      {"group":[ids],"name":"roadmap"} makes or adds to a group, {"ungroup":[ids],"name":…} takes out, {"dissolve":"<name>"}
 //      deletes it; each answers {"type":"grouped","group":"<the group to show, or none>"} or {"type":"failed","note":"…"}
-//      with "mode":"frames" the frames (lib/frame); a row's id is the frame's, "letter-…" or "back", and its "kind" says which. "go"
-//      goes to the tab its session is open in, or into it in a new tab. {"preview":"<id>","mode":"frames"} asks for what is in it
+//      with "mode":"frames" the frames (lib/frame); a row's id is the frame's, "letter-…", "back" or "server", and its "kind" says
+//      which. "go" goes to the tab its session is open in, or into it in a new tab; on "server" it does what is still missing for
+//      sharing. {"preview":"<id>","mode":"frames"} asks for what is in it
 //      {"compare":[id,id],"beside":"<id>"} says why those two give two results, in the place of the page of that one
 //      {"share":"<id>"} and {"make":"<id of a row, or nothing for the tab in front>","mode":"past"} do that in a new tab
 //      {"remove":[ids],"mode":"past"} closes those tabs (no mode), or deletes those sessions, artifacts or frames. Send it only for what

@@ -128,7 +128,8 @@ struct Row: Decodable, Identifiable, Equatable {
   let group: Bool? // a group of artifacts, not one artifact
   let open: Bool? // a past session that is still open somewhere
   let session: Bool? // Claude was asked something in it, so it is kept in the past sessions
-  let kind: String?, mine: Bool? // in the frames: "back" to where you were, a "letter", or a "frame", your own or that of someone else
+  let kind: String?, mine: Bool? // in the frames: "back" to where you were, a "letter", the "server" for sharing, or a "frame", your own or that of someone else
+  let does: String? // what ↩ does on the row of the server: the next step on the way to sharing
 }
 // What a new session will start from; from any list, kept while the list and the search change.
 struct Pick: Equatable { let id: String, mode: Mode, title: String, group: Bool }
@@ -404,7 +405,7 @@ final class Search: ObservableObject {
     guard mode == .tabs || mode == .past || mode.wide else { return false }
     let ids = marked.isEmpty || !asked.isEmpty ? [selected].compactMap { $0 } : marked, picked = ids.compactMap { seen[$0] }
     func no(_ why: String = "") -> Bool { problem = why; NSSound.beep(); return true }
-    guard let service, !leaving, !picked.isEmpty, removing.isDisjoint(with: ids), !picked.contains(where: { $0.kind == "back" }) else { return no() }
+    guard let service, !leaving, !picked.isEmpty, removing.isDisjoint(with: ids), !picked.contains(where: { $0.kind == "back" || $0.kind == "server" }) else { return no() }
     if !scope.isEmpty { return no("esc first: you are picking what to start from") }
     problem = ""; goWhenReady = false; markWhenReady = false
     if mode == .artifacts, let group { service.send(["ungroup": ids, "name": group]); return true }
@@ -591,7 +592,7 @@ struct RowView: View {
       Text(picked ? "+" : marked ? "✓" : "\(number)").fontWeight(marked || picked ? .bold : .regular).foregroundStyle(picked ? Color.start : marked ? Color.good : on ? Color.ink : Color.faint).fixedSize().frame(width: 26, alignment: .trailing)
       VStack(alignment: .leading, spacing: 3) {
         HStack(spacing: 10) {
-          if let icon = row.group == true ? "folder" : row.kind == "letter" ? "envelope" : row.kind == "back" ? "arrow.uturn.left" : nil { Image(systemName: icon).foregroundStyle(on ? Color.accent : Color.faint) }
+          if let icon = row.group == true ? "folder" : row.kind == "letter" ? "envelope" : row.kind == "back" ? "arrow.uturn.left" : row.kind == "server" ? "person.2" : nil { Image(systemName: icon).foregroundStyle(on ? Color.accent : Color.faint) }
           Text(row.title).foregroundStyle(asked ? (on ? Color.ink : Color.bad) : on ? Color.accent : Color.ink).lineLimit(1)
           Text(row.here ? "this tab" : row.folder).font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.faint).lineLimit(1).truncationMode(.head).layoutPriority(-1)
         }
@@ -663,6 +664,7 @@ struct PanelView: View {
       switch search.highlighted?.kind {
       case "back": return [(keys: "↩", label: "go back")] + common
       case "letter": return [(keys: "↩", label: "read and answer"), away] + common
+      case "server": return (search.highlighted?.does.flatMap { $0.isEmpty ? nil : [(keys: "↩", label: $0)] } ?? []) + [(keys: "⌘↓", label: "scroll")] + common
       case "frame": return [(keys: "↩", label: search.highlighted?.mine == true ? "go on in it" : "look, then go in")] + (search.highlighted?.mine == true ? [(keys: "⌘L", label: "share")] : []) + [(keys: "⌘↓", label: "scroll"), mark, away, new] + common
       default: return (search.busy || !search.text.isEmpty ? [] : [new]) + common
       }

@@ -194,10 +194,12 @@ test('the panel has the frames too, and goes to the open tab or starts fiindz in
   send({ make: '', mode: 'frames' }); await went(1); // of the session in the tab in front
   assert.equal(tab()[0], shop); assert.match(tab()[1], new RegExp(`^cd \\S+ && .* frame make ${uuid('b')}$`));
   await new Promise((done) => execFile('/bin/sh', ['-c', tab()[1]], { env: inTerminal }, done)); // what is typed there works
-  send({ id: 2, q: '', mode: 'frames' }); m = await rows(2); assert.deepEqual([m.about, ...m.rows.map((r) => [r.kind, r.title, r.mine])], [undefined, ['frame', 'Change the roadmap', true]]);
+  send({ id: 2, q: '', mode: 'frames' }); m = await rows(2); assert.deepEqual([m.about, ...m.rows.filter((r) => r.kind !== 'server').map((r) => [r.kind, r.title, r.mine])], [undefined, ['frame', 'Change the roadmap', true]]);
+  await until((x) => x.type === 'rows' && x.id === 2 && x.rows.at(-1).kind === 'server'); // how far one is with sharing comes a moment later
   const [{ id }] = m.rows; send({ preview: id, mode: 'frames' }); m = await page(id); assert.equal(m.state, 'ready'); assert.match(readFileSync(path.join(m.dir, 'index.html'), 'utf8'), /Change the roadmap/);
   rmSync(path.join(home, 'tab.txt')); send({ go: id, mode: 'frames' }); await went(2); assert.ok(!existsSync(path.join(home, 'tab.txt')), 'its session is open in the tab in front, so no second one is started');
   send({ share: id }); await went(3); assert.match(tab()[1], / frame share change-the-roadmap$/);
+  send({ go: 'server', mode: 'frames' }); await went(4); assert.match(tab()[1], / frame serve 4620 0\.0\.0\.0 --data \S+\/frames$/);
   send({ make: 'ttys902', mode: 'tabs' }); assert.equal((await until((x) => x.type === 'gone')).note, 'there is no Claude session in this tab');
   send({ remove: [id], mode: 'frames' }); assert.deepEqual((await until((x) => x.type === 'removed')).ids, [id]);
   send({ id: 3, q: 'anything', mode: 'frames' }); assert.deepEqual((await rows(3)).rows, []);

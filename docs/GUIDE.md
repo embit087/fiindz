@@ -348,7 +348,7 @@ On one computer in the office:
 fiindz frame serve 4620 0.0.0.0 --data ~/frames
 ```
 
-It prints the invitation for the first account. Whoever has an account invites the others, one link each: `fiindz frame invite`.
+It prints the invitation for the first account, and what comes next. Whoever has an account invites the others, one link each: `fiindz frame invite`. In the panel, **Sharing** at the end of the frames says how far you are, and `↩` there does the next step.
 
 ## Once for each person
 
@@ -356,7 +356,7 @@ It prints the invitation for the first account. Whoever has an account invites t
 fiindz frame join 'http://192.168.1.20:4620/i#…'
 ```
 
-A name, a passphrase, done. The passphrase never leaves your computer, which also means that nobody can reset it for you.
+Or paste the link into the search of **Frames** in the panel, and press `↩`. A name, a passphrase, done. The passphrase never leaves your computer, which also means that nobody can reset it for you.
 
 ## Share, ask, answer
 

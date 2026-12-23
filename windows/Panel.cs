@@ -59,7 +59,8 @@ namespace Fiindz {
     public bool group; // a group of artifacts, not one artifact
     public bool open; // a past session that is still open somewhere
     public bool session; // Claude was asked something in it, so it is kept in the past sessions
-    public string kind; public bool mine; // in the frames: "back" to where you were, a "letter", or a "frame", your own or that of someone else
+    public string kind; public bool mine; // in the frames: "back" to where you were, a "letter", the "server" for sharing, or a "frame", your own or that of someone else
+    public string does; // what Enter does on the row of the server: the next step on the way to sharing
 
     public int number; public bool on, ranked, found, marked, picked, asked; public string working, leaving;
     public event Action Changed = delegate { }; public event PropertyChangedEventHandler PropertyChanged = delegate { };
@@ -218,7 +219,7 @@ namespace Fiindz {
           object list; if (Number(r, "id") != query || !r.TryGetValue("rows", out list) || !(list is object[])) return;
           var fresh = ((object[])list).OfType<Map>().Select(m => new Row {
             id = Str(m, "id"), title = Str(m, "title") ?? "", folder = Str(m, "folder") ?? "", used = Str(m, "used") ?? "", now = Str(m, "now") ?? "", here = Yes(m, "here"), top = Yes(m, "top"), fits = Yes(m, "fits"), match = Number(m, "match"),
-            blocked = Str(m, "blocked"), from = From(m), live = Yes(m, "live"), link = Str(m, "link"), group = Yes(m, "group"), open = Yes(m, "open"), session = Yes(m, "session"), kind = Str(m, "kind"), mine = Yes(m, "mine"),
+            blocked = Str(m, "blocked"), from = From(m), live = Yes(m, "live"), link = Str(m, "link"), group = Yes(m, "group"), open = Yes(m, "open"), session = Yes(m, "session"), kind = Str(m, "kind"), does = Str(m, "does"), mine = Yes(m, "mine"),
           }).ToList();
           var final = !Any(r, "final") || Yes(r, "final");
           if (!final && !fresh.Any(x => x.top)) return; // nothing matched yet: keep what is on screen until the answer
@@ -297,7 +298,7 @@ namespace Fiindz {
       if (mode != Mode.tabs && mode != Mode.past && !Wide) return false;
       var ids = marked.Count == 0 || asked.Count > 0 ? selected == null ? new List<string>() : new List<string> { selected } : marked.ToList(); var picked = ids.Where(seen.ContainsKey).Select(i => seen[i]).ToList();
       Func<string, bool> no = why => { problem = why; Beep(); changed(); return true; };
-      if (service == null || leaving || picked.Count == 0 || removing.Overlaps(ids) || picked.Any(r => r.kind == "back")) return no("");
+      if (service == null || leaving || picked.Count == 0 || removing.Overlaps(ids) || picked.Any(r => r.kind == "back" || r.kind == "server")) return no("");
       if (scope.Count > 0) return no("Esc first: you are picking what to start from");
       problem = ""; goWhenReady = markWhenReady = false;
       if (mode == Mode.artifacts && group != null) { service.Send(new Map { { "ungroup", ids }, { "name", group } }); changed(); return true; }
@@ -432,6 +433,7 @@ namespace Fiindz {
           Action away = () => add("Ctrl+Backspace", "remove" + count);
           if (m > 0) { add("Ctrl+Enter", m == 2 ? "compare the two" : m == 1 ? "compare with this one" : "two can be compared"); add("Tab", "mark or unmark"); away(); return k; }
           if (row == null) break; if (row.kind == "back") { add("Enter", "go back"); break; } if (row.kind == "letter") { add("Enter", "read and answer"); away(); break; }
+          if (row.kind == "server") { if (!string.IsNullOrEmpty(row.does)) add("Enter", row.does); add("Ctrl+↓", "scroll"); break; }
           add("Enter", row.mine ? "go on in it" : "look, then go in"); if (row.mine) add("Ctrl+L", "share"); add("Ctrl+↓", "scroll"); add("Tab", "mark"); away(); add("Ctrl+M", "new from this tab"); break;
         }
         default:
@@ -455,7 +457,8 @@ namespace Fiindz {
   public sealed class RowView : FrameworkElement {
     static readonly Typeface Mono = new Typeface(new FontFamily("Cascadia Mono, Consolas"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), Bold = new Typeface(Mono.FontFamily, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), Plain = new Typeface("Segoe UI");
     static readonly Geometry Folder = Geometry.Parse("M0.5,2 A1.5,1.5 0 0 1 2,0.5 L4.6,0.5 L6.2,2.2 L11,2.2 A1.5,1.5 0 0 1 12.5,3.7 L12.5,8.5 A1.5,1.5 0 0 1 11,10 L2,10 A1.5,1.5 0 0 1 0.5,8.5 Z"),
-      Letter = Geometry.Parse("M0.5,1 L12.5,1 L12.5,10 L0.5,10 Z M0.5,1.2 L6.5,6 L12.5,1.2"), Return = Geometry.Parse("M4.2,0.8 L1,4 L4.2,7.2 M1,4 L8.6,4 A3,3 0 0 1 8.6,10 L5.4,10");
+      Letter = Geometry.Parse("M0.5,1 L12.5,1 L12.5,10 L0.5,10 Z M0.5,1.2 L6.5,6 L12.5,1.2"), Return = Geometry.Parse("M4.2,0.8 L1,4 L4.2,7.2 M1,4 L8.6,4 A3,3 0 0 1 8.6,10 L5.4,10"),
+      People = Geometry.Parse("M2.6,2.8 A2,2 0 1 1 6.6,2.8 A2,2 0 1 1 2.6,2.8 M0.6,10 A4,4 0 0 1 8.6,10 M8.2,0.9 A2,2 0 0 1 8.2,4.7 M9.6,6.4 A4,4 0 0 1 12.4,10");
     Row row;
     public RowView() { DataContextChanged += (s, e) => { if (row != null) row.Changed -= InvalidateVisual; row = DataContext as Row; if (row != null) row.Changed += InvalidateVisual; InvalidateVisual(); }; }
 
@@ -480,7 +483,7 @@ namespace Fiindz {
       var used = Whole(r.Right, Mono, 11, r.working != null || r.live ? Ink.Good : Ink.Faint); d.DrawText(used, new Point(right - used.Width, (r.ranked && r.match > 0 ? lineNow : lineTop) - used.Baseline)); side = Math.Max(side, used.Width);
       var room = right - side - 20 - left;
 
-      var icon = r.group ? Folder : r.kind == "letter" ? Letter : r.kind == "back" ? Return : null;
+      var icon = r.group ? Folder : r.kind == "letter" ? Letter : r.kind == "back" ? Return : r.kind == "server" ? People : null;
       if (icon != null) { d.PushTransform(new TranslateTransform(left, lineTop - 9.5)); d.DrawGeometry(null, new Pen(r.on ? Ink.Accent : Ink.Faint, 1.2), icon); d.Pop(); left += 21; room -= 21; }
       var title = Write(r.title, Mono, 13, r.asked ? r.on ? Ink.Text : Ink.Bad : r.on ? Ink.Accent : Ink.Text, room); d.DrawText(title, new Point(left, lineTop - title.Baseline));
       var folder = r.here ? "this tab" : r.folder; var space = room - title.WidthIncludingTrailingWhitespace - 10; // the end of a path says more than its start

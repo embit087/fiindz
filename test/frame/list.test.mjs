@@ -25,6 +25,7 @@ const pageOf = (m) => readFileSync(path.join(m.dir, 'index.html'), 'utf8'),
     await list.show(id);
     return said.filter((m) => m.type === 'page').at(-1);
   },
+  noSharing = (rows) => rows.filter((r) => r.kind !== 'server'), // the last row, which servers.test.mjs is about
   news = () => said.filter((m) => m.type === 'news').map((m) => m.count),
   typed = ({ folder, words }, ...more) =>
     new Promise((done) =>
@@ -87,7 +88,7 @@ test('a key makes a frame of the session in the tab, in a new tab of its folder'
   const { rows, note } = list.rows('');
   assert.equal(note, '1 frame');
   assert.deepEqual(
-    rows.map((r) => [r.kind, r.title, r.mine]),
+    noSharing(rows).map((r) => [r.kind, r.title, r.mine]),
     [['frame', 'Monthly revenue', true]],
   );
 });
@@ -116,18 +117,20 @@ test('news: something from others counts until the list was on the screen, and s
   ok(await ben.run(['share', 'monthly-revenue', 'ada', '--yes']));
   ok(await ben.run(['send', 'ada', 'Why is yours lower?', '--frame', 'monthly-revenue']));
   app.refresh();
+  await list.look();
+  world.changed = 0;
   app.account.inbox.at = '2026-12-01T00:00:00Z'; // the last look at the server is long ago
   said.length = 0;
   await list.news();
-  assert.deepEqual([news(), world.changed], [[2], 1]);
+  assert.deepEqual([news(), world.changed], [[3], 1]); // a frame, a letter, and Ben himself
   await list.news();
-  assert.deepEqual([news(), world.changed], [[2], 1], 'the server is asked once a minute, and nothing is said twice');
+  assert.deepEqual([news(), world.changed], [[3], 1], 'the server is asked once a minute, and nothing is said twice');
 
   const { rows, note } = list.rows('');
-  assert.deepEqual(news(), [2, 0]);
-  assert.equal(note, '2 frames, 1 new in the inbox');
+  assert.deepEqual(news(), [3, 0]);
+  assert.equal(note, '2 frames, 1 new in the inbox, ben has joined');
   assert.deepEqual(
-    rows.map((r) => [r.kind, r.title, r.folder, r.mine === true, r.now.startsWith('new · ')]),
+    noSharing(rows).map((r) => [r.kind, r.title, r.folder, r.mine === true, r.now.startsWith('new · ')]),
     [
       ['letter', 'ben asks', 'about Monthly revenue', false, false],
       ['frame', 'Monthly revenue', 'from ben', false, true],
@@ -138,8 +141,9 @@ test('news: something from others counts until the list was on the screen, and s
   ok(await ben.run(['send', 'ada', 'Are you there?']));
   app.account.inbox.at = '2026-12-01T00:00:00Z';
   await list.news();
-  assert.deepEqual(news(), [2, 0, 1], 'only what came since');
-  list.rows('');
+  assert.deepEqual(news(), [3, 0, 1], 'only what came since');
+  await list.show('server');
+  assert.equal(list.rows('').note, '2 frames, 2 new in the inbox', 'that he has joined was read');
 });
 
 test('a search puts what it finds first, and the model is asked when the words do not settle it', async () => {
@@ -166,6 +170,10 @@ test('a search puts what it finds first, and the model is asked when the words d
   assert.doesNotMatch(ai.asked.at(-1), /warehouse/, 'what Ben wrote goes to nobody before Ada has read it');
   assert.deepEqual([r.rows[0].mine, r.rows[0].top, r.rows[0].fits, r.rows[1].fits], [true, true, true, false]);
   assert.match(r.note, /^1 of 2 match/);
+  const some = ai.asked.length;
+  for (const link of [`https://frames.example.com/i#${'a'.repeat(22)}`, 'https://frames.example.com/i#cut-off'])
+    assert.equal((await list.byMeaning(link)).rows[0].id, 'invitation');
+  assert.equal(ai.asked.length, some, 'whoever has an invitation can use it, so no model gets to see one');
   ai.server.broken = true;
   const none = await list.byMeaning('what do I send to the authority');
   ai.server.broken = false;
@@ -358,11 +366,11 @@ test('a letter is opened in a new tab, a frame is shared in one, and what goes a
   const r = list.remove([letters[1].id, bens.id, 'no-such-frame']);
   assert.deepEqual([r.done, r.said], [[letters[1].id, bens.id], '2 removed']);
   assert.ok(r.why);
+  assert.match(list.remove(['server']).why, /that row stays/);
   assert.ok(!existsSync(dir));
   assert.deepEqual(
-    list
-      .rows('')
-      .rows.map((x) => x.id)
+    noSharing(list.rows('').rows)
+      .map((x) => x.id)
       .filter((id) => id !== 'back'),
     [mine.id],
   );

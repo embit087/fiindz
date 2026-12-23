@@ -327,11 +327,12 @@ A frame is how somebody got to a result: what it was for, the data, what was dec
 | `fiindz frame inbox` | What came from others. With a number, that letter in full |
 | `fiindz frame open FILE` | Opens a frame somebody gave you as a file or a link |
 | `fiindz frame told LINK` | For how many people a link worked, and which difference seems to matter. They say so themselves, or not |
-| `fiindz frame join LINK`, `login SERVER`, `logout`, `me` | Your account on a server. `me` shows your words, your computers and how much room you use; `logout --everywhere` logs out all of them |
+| `fiindz frame join LINK`, `login SERVER`, `logout`, `me` | Your account on a server. The first one on a server of this computer needs no link. `me` shows your words, your computers and how much room you use; `logout --everywhere` logs out all of them |
 | `fiindz frame invite` | A link for one person. It works once, for 7 days |
 | `fiindz frame people` | Whom you have added, and how sure it is that it is them. `check NAME` compares words, `remove NAME` takes nothing more from them and does not tell them |
 | `fiindz frame passphrase`, `leave` | Changes the passphrase; deletes everything of yours on the server |
-| `fiindz frame serve 4620 0.0.0.0 --data DIR` | Runs a server for your office on this computer. `--people 50` is room for 50 accounts instead of 200, `--proxy 1` says that one proxy of your own stands before it |
+| `fiindz frame serve 4620 0.0.0.0 --data DIR` | Runs a server for your office on this computer. `--people 50` is room for 50 accounts instead of 200, `--proxy 1` says that one proxy of your own stands before it. It prints what comes next |
+| `fiindz frame servers` | The servers of this computer and those you know, whether they answer, and the command that comes next. `--json` for scripts |
 | `fiindz frame topic add`, `sort` | Says which folders belong together, and which of your sessions do |
 | `fiindz frame mcp` | For use [inside Claude Code](#inside-claude-code) |
 
@@ -364,7 +365,11 @@ Frames are the list between groups and artifacts. What is in the highlighted one
 | `⌘↩` | Compares the marked frame with the highlighted one, or two marked ones |
 | `⌘⌫` | Removes it from this computer, after it has asked |
 
-Letters stand at the top, `↩` opens one to read and answer it. After you went into a frame, the first row leads back to where you were. A question stays in the list until you have answered or removed it. In a letter with a question about one of your frames, `Ctrl+F` asks it there: a copy of your session reads the letter, answers here and sends nothing. The number behind the name of the list says how many frames and letters are new. While the panel is open it asks the server for them once a minute, and it asks nobody when you have no account.
+Letters stand at the top, `↩` opens one to read and answer it. After you went into a frame, the first row leads back to where you were. A question stays in the list until you have answered or removed it. In a letter with a question about one of your frames, `Ctrl+F` asks it there: a copy of your session reads the letter, answers here and sends nothing. The number behind the name of the list says how many frames and letters are new, and who has come with an invitation of yours. While the panel is open it asks the server for them once a minute, and it asks nobody when you have no account.
+
+The last row is **Sharing**, as soon as you have a frame. It says how far you are: a server, your account on it, somebody to share with. `↩` does what comes next, in a new tab: it starts a server on this computer, starts yours again when it is off, makes your account, logs you in, or makes a link for one person. The page beside it has the command before you press anything, whom you have added, and your words. When somebody has taken your invitation, the row says so until you have looked at it, or for a day.
+
+An invitation from somebody else goes into the search of this list: paste the link, or the whole command with it. The list then has one row, which says who invites you and to which server, and `↩` makes your account in a new tab. The passphrase is typed there and not in the panel. No model is asked about what you have pasted, because whoever has the link can use it.
 
 ### What is in a frame
 
@@ -405,6 +410,8 @@ All this needs Claude Code 2.1.314 or later, and fiindz says so when yours is ol
 ### The server
 
 People share through a server you run yourselves: `fiindz frame serve` on one computer of the office, or [the Worker](../worker/README.md) on a Cloudflare account of your own. There is no public one.
+
+`fiindz frame servers` lists those of this computer, also one that is off, and those you have used. It searches no network: the server of somebody else comes with their invitation. While one runs here, the form for sharing knows it too, and says the one command that is missing. `↩` copies it, `Ctrl+R` looks again.
 
 Without TLS it is for your own network only. Whoever listens there cannot read what is locked, but could come in as you. Back up the folder after `--data` and you have everything. When the server moves, take the folder along, and everybody types `fiindz frame login NEW --moved OLD` once on each computer.
 
@@ -532,7 +539,7 @@ An index of 3,000 projects takes about 3 to 4s to build. It is refreshed in the 
 
 - `~/.config/fiindz/config.json`: `roots`, `exclude`, `skipDirs`, `aliases`, `ai` (`false` at first, `true` for OpenAI, or `"gemini"` or `"jev"`), `aiFrames` (the same yes for frames) and `aiWith` (who it was the last time, for `fiindz --ai on`), all three set by `fiindz --ai`, `topics` (which folders belong together, for frames), `model`, `reasoningEffort`, `languages`, `resumeArgs`, `browser` (the app `--open` uses; default: the system browser), `hotkey` (Windows), `openaiKeyFile`, `geminiKeyFile` and `jevKeyFile` (a file that holds your key and nothing else, read at run time and never copied; with a second line in it, it is not used, and fiindz says so) and `decisionsKeyFile` (another OpenAI key for `fiindz tty`, `fiindz past` and frames, if you want one).
 - `~/.cache/fiindz/`: `artifacts/` (the list of artifacts and a copy of each page), `index.json`, `names.json` (names the model learned), `last-list.json` (the numbered rows `--open` and `--kill` refer to, for the last 20 terminals), `tty-digests.json` and `past-digests.json` (titles, recaps, typed prompts and the links of the artifacts they made, of the open tabs and of all sessions, readable by you only) and the prompt history. `scopes/` has the files that sessions started with ⌘S read first.
-- `~/.config/fiindz/frames/`, readable by you only: your frames and those you were given, the letters, the folders made for the frames of others (`visits/`), and `account.json` with your private keys. Keep that one to yourself. `~/.cache/fiindz/frames` can be deleted.
+- `~/.config/fiindz/frames/`, readable by you only: your frames and those you were given, the letters, the folders made for the frames of others (`visits/`), and `account.json` with your private keys. Keep that one to yourself. `serving.json` has the servers of this computer: where each keeps its things, and while it runs the invitation for its first account. `~/.cache/fiindz/frames` can be deleted.
 - The key of OpenAI comes from `FIINDZ_OPENAI_API_KEY` first, then `openaiKeyFile`, then `OPENAI_API_KEY`. That of Gemini comes from `FIINDZ_GEMINI_API_KEY`, then `geminiKeyFile`, then `GEMINI_API_KEY`, and that of Jev from `FIINDZ_JEV_API_KEY`, then `jevKeyFile`, then `TYPESAFE_API_KEY`. A key only goes to the service it is for. `--no-ai` or `FIINDZ_AI=0` turns the model off.
 - fiindz needs no `.env` file and reads none for itself. It does look for `PORT` in those of your projects, to know which port is theirs.
 
