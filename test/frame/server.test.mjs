@@ -1018,7 +1018,7 @@ test('a frame that says it is another one, and one that is not a frame', async (
   assert.match(n.problems.join(), /it is another frame than it says/);
   const two = ben.make('Two');
   ben.frames.pack = () => `${real(two)}`.replace('"pack": 2', '"pack": 9');
-  await assert.rejects(ben.share(ben.f(two), ['ada']), /newer version/);
+  await assert.rejects(ben.share(ben.f(two), ['ada']), /made by a newer fiindz than yours: fiindz --update/);
   ben.frames.pack = real;
   assert.ok(c);
 });

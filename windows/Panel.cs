@@ -38,7 +38,7 @@ namespace Fiindz {
 
   // ───────────────────────── fiindz tty --serve ─────────────────────────
 
-  enum Mode { tabs, past, code, groups, frames, artifacts }
+  enum Mode { tabs, past, code, groups, frames, server, artifacts }
   // What a new session will start from; from any list, kept while the list and the search change.
   sealed class Pick { public string id, title; public Mode mode; public bool group; }
   // The artifact or the frame beside the list. dir: the folder of its page, null while there is none. title: when it is not that of the row
@@ -59,8 +59,9 @@ namespace Fiindz {
     public bool group; // a group of artifacts, not one artifact
     public bool open; // a past session that is still open somewhere
     public bool session; // Claude was asked something in it, so it is kept in the past sessions
-    public string kind; public bool mine; // in the frames: "back" to where you were, a "letter", the "server" for sharing, or a "frame", your own or that of someone else
-    public string does; // what Enter does on the row of the server: the next step on the way to sharing
+    public string kind; public bool mine; // in the frames: "back" to where you were, a "letter", or a "frame", your own or that of someone else
+    public string does; public bool stays; // in the list of the server: what Enter does, and whether it does it here, without a tab
+    public string away, means; // what Ctrl+Backspace does there, and what that means
 
     public int number; public bool on, ranked, found, marked, picked, asked; public string working, leaving;
     public event Action Changed = delegate { }; public event PropertyChangedEventHandler PropertyChanged = delegate { };
@@ -102,8 +103,9 @@ namespace Fiindz {
   sealed class Search {
     public string text = "", selected, group, workingNote = "", note = "", problem = "", about = ""; // about: in the place of the page, what this list is for as long as nothing is in it; group: the group of artifacts on screen; null: all of them
     public List<Row> rows = new List<Row>(); public Page page; public bool busy, ranked; public Mode mode = Mode.tabs;
-    public bool Wide { get { return mode == Mode.artifacts || mode == Mode.frames; } } // with a page beside the list
-    public int news; // letters and frames from others that nobody has looked at yet
+    public bool Wide { get { return mode == Mode.artifacts || Ours; } } // with a page beside the list
+    public bool Ours { get { return mode == Mode.frames || mode == Mode.server; } } // and that page is made by fiindz
+    public int news, joined; // letters and frames from others that nobody has looked at yet, and people
     public List<string> marked = new List<string>(); // tabs to move into their own window, or artifacts to group; kept while the search changes
     public List<string> asked = new List<string>(); // picked to close or delete (red); kept while the highlight moves and the search changes
     public List<Pick> scope = new List<Pick>();
@@ -168,7 +170,7 @@ namespace Fiindz {
     string Searched { get { return RowNumber == 0 ? text.Trim() : ""; } }
     // What the marked tabs will be called as a group: always a search. Empty: they only move, and are no group.
     public string GroupName { get { return marked.Count == 0 || name == "" ? Searched : name; } }
-    public void Step(int by) { Show((Mode)(((int)mode + by + 6) % 6)); }
+    public void Step(int by) { Show((Mode)(((int)mode + by + 7) % 7)); }
     // The words stay, so the same search runs on the other list.
     public void Show(Mode next) {
       if (next == mode || leaving) return;
@@ -176,7 +178,7 @@ namespace Fiindz {
       var was = Wide;
       mode = next; rows = new List<Row>(); selected = null; page = null; about = ""; group = null; ranked = goWhenReady = markWhenReady = false; marked.Clear(); problem = "";
       Ask(false);
-      if (text == "") note = new[] { "reading the open tabs…", "reading past sessions…", "reading the codebases…", "reading the groups…", "reading the frames…", "asking claude.ai for your artifacts…" }[(int)next];
+      if (text == "") note = new[] { "reading the open tabs…", "reading past sessions…", "reading the codebases…", "reading the groups…", "reading the frames…", "asking the server…", "asking claude.ai for your artifacts…" }[(int)next];
       if (Wide != was) resize();
       changed();
     }
@@ -188,9 +190,10 @@ namespace Fiindz {
 
     void Received(Map r) {
       switch (Str(r, "type")) {
-        case "gone": var was = mode; leaving = false; coming = DateTime.MinValue; Beep(); reopen(); if (was == Mode.frames) Show(was); problem = Str(r, "note") ?? "that tab has been closed"; break;
+        case "gone": var was = mode; leaving = false; coming = DateTime.MinValue; Beep(); reopen(); if (was == Mode.frames || was == Mode.server) Show(was); problem = Str(r, "note") ?? "that tab has been closed"; break;
         case "went": coming = DateTime.UtcNow.AddSeconds(1); if (service != null) service.Stop(); break;
         case "grouped": ShowGroup(Str(r, "group")); break;
+        case "done": problem = ""; note = Str(r, "note") ?? ""; break;
         case "failed": problem = Str(r, "note") ?? "that did not work"; Beep(); break;
         case "removed": {
           var gone = Strings(r, "ids") ?? new List<string>(); var left = Strings(r, "left") ?? new List<string>(); var ask = Strings(r, "ask");
@@ -207,7 +210,7 @@ namespace Fiindz {
           break;
         }
         case "page": if (Str(r, "page") == selected && selected != null) page = new Page { id = selected, state = Str(r, "state") ?? "none", dir = Str(r, "dir"), rev = Number(r, "rev") ?? 0, note = Str(r, "note") ?? "", title = Str(r, "title") }; break;
-        case "news": news = (int)(Number(r, "count") ?? 0); break;
+        case "news": news = (int)(Number(r, "count") ?? 0); joined = (int)(Number(r, "server") ?? 0); break;
         case "working": {
           object tabs; working = r.TryGetValue("tabs", out tabs) && tabs is Map ? (Map)tabs : new Map();
           double n = Number(r, "total") ?? 0, outside = Number(r, "outside") ?? 0;
@@ -219,7 +222,7 @@ namespace Fiindz {
           object list; if (Number(r, "id") != query || !r.TryGetValue("rows", out list) || !(list is object[])) return;
           var fresh = ((object[])list).OfType<Map>().Select(m => new Row {
             id = Str(m, "id"), title = Str(m, "title") ?? "", folder = Str(m, "folder") ?? "", used = Str(m, "used") ?? "", now = Str(m, "now") ?? "", here = Yes(m, "here"), top = Yes(m, "top"), fits = Yes(m, "fits"), match = Number(m, "match"),
-            blocked = Str(m, "blocked"), from = From(m), live = Yes(m, "live"), link = Str(m, "link"), group = Yes(m, "group"), open = Yes(m, "open"), session = Yes(m, "session"), kind = Str(m, "kind"), does = Str(m, "does"), mine = Yes(m, "mine"),
+            blocked = Str(m, "blocked"), from = From(m), live = Yes(m, "live"), link = Str(m, "link"), group = Yes(m, "group"), open = Yes(m, "open"), session = Yes(m, "session"), kind = Str(m, "kind"), does = Str(m, "does"), stays = Yes(m, "stays"), away = Str(m, "away"), means = Str(m, "means"), mine = Yes(m, "mine"),
           }).ToList();
           var final = !Any(r, "final") || Yes(r, "final");
           if (!final && !fresh.Any(x => x.top)) return; // nothing matched yet: keep what is on screen until the answer
@@ -277,7 +280,7 @@ namespace Fiindz {
     // every list and a group counts as all that is in it; Enter then starts Claude with them.
     public void PickUp() {
       var ids = marked.Count == 0 ? selected == null ? new List<string>() : new List<string> { selected } : marked.ToList(); var found = ids.Where(seen.ContainsKey).Select(i => seen[i]).ToList();
-      if (leaving || asked.Count > 0 || found.Count == 0 || removing.Overlaps(ids) || mode == Mode.frames) { Beep(); return; }
+      if (leaving || asked.Count > 0 || found.Count == 0 || removing.Overlaps(ids) || Ours) { Beep(); return; }
       problem = ""; goWhenReady = markWhenReady = false; marked.Clear();
       foreach (var row in found) if (scope.RemoveAll(p => p.id == row.id && p.mode == mode) == 0) scope.Add(new Pick { id = row.id, mode = mode, title = row.title, group = row.group || mode == Mode.groups });
       changed();
@@ -298,7 +301,7 @@ namespace Fiindz {
       if (mode != Mode.tabs && mode != Mode.past && !Wide) return false;
       var ids = marked.Count == 0 || asked.Count > 0 ? selected == null ? new List<string>() : new List<string> { selected } : marked.ToList(); var picked = ids.Where(seen.ContainsKey).Select(i => seen[i]).ToList();
       Func<string, bool> no = why => { problem = why; Beep(); changed(); return true; };
-      if (service == null || leaving || picked.Count == 0 || removing.Overlaps(ids) || picked.Any(r => r.kind == "back" || r.kind == "server")) return no("");
+      if (service == null || leaving || picked.Count == 0 || removing.Overlaps(ids) || picked.Any(r => r.kind == "back" || r.kind == "server" && mode == Mode.frames || r.away == null && mode == Mode.server)) return no("");
       if (scope.Count > 0) return no("Esc first: you are picking what to start from");
       problem = ""; goWhenReady = markWhenReady = false;
       if (mode == Mode.artifacts && group != null) { service.Send(new Map { { "ungroup", ids }, { "name", group } }); changed(); return true; }
@@ -307,6 +310,7 @@ namespace Fiindz {
       var open = picked.Count(r => r.open);
       if (open > 0) return no(ids.Count == 1 ? "it is still open; close its tab first" : open + " of them still open; close the tabs first");
       if (asked.Count + ids.Count > 1 && asked.Concat(ids).Any(i => seen.ContainsKey(i) && seen[i].group)) return no("a group is deleted on its own");
+      if (mode == Mode.server) asked.Clear(); // each of these is another thing, so one at a time
       asked.AddRange(ids); sharedToo = false; changed();
       return true;
     }
@@ -328,6 +332,7 @@ namespace Fiindz {
       }
       if (mode == Mode.past) return new[] { it ? "delete " + title : "delete " + n + " sessions", it ? "it goes to the Recycle Bin" : "they go to the Recycle Bin" };
       if (mode == Mode.frames) return !it ? new[] { "remove these " + n + " from this computer", "sessions and files stay" } : one != null && one.kind == "letter" ? new[] { "remove this letter", "only here" } : new[] { "remove " + title + " from this computer", one != null && one.mine ? "sessions and files stay" : "who made it still has it" };
+      if (mode == Mode.server) return new[] { (one == null ? "remove" : one.away) + " " + title, one == null ? "" : one.means ?? "" };
       if (one != null && one.group) return new[] { "delete the group " + title, "its artifacts stay" };
       return new[] { it ? "delete " + title + " for good" : "delete " + n + " artifacts for good", sharedToo ? "for everyone" : it ? "its link stops working" : "their links stop working" };
     } }
@@ -335,7 +340,7 @@ namespace Fiindz {
     // Ctrl+Enter first marks what matches, so that it can be checked; with marks it moves those tabs into their own window, or
     // puts those artifacts in a group
     public void Split() {
-      if ((mode != Mode.tabs && mode != Mode.past && !Wide) || leaving) { Beep(); return; }
+      if ((mode != Mode.tabs && mode != Mode.past && !Wide) || mode == Mode.server || leaving) { Beep(); return; }
       if (scope.Count > 0) { PickUp(); return; }
       if (asked.Count > 0 || mode == Mode.past) { Remove(); return; } // nothing to group here: pick to delete
       problem = "";
@@ -378,9 +383,9 @@ namespace Fiindz {
       else Go(Highlighted);
       changed();
     }
-    // Ctrl+C in the codebases: the folder's path, and in the artifacts the link, ready to paste. False: copy the selected text.
+    // Ctrl+C in the codebases: the folder's path, in the artifacts the link, and for the server its address or your words, ready to paste. False: copy the selected text.
     public bool CopyPath() {
-      var row = Highlighted; var what = row == null ? null : mode == Mode.code ? row.id : mode == Mode.artifacts ? row.link : null; if (what == null) return false;
+      var row = Highlighted; var what = row == null ? null : mode == Mode.code ? row.id : mode == Mode.artifacts || mode == Mode.server ? row.link : null; if (what == null) return false;
       try { Clipboard.SetDataObject(what, true); } catch (COMException) { problem = "another program holds the clipboard"; Beep(); changed(); return true; }
       close(); return true;
     }
@@ -392,6 +397,7 @@ namespace Fiindz {
       Keep();
       if (row.group) { ShowGroup(row.title); return; }
       if (row.blocked != null) { note = row.blocked; Beep(); return; }
+      if (row.stays) { problem = ""; service.Send(new Map { { "act", row.id }, { "mode", mode.ToString() } }); return; }
       Leave(new Map { { "go", row.id }, { "mode", mode.ToString() } }, 20);
     }
     // Ctrl+R goes back to the session that made the highlighted artifact: to its tab, or it goes on in a new one.
@@ -411,13 +417,13 @@ namespace Fiindz {
         r.Draw();
       }
     }
-    public string Hint { get { return new[] { "Which tab? Say what it was about", "Which session? Say what it was about", "Which codebase? Name or port", "Which group?", "Which frame? Say what it is for", group == null ? "Which artifact?" : "Which one in this group?" }[(int)mode]; } }
+    public string Hint { get { return new[] { "Which tab? Say what it was about", "Which one? Say what it was about", "Which codebase? Name or port", "Which group?", "Which frame? Say what it is for", "Who? Or paste an invitation", group == null ? "Which artifact?" : "Which one in this group?" }[(int)mode]; } }
     // the keys that do something now: key, what it does, …
     public List<string> Keys { get {
       var k = new List<string>(); Action<string, string> add = (key, does) => { k.Add(key); k.Add(does); };
       var name = GroupName; var m = marked.Count; var count = m > 1 ? " " + m : ""; var row = Highlighted;
       Action start = () => add("Ctrl+S", "start from"), frame = () => { if (row != null && row.session) add("Ctrl+M", "make a frame"); }, common = () => { add("←→", "switch list"); add("Esc", text != "" ? "clear" : group != null ? "all artifacts" : "close"); };
-      if (asked.Count > 0) { add("Enter", Question[0]); if (!AskedGroup) add("Ctrl+Backspace", "select more"); add("Esc", text == "" ? "keep" : "clear search"); return k; }
+      if (asked.Count > 0) { add("Enter", Question[0]); if (!AskedGroup && mode != Mode.server) add("Ctrl+Backspace", "select more"); add("Esc", text == "" ? "keep" : "clear search"); return k; }
       if (scope.Count > 0) { add("Enter", "start Claude with " + (scope.Count == 1 ? "this" : "these " + scope.Count)); add("Ctrl+S", "add or drop"); add("←→", "switch list"); add("Esc", text == "" ? "drop all" : "clear search"); return k; }
       if (rows.Count > 0) switch (mode) {
         case Mode.groups: add("Enter", "show only this group"); start(); break;
@@ -429,6 +435,9 @@ namespace Fiindz {
           if (row != null && row.group) { add("Enter", "show the group"); add("Ctrl+Backspace", "delete the group"); start(); if (name != "") add("Ctrl+Enter", "group"); break; }
           add("Enter", "open in the browser"); add("Ctrl+C", "copy link"); add("Ctrl+↓", "scroll"); add("Tab", "mark"); if (name != "") add("Ctrl+Enter", "group"); away(); start(); break;
         }
+        case Mode.server:
+          if (row == null) break; if (!string.IsNullOrEmpty(row.does)) add("Enter", row.does); if (row.link != null) add("Ctrl+C", row.kind == "you" ? "copy your words" : "copy the address");
+          if (row.away != null) add("Ctrl+Backspace", row.away); add("Ctrl+↓", "scroll"); break;
         case Mode.frames: {
           Action away = () => add("Ctrl+Backspace", "remove" + count);
           if (m > 0) { add("Ctrl+Enter", m == 2 ? "compare the two" : m == 1 ? "compare with this one" : "two can be compared"); add("Tab", "mark or unmark"); away(); return k; }
@@ -653,7 +662,7 @@ namespace Fiindz {
     static readonly Search search = new Search();
     static Window window; static IntPtr handle, before; static Pages pages; static volatile bool up; // the panel is on the screen, or on its way there
     static T Part<T>(string name) where T : class { return (T)window.FindName(name); }
-    static TextBox field; static ListBox list; static bool composing; static string known = ""; static object shown; static string lit, failed; static int told;
+    static TextBox field; static ListBox list; static bool composing; static string known = ""; static object shown; static string lit, failed, told = "0|0";
 
     public static void Run(string[] said) {
       if (Running() != IntPtr.Zero) return;
@@ -759,15 +768,17 @@ namespace Fiindz {
       return false;
     }
 
+    // What is new from others, behind the name of its list
+    static void Badge(string name, int n) {
+      var b = Part<Button>(name); var t = new TextBlock(new Run(name)); if (n > 0) t.Inlines.Add(new Run(" " + n) { Foreground = Ink.Start }); b.Content = t;
+      System.Windows.Automation.AutomationProperties.SetName(b, n > 0 ? name + ", " + n + " new" : name);
+    }
     static void Draw() {
       if (search.text != known) { known = search.text; if (field.Text != known) { field.Text = known; field.CaretIndex = known.Length; } } // only what the search has changed itself: the box can be a letter ahead of it
       Part<TextBlock>("Hint").Text = search.Hint; System.Windows.Automation.AutomationProperties.SetName(field, search.Hint);
       Part<Border>("Chip").Visibility = search.group == null ? Visibility.Collapsed : Visibility.Visible; Part<TextBlock>("ChipText").Text = search.group ?? "";
       foreach (Button b in Part<StackPanel>("Tabs").Children) { var on = (string)b.Tag == search.mode.ToString(); b.Foreground = on ? Ink.Text : Ink.Faint; b.Background = on ? Ink.Of(Ink.White, .13) : Brushes.Transparent; System.Windows.Automation.AutomationProperties.SetItemStatus(b, on ? "shown" : ""); }
-      if (told != search.news) { // what is new from others, behind the name of the list
-        told = search.news; var b = Part<Button>("Frames"); var t = new TextBlock(new Run("Frames")); if (told > 0) t.Inlines.Add(new Run(" " + told) { Foreground = Ink.Start }); b.Content = t;
-        System.Windows.Automation.AutomationProperties.SetName(b, told > 0 ? "Frames, " + told + " new" : "Frames");
-      }
+      if (told != search.news + "|" + search.joined) { told = search.news + "|" + search.joined; Badge("Frames", search.news); Badge("Server", search.joined); }
 
       search.Draw(); var row = search.Highlighted;
       if (shown != search.rows || lit != search.selected) { if (shown != search.rows) list.ItemsSource = search.rows; shown = search.rows; lit = search.selected; if (row != null) list.ScrollIntoView(row); } // only then: the wheel may have scrolled it
@@ -788,7 +799,7 @@ namespace Fiindz {
       if (pages == null && window.IsVisible) {
         pages = new Pages(Path.Combine(Here, "web")) { Left = () => Hide(false) }; pages.Failed = why => { failed = why; Draw(); }; pages.Made = Draw; holder.Child = pages;
       }
-      var ours = search.mode == Mode.frames; Part<Border>("Box").Background = ours ? Ink.Ground : Ink.Box;
+      var ours = search.Ours; Part<Border>("Box").Background = ours ? Ink.Ground : Ink.Box;
       holder.Visibility = pages != null && pages.Ready && (ready || (ours && row != null)) ? Visibility.Visible : Visibility.Hidden;
       if (pages != null) { if (ready) pages.Show(page, ours); else if (ours) pages.Empty(row == null || page != null); }
       Part<TextBlock>("PageTitle").Text = page != null && page.title != null ? page.title : row == null ? "" : row.title; Part<TextBlock>("PageNote").Text = ready ? page.note : "";

@@ -433,6 +433,7 @@ export async function keeper(p, ...args) {
     dir,
     stop: () =>
       new Promise((done) => {
+        if (child.exitCode !== null || child.signalCode !== null) return done(); // it was stopped in another way already
         child.on('exit', done);
         child.kill();
       }),

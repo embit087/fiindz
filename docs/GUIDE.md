@@ -168,7 +168,7 @@ Your hands stay on the keyboard. These keys do everything.
 
 The line at the bottom always says what the keys do for the row you are on.
 
-## The six lists
+## The seven lists
 
 **Open tabs** is where it opens. Artifacts are one step to the left, past sessions one step to the right.
 
@@ -180,6 +180,7 @@ The line at the bottom always says what the keys do for the row you are on.
 | Codebases | opens a terminal tab there |
 | Groups | shows that window, minimizes the others |
 | Frames | goes on in yours, shows you that of someone else first |
+| Server | the next step: start one, invite somebody, write to them |
 
 ## Getting out
 
@@ -323,7 +324,7 @@ A form shows what could belong to it: the lines you typed, the commands that ran
 
 ## Go back into it
 
-Your frames are a list in the panel, between groups and artifacts. Type what one is for: `tax office` finds it. `↩` goes on with the session it came from, in its tab when that is still open and in a new one when it is not.
+Your frames are a list in the panel, after the groups. Type what one is for: `tax office` finds it. `↩` goes on with the session it came from, in its tab when that is still open and in a new one when it is not.
 
 ## Go into the frame of someone else
 
@@ -346,29 +347,39 @@ Next: [Share frames](#share-frames).
 
 Frames and letters travel through a server that one of you runs. It carries locked boxes: it cannot read a title, a text or a row of data.
 
+All of it is in one list of the panel, **Server**, beside the frames.
+
 ## Once for everybody
 
-On one computer in the office:
+On one computer in the office, go to **Server** and press `↩`. A new tab starts one, and stays open as long as it runs. `↩` again makes your account. It is this command:
 
 ```sh
 fiindz frame serve 4620 0.0.0.0 --data ~/frames
 ```
 
-It prints the invitation for the first account, and what comes next. Whoever has an account invites the others, one link each: `fiindz frame invite`. In the panel, **Sharing** at the end of the frames says how far you are, and `↩` there does the next step.
+Then **Invite somebody**, the third row: `↩` makes a link for one person and copies it. Send it on a way only they read. Everybody who has an account can do that, and each link works once.
 
 ## Once for each person
+
+Paste the link into the search of **Server**, and press `↩`. Without a panel:
 
 ```sh
 fiindz frame join 'http://192.168.1.20:4620/i#…'
 ```
 
-Or paste the link into the search of **Frames** in the panel, and press `↩`. A name, a passphrase, done. The passphrase never leaves your computer, which also means that nobody can reset it for you.
+A name, a passphrase, done. Both of you are in the list of the other one now. The passphrase never leaves your computer, which also means that nobody can reset it for you.
+
+## The people, and what they have
+
+Each person is a row in **Server**. The page beside it says what they have of yours, what you have of theirs, and how sure it is that it is them. `↩` writes to them. What you have shared stands below, and `↩` shares it with more.
+
+`⌘⌫` is the way back in each row: it takes a frame back, shuts a person out, or stops the server. It says what that means and waits for `↩`.
 
 ## Share, ask, answer
 
 `⌘L` on one of your frames asks with whom. The data goes along only when you mark it.
 
-What comes from others is counted behind the name of the list: **Frames 2**. A letter is a question, an answer, a result or a note, usually about a frame. `↩` opens it, and you write below it. You see all that goes out before it does.
+What comes from others is counted behind the name of the list: **Frames 2**. Who has come with your link is counted at **Server**. A letter is a question, an answer, a result or a note, usually about a frame. `↩` opens it, and you write below it. You see all that goes out before it does.
 
 ![A letter from Ada about a frame](../site/docs/img/letter.jpg)
 

@@ -2493,10 +2493,10 @@ async function serveTty(ctx) {
   process.on('SIGTERM', leave);
   process.stdout.on('error', () => {});
   const remove = async (ids, mode, sharedToo) => {
-    if (mode === 'frames') {
-      const { done, said, why } = (await framesHere()).remove(ids);
-      emit({ type: 'removed', ids: done, left: ids.filter((i) => !done.includes(i)), note: done.length ? said : undefined, why: why || undefined });
-      if (last.mode === mode && done.length) await ofFrames(last);
+    if (mode === 'frames' || mode === 'server') {
+      const list = await framesHere(), { done, said, why } = await (mode === 'server' ? list.server : list).remove(ids);
+      emit({ type: 'removed', ids: done, left: ids.filter((i) => !done.includes(i)), note: said && (done.length || mode === 'server') ? said : undefined, why: why || undefined });
+      if (last.mode === mode && (done.length || mode === 'server')) await ofFrames(last);
       return;
     }
     const list = { tabs, past: sessions, artifacts: art.tabs() }[mode] || [], items = list.filter((t) => ids.includes(itemId(t)));
@@ -2522,14 +2522,14 @@ async function serveTty(ctx) {
   let shelf;
   const inLinux = (t) => WINDOWS && !!(win.linuxOf(t.cwd) || t.sessionId && win.linuxOf(transcriptOf(t.sessionId))); // in WSL
   const framesHere = () => (shelf ||= import('../lib/frame/list.mjs').then(({ framesList }) => framesList({
-    emit, goTo: focusTab, changed: () => { if (last.mode === 'frames') ofFrames(last); },
+    emit, goTo: focusTab, changed: () => { if (last.mode === 'frames' || last.mode === 'server') ofFrames(last); },
     front: () => { const t = inFront(); return !t || inLinux(t) ? {} : { folder: t.cwd, session: t.typed ? t.sessionId : null }; },
     run: async (folder, words) => existsSync(folder) && !!(await runInNewTab(folder, words, true)),
     open: async (id) => (await openSessions()).get(id) || null,
   })));
   // asking: the model is asked too, so these rows are not the last ones
-  const ofFrames = async ({ id, q }, asking = false) => {
-    try { emit({ type: 'rows', id, final: !asking, plain: !asking, ...(await framesHere()).rows(q) }); } catch (e) { emit({ type: 'rows', id, final: true, note: e.message, rows: [] }); }
+  const ofFrames = async ({ id, q, mode }, asking = false) => {
+    try { const list = await framesHere(); emit({ type: 'rows', id, final: !asking, plain: !asking, ...await (mode === 'server' ? list.server : list).rows(q) }); } catch (e) { emit({ type: 'rows', id, final: true, note: e.message, rows: [] }); }
   };
   const askForNews = async () => { if (existsSync(process.env.FIINDZ_FRAMES || path.join(CONFIG_DIR, 'frames'))) await (await framesHere()).news(); };
   ready.then(async () => { for (;;) { await askForNews().catch(() => {}); await sleep(60000); } });
@@ -2617,6 +2617,7 @@ async function serveTty(ctx) {
     if (mode === 'groups') { const g = groups?.find((x) => x.key === id); return !!g && showGroup(g, windows); }
     if (mode === 'code') return !!code?.some((e) => e.path === id) && existsSync(id) && !!(await runInNewTab(id));
     if (mode === 'frames') return (await framesHere()).go(id);
+    if (mode === 'server') return (await framesHere()).server.go(id);
     if (mode === 'artifacts') {
       const a = art.tabs().find((x) => x.key === id);
       if (a && back) { await read(); const [m] = makers(sessions, artifactIn(a.url)); return !!m && goOn(m.session); }
@@ -2645,7 +2646,7 @@ async function serveTty(ctx) {
     try { m = JSON.parse(line); } catch { continue; }
     await ready;
     if (Array.isArray(m.start)) { emit((await start(m.start).catch(() => false)) ? { type: 'went' } : { type: 'gone', note: 'could not start a session from these' }); continue; }
-    const mode = ['past', 'groups', 'code', 'artifacts', 'frames'].includes(m.mode) ? m.mode : null;
+    const mode = ['past', 'groups', 'code', 'artifacts', 'frames', 'server'].includes(m.mode) ? m.mode : null;
     if (m.split) {
       const chosen = m.split.map((tty) => tabs.find((t) => t.tty === tty)).filter(Boolean), note = chosen.length ? await splitTabs(chosen) : 'those tabs have been closed';
       if (!note) nameGroup(GROUPS_FILE, String(m.name || '').trim(), chosen, tabs);
@@ -2657,7 +2658,8 @@ async function serveTty(ctx) {
       emit({ type: 'page', page: m.preview, state: 'group', note: [...titles.slice(0, 18), ...(titles.length > 18 ? [`and ${titles.length - 18} more`] : [])].join('\n') });
       continue;
     }
-    if (m.preview && mode === 'frames' || m.compare) {
+    if (m.act) { framesHere().then((f) => f.server.act(m.act)).then((note) => emit({ type: 'done', note }), (e) => emit({ type: 'failed', note: e.message })); continue; }
+    if (m.preview && (mode === 'frames' || mode === 'server') || m.compare) {
       const id = m.preview || m.beside;
       framesHere().then((f) => (m.compare ? f.compare(m.compare, id) : f.show(id))).catch((e) => emit({ type: 'page', page: id, state: 'none', note: e.message }));
       continue;
@@ -2677,11 +2679,12 @@ async function serveTty(ctx) {
       } catch (e) { emit({ type: 'failed', note: e.message }); }
       continue;
     }
-    if (m.go) { let why; emit((await go(m.go, mode, m.back === true).catch((e) => { if (WINDOWS || mode === 'frames') why = e.message; return false; })) ? { type: 'went' } : { type: 'gone', note: mode === 'code' ? 'could not open a tab in that folder' : mode === 'artifacts' ? why || (m.back ? 'could not continue that session' : 'could not open the browser') : why }); continue; }
+    if (m.go) { let why; emit((await go(m.go, mode, m.back === true).catch((e) => { if (WINDOWS || mode === 'frames' || mode === 'server') why = e.message; return false; })) ? { type: 'went' } : { type: 'gone', note: mode === 'code' ? 'could not open a tab in that folder' : mode === 'artifacts' ? why || (m.back ? 'could not continue that session' : 'could not open the browser') : why }); continue; }
     clearTimeout(timer);
     abort?.abort();
     const q = String(m.q || '').trim();
     last = { id: m.id, q, mode, in: m.in || null };
+    if (mode === 'server') { await ofFrames(last); continue; }
     if (mode === 'frames') {
       const asking = !!q && (await framesHere().then((f) => f.asks(), () => false));
       await ofFrames(last, asking);

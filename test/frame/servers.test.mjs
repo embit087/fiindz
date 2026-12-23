@@ -1,5 +1,5 @@
 // "I have started the server, and the page for sharing still says that I need one." What comes next is said where somebody looks for it:
-// where the server runs, in fiindz frame servers, in the form for sharing, and in the last row of the frames in the panel.
+// where the server runs, in fiindz frame servers, in the form for sharing, and in the list Server of the panel, with the people in it.
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -11,6 +11,8 @@ const was = { ...process.env },
   worker = !!process.env.FIINDZ_TEST_WORKER, // that one does not run as fiindz frame serve
   sent = [],
   ran = [];
+let clip = '', // in the place of the clipboard of this computer
+  can = true;
 const ok = (r) => {
   assert.equal(r.code, 0, r.err + r.out);
   return r.out;
@@ -33,6 +35,7 @@ before(async () => {
     run: async (folder, words) => ran.push(words.slice(words.indexOf('frame') + 1)) > 0,
     open: async () => null,
     goTo: async () => true,
+    copy: (t) => can && ((clip = t), true),
   });
 });
 after(async () => {
@@ -45,20 +48,23 @@ const said = (p) =>
     .draw(160, 50)
     .lines.map((l) => l.map(([, t]) => t).join(''))
     .join('\n');
-// The last row of the frames, the page beside it, and what Enter types in a new tab
-const row = async () => {
+// A row of the list Server, the page beside it, and what Enter types in a new tab
+const row = async (id = 'server') => {
   app.refresh();
-  await list.look();
-  const r = list.rows('').rows.at(-1);
-  assert.equal(r.kind, 'server');
-  for (const k of ['id', 'title', 'folder', 'used', 'now']) assert.equal(typeof r[k], 'string', k); // or the panel cannot read it
-  await list.show('server');
+  await list.server.look();
+  const { rows } = await list.server.rows(''),
+    r = rows.find((x) => x.id === id);
+  assert.equal(rows[0].id, 'server');
+  for (const x of rows) for (const k of ['id', 'title', 'folder', 'used', 'now']) assert.equal(typeof x[k], 'string', `${x.id} ${k}`); // or the panel cannot read it
+  if (!r) return null;
+  await list.server.show(id);
   const p = sent.filter((m) => m.type === 'page').at(-1);
-  assert.deepEqual([p.page, p.state], ['server', 'ready']);
+  assert.deepEqual([p.page, p.state], [id, 'ready']);
   ran.length = 0;
-  await list.go('server').catch((e) => ran.push(e.message));
+  await list.server.go(id).catch((e) => ran.push(e.message));
   return { ...r, page: readFileSync(path.join(p.dir, 'index.html'), 'utf8'), types: ran[0] };
 };
+const ids = async () => (await list.server.rows('')).rows.map((r) => r.id);
 const idle = async (p) => {
   do await new Promise((r) => setTimeout(r, 10));
   while (p.busy);
@@ -84,6 +90,7 @@ test('from no server to somebody to share with, and the form says each step', { 
   assert.match(r.page, /class="missing">A server: none yet[\s\S]*class="missing">Your account: none yet[\s\S]*fiindz frame serve 4620 0\.0\.0\.0/);
 
   assert.match(r.page, /Somebody has sent you an invitation\?[\s\S]*Paste the link into the search/);
+  assert.deepEqual(await ids(), ['server'], 'without an account there is nothing else in that list');
 
   net = await keeper(ada);
   assert.match(await look(), /Your server runs on http:\/\/127[\s\S]*The first one is yours/);
@@ -92,6 +99,7 @@ test('from no server to somebody to share with, and the form says each step', { 
   assert.equal(copied, 'fiindz frame join');
   r = await row();
   assert.deepEqual([r.does, r.live, r.used, r.types], ['make your account', true, 'on', ['join']]);
+  assert.deepEqual([r.folder, r.link], ['yours', net.url]);
   assert.match(r.page, /class="here">A server: http:\/\/127[\s\S]*class="missing">Your account/);
   assert.ok(!r.page.includes(net.first.split('#')[1]), 'the invitation is not in a page');
   assert.ok(said(panel).includes(copied), 'on one line, or it cannot be copied with the mouse');
@@ -102,21 +110,83 @@ test('from no server to somebody to share with, and the form says each step', { 
 
   assert.match(ok(await ada.run(['join', '--name', 'ada'])), /^You are ada on http[\s\S]*Next, a link for somebody else: fiindz frame invite/);
   r = await row();
-  assert.deepEqual([r.does, r.now, r.types], ['invite somebody', 'you are ada, and nobody else is there yet', ['invite']]);
+  assert.deepEqual([r.does, r.now, r.types], ['', 'you are ada, and nobody else is there yet', r.now]);
+  assert.deepEqual(await ids(), ['server', 'you', 'invite']);
+  r = await row('you');
+  assert.deepEqual([r.title, r.link], ['ada, you', app.account.words('ada')]);
+  assert.match(r.now, /^0 frames shared · 0\.0 of \d+ MB · 1 computer$/);
+  assert.match(r.page, /Where you are logged in[\s\S]*this computer[\s\S]*fiindz frame logout/);
   assert.match(await look(), /You are ada on http:[\s\S]*fiindz frame invite[\s\S]*has to run with 0\.0\.0\.0/);
   assert.match(ok(await ada.run(['servers'])), /you are ada there/);
-  const link = ok(await ada.run(['invite'])).split('\n')[0];
-  ok(await ben.run(['join', link, '--name', 'ben']));
+  can = false;
+  await assert.rejects(list.server.act('invite'), /cannot be copied here: fiindz frame invite shows it/);
+  can = true;
+  assert.match(await list.server.act('invite'), /^copied/);
+  assert.match(clip, new RegExp(`^${net.url}/i#[^ ]+$`), 'an invitation is one key: made here, and copied');
+  r = await row('invite');
+  assert.deepEqual([r.now, r.does, r.stays], ['the link is copied: send it to one person', 'copy another link', true]);
+  assert.ok(!r.page.includes(clip.split('#')[1]), 'and it is in no page');
+  await assert.rejects(list.server.act('server'), /needs a tab/);
+  ok(await ben.run(['join', clip, '--name', 'ben']));
   assert.match(await look(), /With whom\s+○ ben/);
   r = await row();
-  assert.deepEqual([r.does, r.now], ['invite somebody else', 'you are ada, with ben']);
-  assert.match(r.page, /class="same">ben {2}<small>sure, by invitation<\/small>[\s\S]*on a frame of yours asks with whom/);
+  assert.deepEqual([r.does, r.now], ['', 'you are ada, with ben']);
+  assert.match((await row('invite')).now, /^1 link not used yet$/, 'the one that could not be copied is still open, and the other one was used');
+});
+
+test('the people and what is shared: each is a row, with one key to write, to share and to take back', { skip: worker }, async () => {
+  let r = await row('person-ben');
+  assert.deepEqual([r.title, r.folder, r.now, r.does, r.types], ['ben', 'sure, by invitation', 'nothing shared yet', 'write to ben', ['send', 'ben']]);
+  assert.ok(r.page.includes(app.account.words('ben')));
+  ok(await ada.run(['share', 'monthly-revenue', 'ben', '--yes'], { cwd: o.dirs.ada }));
+  ok(await ben.run(['send', 'ada', 'Is', 'it', 'with', 'tax?']));
+  app.account.inbox.at = '2026-12-01T00:00:00Z';
+  await list.news();
+  r = await row('person-ben');
+  assert.equal(r.now, '1 new letter · has 1 frame of yours');
+  assert.match(r.page, /What ben has of yours[\s\S]*Monthly revenue[\s\S]*new, in the list Frames/);
+  assert.ok(!r.page.includes('with tax'), 'a letter is new until it was opened');
+  const shared = (await ids()).find((id) => id.startsWith('shared-'));
+  r = await row(shared);
+  assert.deepEqual([r.title, r.folder, r.does, r.away, r.types], ['Monthly revenue', 'with ben', 'share it with more', 'take back', ['share', 'monthly-revenue']]);
+  assert.match((await row('you')).now, /^1 frame shared/);
+
+  let found = await list.server.rows('BEN');
+  assert.deepEqual([found.note, found.rows.filter((x) => x.fits).map((x) => x.id)], ['3 of 5 match', ['server', 'person-ben', shared]]);
+  assert.equal((await list.server.rows('zebra')).note, 'nothing here fits that');
+
+  for (const [id, why] of [['you', /that row stays/], ['invite', /that row stays/]]) assert.match((await list.server.remove([id])).why, why);
+  found = await list.server.remove([shared]);
+  assert.deepEqual(found, { done: [shared], said: 'monthly-revenue is taken back', why: '' });
+  assert.equal(await row(shared), null);
+  assert.match(ok(await ben.run(['list'])), /no frame|nothing/i, 'nobody can fetch it any more');
+});
+
+test('somebody who has written and was never added is a row too, and who is shut out is gone', { skip: worker }, async () => {
+  const dora = person('dora', { FIINDZ_PASSPHRASE: PASS.ben }),
+    link = ok(await ben.run(['invite'])).split('\n')[0];
+  ok(await dora.run(['join', link, '--name', 'dora']));
+  ok(await dora.run(['people', 'add', 'ada']));
+  ok(await dora.run(['send', 'ada', 'Hello']));
+  app.account.inbox.at = '2026-12-01T00:00:00Z';
+  sent.length = 0;
+  await list.news();
+  assert.deepEqual(sent.filter((m) => m.type === 'news').map((m) => m.server), [1]);
+  let r = await row('stranger-dora');
+  assert.deepEqual([r.folder, r.does, r.types], ['not added', 'add dora', ['people', 'add', 'dora']]);
+  assert.match(r.now, /has sent something, which stays closed until you add dora/);
+  ok(await ada.run(['people', 'add', 'dora']));
+  r = await row('person-dora');
+  assert.deepEqual([r.folder, r.does, r.types], ['not compared yet', 'compare the words', ['people', 'check', 'dora']]);
+  assert.deepEqual(await list.server.remove(['person-dora']), { done: ['person-dora'], said: 'nothing of dora comes in any more', why: '' });
+  assert.ok(!(await ids()).some((id) => id.endsWith('dora')));
 });
 
 // What the list shows for something that was pasted into the search, the page beside it, and what Enter types
 const pasted = async (text) => {
   const { rows, note } = list.rows(text);
   assert.deepEqual([rows.length, rows[0].id, rows[0].kind, note], [1, 'invitation', 'server', 'an invitation']);
+  assert.deepEqual(await list.server.rows(text), { rows, note }, 'in both lists');
   sent.length = ran.length = 0;
   await list.show('invitation');
   await list.go('invitation').catch((e) => ran.push(e.message));
@@ -126,7 +196,8 @@ const pasted = async (text) => {
 test('who takes an invitation is news for the one who made it, until the row was looked at', { skip: worker }, async () => {
   const carl = person('carl', { FIINDZ_PASSPHRASE: PASS.ben }),
     link = ok(await ada.run(['invite'])).split('\n')[0],
-    counts = () => sent.filter((m) => m.type === 'news').map((m) => m.count);
+    counts = () => sent.filter((m) => m.type === 'news').map((m) => m.server),
+    theirs = async () => (await list.server.rows('')).rows.find((r) => r.id === 'person-carl').now;
   ok(await carl.run(['join', link, '--name', 'carl']));
   app.refresh();
   list.rows('');
@@ -134,18 +205,15 @@ test('who takes an invitation is news for the one who made it, until the row was
   sent.length = 0;
   await list.news();
   assert.deepEqual(counts(), [1]);
-  await list.look();
-  let { rows, note } = list.rows('');
-  assert.deepEqual([note, rows.at(-1).now, counts()], ['1 frame, carl has joined', 'carl has joined · you are ada, with ben, carl', [1, 0]]);
-  assert.match(list.rows('').note, /carl has joined/, 'it stays until somebody looks at it');
+  assert.deepEqual([await theirs(), counts()], ['has joined', [1, 0]]);
+  assert.equal(await theirs(), 'has joined', 'it stays until somebody looks at it');
   const { at } = app.account.people.carl,
     since = (when) => app.account.changePeople((all) => (all.carl.at = when));
   since(new Date(Date.now() - 25 * 36e5).toISOString());
-  assert.equal(list.rows('').note, '1 frame', 'or for a day');
+  assert.equal(await theirs(), 'nothing shared yet', 'or for a day');
   since(at);
-  await list.show('server');
-  ({ rows, note } = list.rows(''));
-  assert.deepEqual([note, rows.at(-1).now], ['1 frame', 'you are ada, with ben, carl']);
+  await list.server.show('person-carl');
+  assert.equal(await theirs(), 'nothing shared yet');
 });
 
 test('an invitation is taken where it is pasted: the link, or the command around it', { skip: worker }, async () => {
@@ -201,10 +269,14 @@ test('the invitation for the first account is for the person: not for an agent, 
 });
 
 test('one that was stopped is still known, and does not answer. When it runs again there is no first account to make', { skip: worker }, async () => {
+  assert.deepEqual([(await row()).away, (await row()).means], ['stop', 'all of it is there when it starts again']);
+  assert.deepEqual(await list.server.remove(['server']), { done: [], said: 'the server is off', why: '' });
+  assert.match((await list.server.remove(['server'])).why, /it does not run on this computer/, 'and it is stopped once');
   await net.stop();
   assert.match(ok(await ben.run(['servers'])), /does not answer, you are ben there/);
   let r = await row();
   assert.deepEqual([r.does, r.now, r.used, r.live], ['start it again', 'your server is off', 'off', false]);
+  assert.deepEqual([r.away, await row('invite')], [undefined, null], 'there is nothing to stop, and nobody can be invited');
   assert.deepEqual([r.types[0], r.types.slice(2)], ['serve', ['127.0.0.1', '--data', ada.at('server data')]]);
   net = await keeper(ada);
   assert.equal(net.first, undefined);

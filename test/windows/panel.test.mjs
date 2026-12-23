@@ -68,7 +68,7 @@ test('the arrows', async () => {
   await keys('{UP}'); assert.equal(on(await panel()), 1);
   await keys('{UP}', '{UP}'); await see('the last row', (p) => /highlighted/.test(p.rows.at(-1).status)); await keys('{DOWN}'); await see('the first row again', (p) => on(p) === 0);
   await keys('{PGDN}'); await see('six rows on', (p) => on(p) === Math.min(6, n - 1)); await keys('{PGUP}'); await see('back', (p) => on(p) === 0);
-  for (const name of ['Past sessions', 'Codebases', 'Groups', 'Frames', 'Artifacts', 'Open tabs']) { await keys('{RIGHT}'); await see(name, (p) => p.list === name); }
+  for (const name of ['Past sessions', 'Codebases', 'Groups', 'Frames', 'Server', 'Artifacts', 'Open tabs']) { await keys('{RIGHT}'); await see(name, (p) => p.list === name); }
   await keys('{LEFT}'); await see('around the other way', (p) => p.list === 'Artifacts');
 });
 test('Enter goes to the tab: by its title, one renamed by hand, and one of two with the same title', async () => {

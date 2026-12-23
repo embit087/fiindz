@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Share frames · fiindz</title>
-<meta name="description" content="Frames and letters travel through a server that one of you runs. It carries locked boxes: it cannot read a title, a text or a row of data. Once for">
+<meta name="description" content="Frames and letters travel through a server that one of you runs. It carries locked boxes: it cannot read a title, a text or a row of data. All of it">
 <meta name="color-scheme" content="light dark">
 <link rel="canonical" href="https://fiindz.com/docs/share-frames">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
@@ -20,7 +20,7 @@
 <details class="toc" open><summary>All pages</summary>
 <nav aria-label="Manual"><h2>Start</h2><ul><li><a href="what-is-fiindz.html">What is fiindz</a></li><li><a href="install.html">Install</a></li><li><a href="around-the-panel.html">Around the panel</a></li></ul>
 <h2>Use</h2><ul><li><a href="find-a-session.html">Find a session</a></li><li><a href="look-at-artifacts.html">Look at artifacts</a></li><li><a href="start-something-new.html">Start something new</a></li><li><a href="group-and-tidy-up.html">Group and tidy up</a></li><li><a href="ports-and-servers.html">Ports and servers</a></li></ul>
-<h2>Together</h2><ul><li><a href="frames.html">Frames</a></li><li><a href="share-frames.html" aria-current="page">Share frames</a><ul><li><a href="#once-for-everybody">Once for everybody</a></li><li><a href="#once-for-each-person">Once for each person</a></li><li><a href="#share-ask-answer">Share, ask, answer</a></li><li><a href="#ask-from-inside-claude-code">Ask from inside Claude Code</a></li><li><a href="#what-you-should-know">What you should know</a></li></ul></li></ul>
+<h2>Together</h2><ul><li><a href="frames.html">Frames</a></li><li><a href="share-frames.html" aria-current="page">Share frames</a><ul><li><a href="#once-for-everybody">Once for everybody</a></li><li><a href="#once-for-each-person">Once for each person</a></li><li><a href="#the-people-and-what-they-have">The people, and what they have</a></li><li><a href="#share-ask-answer">Share, ask, answer</a></li><li><a href="#ask-from-inside-claude-code">Ask from inside Claude Code</a></li><li><a href="#what-you-should-know">What you should know</a></li></ul></li></ul>
 <h2>Reference</h2><ul><li><a href="windows.html">On Windows</a></li><li><a href="what-leaves-your-computer.html">What leaves your computer</a></li><li><a href="what-works-with-what.html">What works with what</a></li><li><a href="files.html">Files and settings</a></li></ul>
 <h2>Terminal</h2><ul><li><a href="finding-a-terminal-tab.html">Finding a terminal tab</a></li><li><a href="continuing-a-past-session.html">Continuing a past session</a></li><li><a href="usage.html">All commands</a></li><li><a href="stopping-servers.html">Stopping servers</a></li><li><a href="opening-tabs.html">Opening tabs</a></li><li><a href="active-codebases.html">Active codebases</a></li></ul>
 <h2>In depth</h2><ul><li><a href="optionf-panel.html">The panel</a></li><li><a href="tabs-in-their-own-window.html">Tabs in their own window</a></li><li><a href="groups-one-window-at-a-time.html">Groups of tabs</a></li><li><a href="artifacts.html">Artifacts</a></li><li><a href="frames-and-sharing-them.html">Frames, and sharing them</a></li><li><a href="how-it-decides.html">How it decides</a></li></ul></nav>
@@ -29,16 +29,21 @@
 <main id="text">
 <h1>Share frames</h1>
 <p>Frames and letters travel through a server that one of you runs. It carries locked boxes: it cannot read a title, a text or a row of data.</p>
+<p>All of it is in one list of the panel, <strong>Server</strong>, beside the frames.</p>
 <h2 id="once-for-everybody"><a href="#once-for-everybody">Once for everybody</a></h2>
-<p>On one computer in the office:</p>
+<p>On one computer in the office, go to <strong>Server</strong> and press <kbd>↩︎</kbd>. A new tab starts one, and stays open as long as it runs. <kbd>↩︎</kbd> again makes your account. It is this command:</p>
 <pre tabindex="0" class="sh"><code>fiindz frame serve 4620 0.0.0.0 --data ~/frames</code></pre>
-<p>It prints the invitation for the first account, and what comes next. Whoever has an account invites the others, one link each: <code class="one">fiindz frame invite</code>. In the panel, <strong>Sharing</strong> at the end of the frames says how far you are, and <kbd>↩︎</kbd> there does the next step.</p>
+<p>Then <strong>Invite somebody</strong>, the third row: <kbd>↩︎</kbd> makes a link for one person and copies it. Send it on a way only they read. Everybody who has an account can do that, and each link works once.</p>
 <h2 id="once-for-each-person"><a href="#once-for-each-person">Once for each person</a></h2>
+<p>Paste the link into the search of <strong>Server</strong>, and press <kbd>↩︎</kbd>. Without a panel:</p>
 <pre tabindex="0" class="sh"><code>fiindz frame join 'http://192.168.1.20:4620/i#…'</code></pre>
-<p>Or paste the link into the search of <strong>Frames</strong> in the panel, and press <kbd>↩︎</kbd>. A name, a passphrase, done. The passphrase never leaves your computer, which also means that nobody can reset it for you.</p>
+<p>A name, a passphrase, done. Both of you are in the list of the other one now. The passphrase never leaves your computer, which also means that nobody can reset it for you.</p>
+<h2 id="the-people-and-what-they-have"><a href="#the-people-and-what-they-have">The people, and what they have</a></h2>
+<p>Each person is a row in <strong>Server</strong>. The page beside it says what they have of yours, what you have of theirs, and how sure it is that it is them. <kbd>↩︎</kbd> writes to them. What you have shared stands below, and <kbd>↩︎</kbd> shares it with more.</p>
+<p><kbd>⌘⌫</kbd> is the way back in each row: it takes a frame back, shuts a person out, or stops the server. It says what that means and waits for <kbd>↩︎</kbd>.</p>
 <h2 id="share-ask-answer"><a href="#share-ask-answer">Share, ask, answer</a></h2>
 <p><kbd>⌘L</kbd> on one of your frames asks with whom. The data goes along only when you mark it.</p>
-<p>What comes from others is counted behind the name of the list: <strong>Frames 2</strong>. A letter is a question, an answer, a result or a note, usually about a frame. <kbd>↩︎</kbd> opens it, and you write below it. You see all that goes out before it does.</p>
+<p>What comes from others is counted behind the name of the list: <strong>Frames 2</strong>. Who has come with your link is counted at <strong>Server</strong>. A letter is a question, an answer, a result or a note, usually about a frame. <kbd>↩︎</kbd> opens it, and you write below it. You see all that goes out before it does.</p>
 <img src="img/letter.jpg" alt="A letter from Ada about a frame" loading="lazy">
 <p><code class="one">fiindz frame unshare</code> takes a frame back. What somebody has opened by then, they have. Email works the same way, it just does not say so.</p>
 <h2 id="ask-from-inside-claude-code"><a href="#ask-from-inside-claude-code">Ask from inside Claude Code</a></h2>

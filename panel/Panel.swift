@@ -113,8 +113,9 @@ struct Splitter {
 // MARK: - fiindz tty --serve
 
 enum Mode: String, CaseIterable {
-  case tabs, past, code, groups, frames, artifacts
-  var wide: Bool { self == .artifacts || self == .frames } // with a page beside the list
+  case tabs, past, code, groups, frames, server, artifacts
+  var wide: Bool { self == .artifacts || ours } // with a page beside the list
+  var ours: Bool { self == .frames || self == .server } // and that page is made by fiindz
 }
 struct Maker: Decodable, Equatable { let title: String, open: Bool, blocked: String? } // blocked: why it cannot go on
 struct Row: Decodable, Identifiable, Equatable {
@@ -128,14 +129,15 @@ struct Row: Decodable, Identifiable, Equatable {
   let group: Bool? // a group of artifacts, not one artifact
   let open: Bool? // a past session that is still open somewhere
   let session: Bool? // Claude was asked something in it, so it is kept in the past sessions
-  let kind: String?, mine: Bool? // in the frames: "back" to where you were, a "letter", the "server" for sharing, or a "frame", your own or that of someone else
-  let does: String? // what ↩ does on the row of the server: the next step on the way to sharing
+  let kind: String?, mine: Bool? // in the frames: "back" to where you were, a "letter", or a "frame", your own or that of someone else
+  let does: String?, stays: Bool? // in the list of the server: what ↩ does, and whether it does it here, without a tab
+  let away: String?, means: String? // what ⌘⌫ does there, and what that means
 }
 // What a new session will start from; from any list, kept while the list and the search change.
 struct Pick: Equatable { let id: String, mode: Mode, title: String, group: Bool }
 struct Reply: Decodable {
   let type: String
-  let id: Int?, count: Int?
+  let id: Int?, count: Int?, server: Int? // count, server: what is new in the frames and in the list of the server
   let final: Bool?, ranked: Bool?, weak: Bool?, plain: Bool? // plain: no model was asked, so these rows were on screen already
   let note: String?
   let rows: [Row]?
@@ -201,6 +203,7 @@ final class Search: ObservableObject {
   @Published var working: [String: String] = [:] // tab → how long Claude has been working there
   @Published var workingNote = ""
   @Published var news = 0 // letters and frames from others that nobody has looked at yet
+  @Published var joined = 0 // and people, in the list of the server
   @Published var note = ""
   @Published var busy = false
   @Published var ranked = false
@@ -271,7 +274,7 @@ final class Search: ObservableObject {
     let grows = mode.wide != next.wide
     mode = next; rows = []; selected = nil; page = nil; about = ""; group = nil; ranked = false; goWhenReady = false; markWhenReady = false; marked = []; problem = ""
     ask(now: false)
-    if text.isEmpty { note = next == .past ? "reading past sessions…" : next == .code ? "reading the codebases…" : next == .groups ? "reading the groups…" : next == .artifacts ? "asking claude.ai for your artifacts…" : next == .frames ? "reading the frames…" : "reading the open tabs…" }
+    if text.isEmpty { note = next == .past ? "reading past sessions…" : next == .code ? "reading the codebases…" : next == .groups ? "reading the groups…" : next == .artifacts ? "asking claude.ai for your artifacts…" : next == .frames ? "reading the frames…" : next == .server ? "asking the server…" : "reading the open tabs…" }
     if grows { resize() }
   }
   private func ask(now: Bool) {
@@ -285,9 +288,10 @@ final class Search: ObservableObject {
     case "gone":
       let why = r.note ?? "that tab has been closed"
       let was = mode
-      leaving = false; NSSound.beep(); reopen(); if was == .frames { show(was) }; problem = why
+      leaving = false; NSSound.beep(); reopen(); if was.ours { show(was) }; problem = why
     case "went": service?.stop()
     case "grouped": showGroup(r.group)
+    case "done": problem = ""; note = r.note ?? ""
     case "failed": problem = r.note ?? "that did not work"; NSSound.beep()
     case "removed":
       let gone = r.ids ?? []
@@ -303,7 +307,7 @@ final class Search: ObservableObject {
     case "page":
       guard let id = r.page, id == selected else { return }
       page = Page(id: id, state: r.state ?? "none", dir: r.dir, rev: r.rev ?? 0, note: r.note ?? "", title: r.title)
-    case "news": news = r.count ?? 0
+    case "news": news = r.count ?? 0; joined = r.server ?? 0
     case "working":
       working = r.tabs ?? [:]
       let n = r.total ?? 0, outside = r.outside ?? 0
@@ -373,7 +377,7 @@ final class Search: ObservableObject {
   // list and a group counts as all that is in it; ↩ then starts Claude with them.
   func pick() {
     let ids = marked.isEmpty ? [selected].compactMap { $0 } : marked, found = ids.compactMap { seen[$0] }
-    guard !leaving, asked.isEmpty, !found.isEmpty, removing.isDisjoint(with: ids), mode != .frames else { NSSound.beep(); return }
+    guard !leaving, asked.isEmpty, !found.isEmpty, removing.isDisjoint(with: ids), !mode.ours else { NSSound.beep(); return }
     problem = ""; goWhenReady = false; markWhenReady = false; marked = []
     for row in found {
       if let at = scope.firstIndex(where: { $0.id == row.id && $0.mode == mode }) { scope.remove(at: at) }
@@ -405,7 +409,7 @@ final class Search: ObservableObject {
     guard mode == .tabs || mode == .past || mode.wide else { return false }
     let ids = marked.isEmpty || !asked.isEmpty ? [selected].compactMap { $0 } : marked, picked = ids.compactMap { seen[$0] }
     func no(_ why: String = "") -> Bool { problem = why; NSSound.beep(); return true }
-    guard let service, !leaving, !picked.isEmpty, removing.isDisjoint(with: ids), !picked.contains(where: { $0.kind == "back" || $0.kind == "server" }) else { return no() }
+    guard let service, !leaving, !picked.isEmpty, removing.isDisjoint(with: ids), !picked.contains(where: { $0.kind == "back" || $0.kind == "server" && mode == .frames || $0.away == nil && mode == .server }) else { return no() }
     if !scope.isEmpty { return no("esc first: you are picking what to start from") }
     problem = ""; goWhenReady = false; markWhenReady = false
     if mode == .artifacts, let group { service.send(["ungroup": ids, "name": group]); return true }
@@ -414,7 +418,7 @@ final class Search: ObservableObject {
     let open = picked.filter { $0.open == true }.count
     if open > 0 { return no(ids.count == 1 ? "it is still open; close its tab first" : "\(open) of them still open; close the tabs first") }
     if asked.count + ids.count > 1, (asked + ids).contains(where: { seen[$0]?.group == true }) { return no("a group is deleted on its own") }
-    asked += ids; sharedToo = false
+    asked = mode == .server ? ids : asked + ids; sharedToo = false // each of these is another thing, so one at a time
     return true
   }
   private func keep() { if !asked.isEmpty { asked = []; problem = "" } }
@@ -438,6 +442,7 @@ final class Search: ObservableObject {
     case .frames:
       if n > 1 { return ("remove these \(n) from this computer", "sessions and files stay") }
       return one?.kind == "letter" ? ("remove this letter", "only here") : ("remove “\(title)” from this computer", one?.mine == true ? "sessions and files stay" : "who made it still has it")
+    case .server: return ("\(one?.away ?? "remove") “\(title)”", one?.means ?? "")
     default:
       if one?.group == true { return ("delete the group “\(title)”", "its artifacts stay") }
       return (n == 1 ? "delete “\(title)” for good" : "delete \(n) artifacts for good", sharedToo ? "for everyone" : n == 1 ? "its link stops working" : "their links stop working")
@@ -449,6 +454,7 @@ final class Search: ObservableObject {
     guard mode == .tabs || mode == .past || mode.wide, !leaving else { NSSound.beep(); return }
     if !scope.isEmpty { pick(); return }
     if !asked.isEmpty || mode == .past { _ = remove(); return } // nothing to group here: pick to delete
+    if mode == .server { NSSound.beep(); return }
     problem = ""
     if mode == .frames { compare(); return }
     if marked.isEmpty {
@@ -491,9 +497,9 @@ final class Search: ObservableObject {
     if busy && !moved && query > 0 && !text.isEmpty { goWhenReady = true; ask(now: true); return }
     go(rows.first { $0.id == selected })
   }
-  // ⌘C in the codebases: the folder's path, and in the artifacts the link, ready to paste. False: copy the selected text.
+  // ⌘C in the codebases: the folder's path, in the artifacts the link, and for the server its address or your words, ready to paste. False: copy the selected text.
   func copyPath() -> Bool {
-    guard let path = mode == .code ? selected : mode == .artifacts ? rows.first(where: { $0.id == selected })?.link : nil else { return false }
+    guard let path = mode == .code ? selected : mode == .artifacts || mode == .server ? rows.first(where: { $0.id == selected })?.link : nil else { return false }
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(path, forType: .string)
     close()
@@ -507,6 +513,7 @@ final class Search: ObservableObject {
     keep()
     if row.group == true { showGroup(row.title); return }
     if let why = row.blocked { note = why; NSSound.beep(); return }
+    if row.stays == true { problem = ""; service?.send(["act": row.id, "mode": mode.rawValue]); return }
     leave(["go": row.id, "mode": mode.rawValue])
   }
   // ⌘R goes back to the session that made the highlighted artifact: to its tab, or it goes on in a new one.
@@ -542,7 +549,7 @@ struct SearchField: NSViewRepresentable {
   func updateNSView(_ f: NSTextField, context: Context) {
     let composing = (f.currentEditor() as? NSTextView)?.hasMarkedText() ?? false
     if !composing && f.stringValue != search.text { f.stringValue = search.text }
-    let hint = [Mode.tabs: "Which tab? Say what it was about", .past: "Which session? Say what it was about", .code: "Which codebase? Name or port", .groups: "Which group?", .artifacts: search.group == nil ? "Which artifact?" : "Which one in this group?", .frames: "Which frame? Say what it is for"][search.mode]!
+    let hint = [Mode.tabs: "Which tab? Say what it was about", .past: "Which one? Say what it was about", .code: "Which codebase? Name or port", .groups: "Which group?", .artifacts: search.group == nil ? "Which artifact?" : "Which one in this group?", .frames: "Which frame? Say what it is for", .server: "Who? Or paste an invitation"][search.mode]!
     // while there is text the field's editor keeps the placeholder it started with, so it is set when the text is gone
     guard search.text.isEmpty, context.coordinator.hint != hint else { return }
     context.coordinator.hint = hint
@@ -638,7 +645,7 @@ struct PanelView: View {
   @ObservedObject var search: Search
   var hints: [(keys: String, label: String)] {
     let common = [(keys: "↔", label: "switch list"), (keys: "esc", label: !search.text.isEmpty ? "clear" : search.group != nil ? "all artifacts" : "close")]
-    if let ask = search.question { return [(keys: "↩", label: ask.does)] + (search.askedGroup ? [] : [(keys: "⌘⌫", label: "select more")]) + [(keys: "esc", label: search.text.isEmpty ? "keep" : "clear search")] }
+    if let ask = search.question { return [(keys: "↩", label: ask.does)] + (search.askedGroup || search.mode == .server ? [] : [(keys: "⌘⌫", label: "select more")]) + [(keys: "esc", label: search.text.isEmpty ? "keep" : "clear search")] }
     let n = search.scope.count
     if n > 0 { return [(keys: "↩", label: "start Claude with \(n == 1 ? "this" : "these \(n)")"), (keys: "⌘S", label: "add or drop"), (keys: "↔", label: "switch list"), (keys: "esc", label: search.text.isEmpty ? "drop all" : "clear search")] }
     let scope = [(keys: "⌘S", label: "start from")], frame = search.highlighted?.session == true ? [(keys: "⌘M", label: "make a frame")] : []
@@ -658,6 +665,9 @@ struct PanelView: View {
       if n == 0 { return [(keys: "↩", label: "go"), (keys: "⇥", label: "mark")] + (name.isEmpty ? [] : [(keys: "⌘↩", label: "group")]) + [shut] + scope + frame + common }
       if name.isEmpty { return [(keys: "⌘↩", label: "move \(n) to \(n == 1 ? "its" : "their") own window (no search, so no group)"), unmark, shut] }
       return [(keys: "⌘↩", label: "group \(n) as \(short(name))"), unmark, shut]
+    case .server:
+      let row = search.highlighted, does = row?.does ?? ""
+      return (does.isEmpty ? [] : [(keys: "↩", label: does)]) + (row?.link == nil ? [] : [(keys: "⌘C", label: row?.kind == "you" ? "copy your words" : "copy the address")]) + (row?.away == nil ? [] : [(keys: "⌘⌫", label: row!.away!)]) + (row == nil ? [] : [(keys: "⌘↓", label: "scroll")]) + common
     case .frames:
       let n = search.marked.count, mark = (keys: "⇥", label: n > 0 ? "mark or unmark" : "mark"), away = (keys: "⌘⌫", label: "remove\(count)"), new = (keys: "⌘M", label: "new from this tab")
       if n > 0 { return [(keys: "⌘↩", label: n == 2 ? "compare the two" : n == 1 ? "compare with this one" : "two can be compared"), mark, away] }
@@ -673,7 +683,7 @@ struct PanelView: View {
   func tab(_ name: String, _ mode: Mode, new: Int = 0) -> some View {
     let on = search.mode == mode
     return (Text(name) + Text(new > 0 ? " \(new)" : "").foregroundStyle(Color.start)).font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundStyle(on ? Color.ink : Color.faint).fixedSize()
-      .padding(.horizontal, 9).padding(.vertical, 5)
+      .padding(.horizontal, 8).padding(.vertical, 5)
       .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(on ? 0.13 : 0)))
       .contentShape(Rectangle()).onTapGesture { search.show(mode) }
       .accessibilityLabel(new > 0 ? "\(name), \(new) new" : name)
@@ -690,7 +700,7 @@ struct PanelView: View {
             .frame(maxWidth: 260).fixedSize(horizontal: true, vertical: false)
         }
         SearchField(search: search).frame(height: 24)
-        HStack(spacing: 2) { tab("Open tabs", .tabs); tab("Past sessions", .past); tab("Codebases", .code); tab("Groups", .groups); tab("Frames", .frames, new: search.news); tab("Artifacts", .artifacts) }
+        HStack(spacing: 2) { tab("Open tabs", .tabs); tab("Past sessions", .past); tab("Codebases", .code); tab("Groups", .groups); tab("Frames", .frames, new: search.news); tab("Server", .server, new: search.joined); tab("Artifacts", .artifacts) }
       }
       .padding(.horizontal, 22).frame(height: 60)
 
@@ -878,7 +888,7 @@ struct PageView: View {
   }
   var body: some View {
     let row = search.rows.first { $0.id == search.selected }, page = search.page?.id == search.selected ? search.page : nil
-    let ready = page?.state == "ready", ours = search.mode == .frames
+    let ready = page?.state == "ready", ours = search.mode.ours
     VStack(alignment: .leading, spacing: 8) {
       HStack(alignment: .firstTextBaseline, spacing: 10) {
         Text(page?.title ?? row?.title ?? "").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.ink)

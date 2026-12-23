@@ -358,7 +358,7 @@ A project of yours that is called `frame` is found by its port or its folder.
 
 ### In the panel
 
-Frames are the list between groups and artifacts. What is in the highlighted one, and what is different on your computer, stands beside it.
+Frames are the list after the groups. What is in the highlighted one, and what is different on your computer, stands beside it.
 
 | Key | On a frame |
 | --- | --- |
@@ -368,11 +368,24 @@ Frames are the list between groups and artifacts. What is in the highlighted one
 | `⌘↩` | Compares the marked frame with the highlighted one, or two marked ones |
 | `⌘⌫` | Removes it from this computer, after it has asked |
 
-Letters stand at the top, `↩` opens one to read and answer it. After you went into a frame, the first row leads back to where you were. A question stays in the list until you have answered or removed it. In a letter with a question about one of your frames, `Ctrl+F` asks it there: a copy of your session reads the letter, answers here and sends nothing. The number behind the name of the list says how many frames and letters are new, and who has come with an invitation of yours. While the panel is open it asks the server for them once a minute, and it asks nobody when you have no account.
+Letters stand at the top, `↩` opens one to read and answer it. After you went into a frame, the first row leads back to where you were. A question stays in the list until you have answered or removed it. In a letter with a question about one of your frames, `Ctrl+F` asks it there: a copy of your session reads the letter, answers here and sends nothing. The number behind the name of the list says how many frames and letters are new. While the panel is open it asks the server for them once a minute, and it asks nobody when you have no account.
 
-The last row is **Sharing**, as soon as you have a frame. It says how far you are: a server, your account on it, somebody to share with. `↩` does what comes next, in a new tab: it starts a server on this computer, starts yours again when it is off, makes your account, logs you in, or makes a link for one person. The page beside it has the command before you press anything, whom you have added, and your words. When somebody has taken your invitation, the row says so until you have looked at it, or for a day.
+### The list Server
 
-An invitation from somebody else goes into the search of this list: paste the link, or the whole command with it. The list then has one row, which says who invites you and to which server, and `↩` makes your account in a new tab. The passphrase is typed there and not in the panel. No model is asked about what you have pasted, because whoever has the link can use it.
+Everything about sharing that is not a frame or a letter. What needs a passphrase or a text of yours happens in a new tab, with the same command as in a terminal. The rest happens in the panel, which stays open.
+
+| Row | It says | `↩` | `⌘⌫`, after it has asked |
+| --- | --- | --- | --- |
+| The server | its address, whether it is yours and answers, and what is missing | what comes next: starts one on this computer, starts yours again, makes your account, logs you in | stops it, when it runs here. With `--data` all of it is there when it starts again |
+| You | frames, room and computers there | | |
+| Invite somebody | how many links nobody has used yet | makes a link for one person and copies it | |
+| A person | how sure it is that it is them, new letters, what they have of yours and you of theirs | writes to them. When you have not compared the words yet: does that | shuts them out: nothing of theirs comes in, and they are not told |
+| Somebody you have not added | how many things of theirs are closed | shows their words, and asks whether to add them | shuts them out |
+| A frame that is shared | with whom, or from whom | shares yours with more, shows you that of someone else | takes yours back |
+
+`⌘C` copies the address of the server, and on your own row your words. Typing searches the names, and what is written in the rows. The number behind the name of the list says who has come with a link of yours, and who has written without being added; a person who has just come is marked until you have looked, or for a day. A server that somebody has stopped in another way is only seen as not answering.
+
+An invitation from somebody else goes into the search of this list or of Frames: paste the link, or the whole command with it. The list then has one row, which says who invites you and to which server, and `↩` makes your account in a new tab. The passphrase is typed there and not in the panel. No model is asked about what you have pasted, because whoever has the link can use it.
 
 ### What is in a frame
 
