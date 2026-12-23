@@ -675,16 +675,6 @@ namespace Fiindz {
         Thread.Sleep(100);
       }
     }
-    // It was on the screen before. A window that comes by itself is not always let to the front, or loses it at once and then hides: so it is asked
-    // again until it has stayed for a moment. To be asked twice does not close it, as the key would
-    static readonly IntPtr Come = (IntPtr)2;
-    static void Again() {
-      for (var i = 0; i < 3; i++) {
-        var at = Running(); var stays = 0; uint its, front; Win32.GetWindowThreadProcessId(at, out its); Win32.PostMessageW(at, 0x312, Come, IntPtr.Zero);
-        for (var n = 0; n < 50 && stays < 8; n++) { Thread.Sleep(50); Win32.GetWindowThreadProcessId(Win32.GetForegroundWindow(), out front); if (front == its) stays++; else if (stays > 0) break; }
-        if (stays == 8) return;
-      }
-    }
     static bool Shown(IntPtr at) { // is a window of that panel on the screen?
       uint pid; Win32.GetWindowThreadProcessId(at, out pid); var open = false;
       Win32.EnumWindows((h, l) => { uint its; Win32.GetWindowThreadProcessId(h, out its); open |= its == pid && Win32.IsWindowVisible(h); return !open; }, IntPtr.Zero); return open;
@@ -724,7 +714,7 @@ namespace Fiindz {
           string line; using (var k = Registry.CurrentUser.OpenSubKey(SignIn)) line = k == null ? null : k.GetValue(Name) as string; if (line == null) return null;
           var dir = Path.GetDirectoryName(line.Split('"')[1]); string[] was; try { was = File.ReadAllLines(Notes(dir)); } catch (IOException) { return null; } if (was.Length != 3) return null;
           if (dir.Equals(Here, StringComparison.OrdinalIgnoreCase) || !was[1].Equals(a[1], StringComparison.OrdinalIgnoreCase) || Raised()) return dir;
-          var open = Stop(); Start(was[0], was[1], was[2]); if (open) Again();
+          var open = Stop(); Start(was[0], was[1], was[2]); if (open) Win32.PostMessageW(Running(), 0x312, Come, IntPtr.Zero);
           return Here;
         }
         default: throw new Problem("unknown command " + a[0]);
@@ -783,7 +773,7 @@ namespace Fiindz {
         var again = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) }; again.Tick += (s, e) => { if (!listen()) return; again.Stop(); Win32.SetWindowTextW(ears.Handle, Name + "|" + hotkey.name + "|"); }; again.Start();
       }
       ears.AddHook((IntPtr h, int what, IntPtr w, IntPtr l, ref bool handled) => {
-        if (what == 0x312) { handled = true; if (!window.IsVisible) Show(); else if (w != Come) Hide(true); else if (Win32.GetForegroundWindow() != handle) { Terminal.Front(handle); Keyboard.Focus(field); } } else if (what == 0x10 || what == 0x16 && w != IntPtr.Zero) { handled = true; Hide(true); app.Shutdown(); } // the key; to stop; Windows ends
+        if (what == 0x312) { handled = true; if (window.IsVisible) Hide(true); else { if (w == Come) comes = DateTime.UtcNow.AddSeconds(1.5); Show(); } } else if (what == 0x10 || what == 0x16 && w != IntPtr.Zero) { handled = true; Hide(true); app.Shutdown(); } // the key; to stop; Windows ends
         return IntPtr.Zero;
       });
       News.Start(node, script);
@@ -803,11 +793,11 @@ namespace Fiindz {
         if (what == 0x112 && (w.ToInt64() & 0xFFF0) == 0xF100) handled = true; // letting go of Alt would open the window menu, and that takes the next key
         else if (what == 8 && Win32.IsChild(handle, w)) window.Dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(Keep));
         else if (what >= 0x200 && what <= 0x20E && pages != null) handled = pages.Mouse(what, w);
-        else if (what == 0xFF) { if (Win32.Pressed(l) && !Win32.Over(handle)) beside = true; if (DateTime.UtcNow > search.coming) Win32.Listen(IntPtr.Zero); }
+        else if (what == 0xFF) { if (Win32.Pressed(l) && !Win32.Over(handle)) beside = true; if (DateTime.UtcNow > search.coming && DateTime.UtcNow > comes) Win32.Listen(IntPtr.Zero); }
         return IntPtr.Zero;
       });
       window.Closing += (s, e) => { e.Cancel = true; Hide(true); };
-      window.Deactivated += (s, e) => { var now = DateTime.UtcNow; if (now < held || now < search.coming) Back(); else Hide(false); };
+      window.Deactivated += (s, e) => { var now = DateTime.UtcNow; if (now < held || now < search.coming || now < comes) Back(); else Hide(false); };
       // Chinese, Japanese and Korean input takes some keys first (the arrows too): they are for a word only while there is one
       // When there is much to do, Windows hands over a key before the letter of the key before it. WPF takes that letter for one of the second key,
       // and drops it when the box has used that key itself, such as a space. So the letters that wait come first
@@ -953,12 +943,14 @@ namespace Fiindz {
       held = on ? DateTime.MaxValue : DateTime.UtcNow.AddSeconds(.7); Win32.LockSetForegroundWindow(1); if (on) return;
       var end = new DispatcherTimer { Interval = TimeSpan.FromSeconds(.7) }; end.Tick += (s, e) => { end.Stop(); if (DateTime.UtcNow >= held) Win32.LockSetForegroundWindow(2); }; end.Start();
     }
+    // After an update it comes back by itself, without a key. Another program can take the front from such a window at once: then it comes again
+    static readonly IntPtr Come = (IntPtr)2; static DateTime comes;
     static bool beside; // somebody has clicked beside the panel since it was opened
     static void Back() {
       var left = 10; var soon = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) }; soon.Tick += (s, e) => {
         var front = Win32.GetForegroundWindow(); if (front == IntPtr.Zero && --left > 0) return; // it is on its way
         soon.Stop(); if (!window.IsVisible || front == handle) return;
-        if (!beside && Win32.Class(front) == "CASCADIA_HOSTING_WINDOW_CLASS") { if (DateTime.UtcNow >= held) before = front; Win32.LockSetForegroundWindow(2); Terminal.Front(handle); Keyboard.Focus(field); } else Hide(false); // that was a click, or it is another program
+        if (!beside && (DateTime.UtcNow < comes || Win32.Class(front) == "CASCADIA_HOSTING_WINDOW_CLASS")) { if (DateTime.UtcNow >= held) before = front; Win32.LockSetForegroundWindow(2); Terminal.Front(handle); Keyboard.Focus(field); } else Hide(false); // that was a click, or it is another program
       }; soon.Start();
     }
 
@@ -975,7 +967,7 @@ namespace Fiindz {
       News.Close();
       // the tab that was chosen last can come to the front right now, or wait behind the panel from here on
       if (!window.IsVisible) { before = IntPtr.Zero; up = true; Interlocked.CompareExchange(ref before, Win32.GetForegroundWindow(), IntPtr.Zero); }
-      failed = null; ctrl = 0; beside = false; if (DateTime.UtcNow < search.coming) Win32.Listen(handle); Place(); window.Show(); Place();
+      failed = null; ctrl = 0; beside = false; if (DateTime.UtcNow < search.coming || DateTime.UtcNow < comes) Win32.Listen(handle); Place(); window.Show(); Place();
       window.Activate(); Win32.SetForegroundWindow(handle); if (Win32.GetForegroundWindow() != handle) Terminal.Front(handle); held = DateTime.MinValue; composing = false; field.Text = known = ""; Keyboard.Focus(field);
       search.Open();
     }

@@ -159,6 +159,12 @@ test('the link of an artifact finds the open tab and the group it was made in', 
   assert.deepEqual((await ask('tty', link(1))).map((x) => [x.title, x.fits]), [['Change the roadmap', true], ['', false]]); assert.deepEqual((await ask('tty', link(2))).map((x) => x.fits), [false, false]);
   assert.deepEqual((await ask('group', link(1))).map((x) => [x.name, x.fits]), [['spring', true], ['other', false]]);
 });
+test('what is wrong with the artifacts is said in their list, and not in the one that is on the screen by then', onMac, async (t) => {
+  makeUp(); madeUpTerminal(); const list = path.join(home, '.cache/fiindz/artifacts'); rmSync(list, { recursive: true, force: true }); write('stubs/claude', '#!/bin/sh\nsleep 1\necho "Please run /login" >&2\nexit 1\n');
+  const { send, rows, until, said, end } = service(t), wrong = () => said.filter((m) => m.type === 'error').map((m) => m.note);
+  send({ id: 1, q: '', mode: 'artifacts' }); send({ id: 2, q: '', mode: 'groups' }); await rows(2); await new Promise((done) => setTimeout(done, 2500)); assert.deepEqual(wrong(), []);
+  send({ id: 3, q: '', mode: 'artifacts' }); await until((m) => m.type === 'error'); assert.deepEqual(wrong(), ['sign in to Claude Code first: claude, then /login']); await end(); makeUp();
+});
 test('the panel takes a link in every list, also while the sessions are still being read', onMac, async (t) => {
   makeUp(0); madeUpTerminal(2); write('stubs/claude', `#!/bin/sh\nexec "${process.execPath}" "${fileURLToPath(new URL('windows/claude.mjs', import.meta.url))}" "$@"\n`); // its list of artifacts is there first
   const { send, rows, until, end } = service(t);
@@ -236,7 +242,7 @@ test('busy: the sessions that Claude works in now', { skip: WINDOWS && 'done in 
   t.after(() => [works, waits].forEach((p) => { p.kill(); rmSync(file(p), { force: true }); }));
   for (const [p, name, status] of [[works, 'Fix the laces', 'busy'], [waits, 'Change the roadmap', 'idle']]) write(`.claude/sessions/${p.pid}.json`, JSON.stringify({ sessionId: uuid('c'), name, cwd: shop, kind: 'interactive', entrypoint: 'cli', status, statusUpdatedAt: Date.now() - 65000 }));
   const { open, working } = JSON.parse((await run('busy', '--json')).out); assert.deepEqual([open, working.map((s) => [s.pid, s.title, s.cwd])], [2, [[works.pid, 'Fix the laces', shop]]]);
-  const { out } = await run('busy'); assert.match(out, /Fix the laces .* 6\ds/); assert.match(out, /1 of 2 open Claude sessions working/); assert.doesNotMatch(out, /roadmap/);
+  const { out } = await run('busy'); assert.match(out, /Fix the laces .* [6-9]\ds/); /* 65 at first, and a slow computer needs a while to say it */ assert.match(out, /1 of 2 open Claude sessions working/); assert.doesNotMatch(out, /roadmap/);
 });
 test('a server that runs is found by its port, listed and stopped', { timeout: 60000 }, async (t) => {
   const child = spawn(process.execPath, ['-e', "require('http').createServer((q, r) => r.end('ok')).listen(45673, '127.0.0.1', () => console.log('up'))"], { cwd: shop });

@@ -50,7 +50,8 @@ const see = async (what, test, seconds = 20) => {
 };
 const gone = () => until('the panel to close', async () => !(await look()), 10);
 const open = async () => { if (await look()) { await press('esc', 'esc', 'esc', 'esc'); await gone(); } if (!WINDOWS) await stage.toTerminal(); await press('panel'); return see('open', (p) => p.rows.length || p.note); };
-const toList = (name) => async () => { const opened = await open(); for (let i = 0; i < 8 && !(await look()).list?.startsWith(name); i++) await press('right'); return { opened, ...(await see(`the list ${name}`, (p) => p.list?.split(', ')[0] === name)) }; };
+// Each key is seen before the next one: on a slow computer the list of before is still there for a moment, and one key too many goes past the list
+const toList = (name) => async () => { const opened = await open(); for (let i = 0, at = opened.list; i < 8 && at?.split(', ')[0] !== name; i++) { await press('right'); at = (await until(`another list than ${at}`, async () => { const p = await look(); return p?.list && p.list.split(', ')[0] !== at.split(', ')[0] && p; })).list; } return { opened, ...(await see(`the list ${name}`, (p) => p.list?.split(', ')[0] === name)) }; };
 const toFrames = toList('Frames'), toInbox = toList('Inbox'), toServer = toList('Server');
 const choose = async (what, test) => { for (let i = 0; i < 12 && !test((await look()).row || {}); i++) await press('down'); return see(what, (p) => p.row && test(p.row)); };
 // What the page beside the list says

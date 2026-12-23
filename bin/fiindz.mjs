@@ -2485,7 +2485,7 @@ async function serveTty(ctx) {
   }).catch((e) => { emit({ type: 'error', note: e.message }); process.exit(1); });
 
   const stopped = new AbortController(); // the runs of claude end with the panel
-  const art = artifactReader(stopped.signal, emit, () => { if (last.mode === 'artifacts') answer(last); });
+  const art = artifactReader(stopped.signal, emit, (nothing) => { if (last.mode !== 'artifacts') return; if (nothing) emit({ type: 'error', note: nothing }); else answer(last); }); // another list may be on the screen by now
   let last = {};
   // What was confirmed is finished, also when the panel is closed meanwhile.
   let removing = Promise.resolve();
@@ -2777,12 +2777,13 @@ function artifactReader(signal, emit, changed) {
     show(id) { shown = id; tell(); clearTimeout(wait); wait = setTimeout(urge, SERVE_PAUSE); },
     refresh() {
       if (listing) return;
-      if (Date.now() - cache.at < LIST_AGE) { fill(); return; }
+      const none = () => changed(problem || 'no artifacts in this account');
+      if (Date.now() - cache.at < LIST_AGE) { if (cache.items.length) fill(); else none(); return; }
       problem = '';
       listing = listArtifacts(ARTIFACT_DIR, { signal }).then(() => reload(), (e) => { problem = e.message; }).then(() => {
         listing = null;
         if (signal.aborted) return;
-        if (!cache.items.length) { emit({ type: 'error', note: problem || 'no artifacts in this account' }); return; }
+        if (!cache.items.length) { none(); return; }
         changed(); tell(); fill();
       });
     },
