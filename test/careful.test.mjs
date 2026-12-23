@@ -7,7 +7,7 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { quoted, word } from '../lib/frame/text.mjs';
+import { alone, quoted, word } from '../lib/frame/text.mjs';
 import { runInNewTab, shq } from '../lib/tty.mjs';
 import { inTerminal } from './terminal.mjs';
 
@@ -95,6 +95,23 @@ test('twelve changes of the settings at once are all in the file', async () => {
   assert.deepEqual(all.filter((r) => r.code), []); assert.deepEqual(settings().aliases, Object.fromEntries(dirs.map((d, i) => [d, `Name ${i}`]))); assert.equal(settings().ai, false);
   assert.match((await run('--alias', path.join(home, 'nowhere'), 'x')).err, /no such folder/); await Promise.all(dirs.map((d) => run('--alias', d))); assert.deepEqual(settings().aliases, {});
   assert.deepEqual(readdirSync(path.dirname(CONFIG)), ['config.json'], 'and nothing is left beside it');
+});
+test('two programs never change one file at once, also when the one before ends just then or was stopped in the middle', async () => {
+  const file = path.join(home, 'shared.json'), lock = `${file}.lock`, real = process.kill, asked = [];
+  writeFileSync(lock, '999999'); let other = false;
+  process.kill = (pid, signal) => { // while it is looked for, 999999 ends, and another program has the file at once
+    asked.push(pid); if (pid === 999999) { writeFileSync(lock, String(process.ppid)); other = true; throw Object.assign(new Error('no such process'), { code: 'ESRCH' }); }
+    if (asked.filter((p) => p === process.ppid).length > 2) { rmSync(lock, { force: true }); other = false; } return real.call(process, pid, signal);
+  };
+  try { alone(file, () => assert.equal(other, false, 'the other one was still at it')); } finally { process.kill = real; }
+  assert.ok(asked.includes(process.ppid), 'it has waited for the other one'); assert.equal(existsSync(lock), false);
+  const one = `const { alone } = await import(${JSON.stringify(lib('frame/text'))}), fs = await import('node:fs'), f = process.argv[1]; while (Date.now() < +process.argv[2]); alone(f, () => fs.writeFileSync(f, String(+fs.readFileSync(f, 'utf8') + 1))); process.exit()`;
+  for (let i = 0; i < 6; i++) {
+    writeFileSync(file, '0'); writeFileSync(lock, '999999'); const at = Date.now() + 700;
+    await Promise.all(Array.from({ length: 10 }, () => new Promise((done) => { spawn(process.execPath, ['--input-type=module', '-e', one, file, at], { stdio: 'ignore' }).on('close', done); })));
+    assert.equal(readFileSync(file, 'utf8'), '10');
+  }
+  assert.deepEqual(readdirSync(home).filter((n) => n.startsWith('shared.json')), ['shared.json'], 'and nothing is left beside it'); rmSync(file);
 });
 test('a setting of the wrong kind is said and left out, and one text where a list belongs is a list of one', async () => {
   const before = settings(), dir = path.join(home, 'elsewhere', 'kiosk'); write('elsewhere/kiosk/package.json', '{"name":"kiosk"}');
