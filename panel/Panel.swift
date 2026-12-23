@@ -982,7 +982,8 @@ struct PageView: View {
     let ready = page?.state == "ready", ours = search.mode.ours
     VStack(alignment: .leading, spacing: 8) {
       HStack(alignment: .firstTextBaseline, spacing: 10) {
-        Text(page?.title ?? row?.title ?? "").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.ink)
+        // no text where there is nothing to say: under accessibilityHidden(false) an empty one is read out, as something at the corner of the screen
+        if let title = page?.title ?? row?.title, !title.isEmpty { Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.ink) }
         Spacer(minLength: 8)
         if ready, let note = page?.note, !note.isEmpty { Text(note).fixedSize() }
         if let from = row?.from {
@@ -996,12 +997,12 @@ struct PageView: View {
         RoundedRectangle(cornerRadius: 8).fill(ours ? Pages.ground : Color.white.opacity(0.05))
         Web(pages: search.pages, page: page, ours: ours, blank: row == nil || page != nil).clipShape(RoundedRectangle(cornerRadius: 8)).opacity(search.asking == nil && (ready || (ours && row != nil)) ? 1 : 0)
         if row?.group == true || (row == nil && !search.about.isEmpty) {
-          Text(row == nil ? search.about : page?.note ?? "").font(.system(size: 14)).lineSpacing(9).foregroundStyle(Color.ink.opacity(0.8))
+          Text(row == nil ? search.about : page?.note ?? " ").font(.system(size: 14)).lineSpacing(9).foregroundStyle(Color.ink.opacity(0.8))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(28)
         } else if !ready, let row, !ours || page != nil {
           VStack(spacing: 10) {
             if !row.now.isEmpty, row.now != "not read yet" { Text(row.now).font(.system(size: 13)).foregroundStyle(Color.ink.opacity(0.75)).multilineTextAlignment(.center) }
-            Text(page?.note ?? "").font(.system(size: 12, design: .monospaced)).foregroundStyle(page?.state == "loading" ? Color.accent : Color.faint).multilineTextAlignment(.center)
+            if let note = page?.note, !note.isEmpty { Text(note).font(.system(size: 12, design: .monospaced)).foregroundStyle(page?.state == "loading" ? Color.accent : Color.faint).multilineTextAlignment(.center) }
           }
           .frame(maxWidth: 460)
         }

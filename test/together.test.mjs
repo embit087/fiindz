@@ -39,7 +39,7 @@ async function look() {
   const rows = p.rows.map((r) => ({ title: r.name.split(', ')[0], name: r.name, on: WINDOWS ? /highlighted/.test(r.status) : r.on, marked: WINDOWS ? /marked/.test(r.status) : r.sign === '✓' }));
   const does = Object.fromEntries(Object.entries(SIGNS).map(([k, sign]) => [k, p.keys.find((l) => l.startsWith(`${sign} `))?.slice(sign.length + 1)]));
   const [title, ...notes] = WINDOWS ? [p.pagetitle, p.pagenote] : p.page;
-  return { list: p.list, lists: p.lists, text: p.text, note: p.note, about: flat(WINDOWS ? p.titles : p.page.join(' ')), rows, row: rows.find((r) => r.on), does, page: { title, notes }, cut: p.cut || [] };
+  return { list: p.list, lists: p.lists, text: p.text, note: p.note, about: flat(WINDOWS ? p.titles : p.page.join(' ')), rows, row: rows.find((r) => r.on), does, page: { title, notes }, cut: p.cut || [], asks: WINDOWS ? (p.askingtitle ? flat([p.askingtitle, ...p.keys].join(' ')) : '') : /^(Start|Start your) .*server.*\?$/.test(p.page[0]) ? flat(p.page.join(' ')) : '' };
 }
 // Reading it takes a moment, and while it changes one half can be new and the other old. So it has to say the same twice
 const see = async (what, test, seconds = 20) => {
@@ -51,7 +51,7 @@ const see = async (what, test, seconds = 20) => {
 const gone = () => until('the panel to close', async () => !(await look()), 10);
 const open = async () => { if (await look()) { await press('esc', 'esc', 'esc', 'esc'); await gone(); } if (!WINDOWS) await stage.toTerminal(); await press('panel'); return see('open', (p) => p.rows.length || p.note); };
 const toList = (name) => async () => { const opened = await open(); for (let i = 0; i < 8 && !(await look()).list?.startsWith(name); i++) await press('right'); return { opened, ...(await see(`the list ${name}`, (p) => p.list?.split(', ')[0] === name)) }; };
-const toFrames = toList('Frames'), toInbox = toList('Inbox');
+const toFrames = toList('Frames'), toInbox = toList('Inbox'), toServer = toList('Server');
 const choose = async (what, test) => { for (let i = 0; i < 12 && !test((await look()).row || {}); i++) await press('down'); return see(what, (p) => p.row && test(p.row)); };
 // What the page beside the list says
 const beside = async (what, ...words) => {
@@ -213,7 +213,17 @@ test('Claude Code starts the server of the frames that it can ask itself', { tim
   await prompt(dirs.ada); await line('claude mcp add fiindz -- fiindz frame mcp'); await screen(/Added stdio MCP server fiindz/); await line('claude mcp list'); await screen(/fiindz: fiindz frame mcp - \S+ Connected/); await shot('frames-22-mcp');
 });
 
+test('before a server starts, a window says what it opens and to whom: Esc leaves it off, and Enter starts it', { timeout: 240000 }, async () => {
+  ok(await ada.run(['data', 'share', `~/${FILE}`, 'ben', '--yes'])); await net.stop();
+  const on = () => fetch(net.url, { signal: AbortSignal.timeout(2000) }).then(() => true, () => false), off = (r) => /your server is off/.test(r.name); assert.equal(await on(), false);
+  await toServer(); await see('it is off', (p) => p.rows.some(off), 40); assert.equal((await choose('my server', off)).does.enter, 'start it again');
+  await press('enter'); let p = await see('what it opens', (x) => x.asks);
+  for (const words of ['Start your server again?', 'Only this computer reaches it.', 'Data that others can read', path.basename(FILE), 'ben', 'Keys in its .env', 'None.']) assert.ok(p.asks.includes(words), `${words}: ${p.asks}`);
+  await shot('frames-23-before-it-starts'); await press('esc'); await see('the list again', (x) => !x.asks && x.rows.some(off)); assert.equal(await on(), false, 'Esc has started nothing');
+  await press('enter'); await see('it asks again', (x) => x.asks); await sleep(500); await enters(); await until('the server is there again', on, 60); await screen(/a server on http:/); await shot('frames-24-started');
+});
+
 test('logged out, the frames stay and nothing new comes', { timeout: 120000 }, async () => {
-  await prompt(dirs.ada); await line('fiindz frame logout'); await until('logged out', async () => (await ada.run(['me'])).code !== 0); await shot('frames-23-out');
+  await prompt(dirs.ada); await line('fiindz frame logout'); await until('logged out', async () => (await ada.run(['me'])).code !== 0); await shot('frames-25-out');
   assert.ok(!existsSync(path.join(KEPT, 'account.json'))); const p = await toFrames(); assert.ok(p.rows.some(yours)); await press('esc'); await gone();
 });
