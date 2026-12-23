@@ -30,6 +30,7 @@ const LISTS = {
   groups: { name: 'Groups', ask: 'Which group?', hints: [['↩', 'show only this group']], rows: [
     { ...tab('release', '', '6h ago', 'Release notes 2.4, Dark mode for settings', 'docs version'), of: ['Release notes 2.4', 'Dark mode for settings'] }, { ...tab('database', '', '1d ago', 'Postgres upgrade plan, Rename billing tables', 'postgres migration'), of: ['Postgres upgrade plan', 'Rename billing tables'] }] },
   frames: { name: 'Frames', ask: 'Which frame? Say what it is for', hints: [], rows: FRAMES.map((r) => ({ did: [], ...r })) }, // site/frames.js
+  server: { name: 'Server', ask: 'Who? Or paste an invitation', hints: [], rows: SERVER }, // site/server.js
   artifacts: { name: 'Artifacts', ask: 'Which artifact?', hints: [['↩', 'open in the browser'], ['⌘C', 'copy link'], ['⌘↓', 'scroll']], rows: [
     by('Why staging went down', tab('System architecture', '', '2h ago', 'Every service, store and queue of the shop', 'diagram services gateway billing invoices postgres redis checkout')),
     tab('Business model', '', '5h ago', 'Where $482k a month comes from and goes', 'revenue margin plans cost profit sankey'),

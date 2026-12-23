@@ -101,7 +101,9 @@ A **frame** is what the question left out: the data, what was decided, the comma
 - **Go into** the frame of Ada. Claude Code starts in a folder of its own, with that data and those definitions, and gets the number of Ada. Then go back, and you are in your own session as you left it.
 - **Share** yours, ask about it, answer, take it back.
 
-Sharing needs a server, and that is one of you: `fiindz frame serve`. There is no public one. What goes through it is locked on your computer for the person you named, so the server sees who, when and how big, and not what. [How it works](https://fiindz.com/docs/frames), and [everything else about it](docs/MANUAL.md#frames-and-sharing-them).
+Sharing needs a server, and that is one of you: `fiindz frame serve`. There is no public one. What goes through it is locked on your computer for the person you named, so the server sees who, when and how big, and not what.
+
+Whoever runs it can also let one person read a file where it is, or a source in the cloud that needs a key. The server asks with the key, they get the answer, and the key stays in its `.env`. The list Server shows both sides what is granted and what is not. [How it works](https://fiindz.com/docs/frames), and [everything else about it](docs/MANUAL.md#frames-and-sharing-them).
 
 ## Who is busy
 

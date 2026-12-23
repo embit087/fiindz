@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>fiindz</title>
-<meta name="claude:search" content="The home page and manual of fiindz, a free panel over Terminal on macOS and Windows Terminal on Windows 11 to manage Claude Code sessions and artifacts across every window. One screen in a restrained developer tool style: a headline, the install command for macOS, Windows or Linux, a recording of the panel that any key takes over, and a row of keys. The manual has a search and 26 pages. Also: landing page, product page, documentation, session manager, keyboard shortcuts.">
-<meta name="description" content="One panel for every Claude Code session and artifact, on macOS and Windows. Find, group and close them, start a new session from any of them, and share how you got to a result.">
+<title>fiindz: share how you got to a result</title>
+<meta name="claude:search" content="The home page of fiindz, a free tool for people who work with Claude Code. Its first screen shows a server for sharing frames: two computers with a panel each and between them what the server has on its disk, in eight steps from starting the server to taking back. Below: who sees what, four ways for the data, the commands to start, and a working demo of the panel over Terminal that finds sessions and artifacts across every window. Restrained developer tool style, light and dark. Also: landing page, product page, end-to-end encryption, collaboration, session manager, documentation.">
+<meta name="description" content="Share how you got to a result in Claude Code: the data, the decisions and the commands, through a server of your own that cannot read them. And one panel for every session and artifact, on macOS and Windows.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9ebed">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101216">
 <meta property="og:title" content="fiindz">
-<meta property="og:description" content="Manage Claude Code sessions and artifacts across every window.">
+<meta property="og:description" content="Share how you got to a result, through a server of your own that cannot read it.">
 <meta property="og:image" content="https://fiindz.com/og.png">
 <meta property="og:url" content="https://fiindz.com/">
 <meta name="twitter:card" content="summary_large_image">
@@ -20,22 +20,75 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div class="screen first">
 <header>
   <a class="logo" href="#" aria-label="fiindz"><svg viewBox="105 -1000 3995 1128" aria-hidden="true"><g fill="currentColor"><path transform="translate(0)" d="M394 0H246V-478H113V-611H246V-655Q246-756 304-811Q363-866 469-866Q570-866 629-817Q687-769 693-679H555Q543-709 522-723Q501-738 470-738Q433-738 413-716Q394-694 394-652V-611H621V-478H394Z"/><path transform="translate(2100)" d="M95 0V-611H243V-558H278Q299-592 335-610Q371-629 417-629Q479-629 523-600Q567-572 590-518Q614-465 614-390V0H467V-353Q467-421 438-456Q410-491 355-491Q299-491 271-456Q243-421 243-353V0Z"/><path transform="translate(2800)" d="M290 16Q215 16 161-23Q106-63 76-135Q45-207 45-305Q45-404 76-476Q106-548 161-588Q215-627 290-627Q336-627 374-607Q412-588 430-554H465V-848H613V0H465V-57H430Q412-24 374-4Q336 16 290 16ZM331-117Q399-117 436-166Q474-216 474-306Q474-395 436-444Q399-494 331-494Q264-494 226-444Q189-395 189-305Q189-216 226-166Q264-117 331-117Z"/><path transform="translate(3500)" d="M108-611H592V-373L218-146V-131H592V0H108V-238L482-464V-480H108Z"/></g><path fill="#FFB51F" d="M748-1000h1366v1128H748z"/><g fill="#14171A"><path transform="translate(700)" d="M130-611H458V-133H639V0H130V-133H311V-478H130ZM376-688Q330-688 304-712Q279-736 279-780Q279-824 304-848Q330-872 376-872Q423-872 448-848Q474-824 474-780Q474-736 448-712Q423-688 376-688Z"/><path transform="translate(1400)" d="M130-611H458V-133H639V0H130V-133H311V-478H130ZM376-688Q330-688 304-712Q279-736 279-780Q279-824 304-848Q330-872 376-872Q423-872 448-848Q474-824 474-780Q474-736 448-712Q423-688 376-688Z"/></g></svg></a>
   <nav><a href="docs/what-is-fiindz.html">Manual</a><a href="https://github.com/embit087/fiindz">GitHub</a></nav>
 </header>
 
-<main>
   <div class="lead">
-    <div><h1>Manage Claude Code sessions and artifacts across every window</h1>
-      <p class="for"><span>Type what it was about, and you are back in it. </span><a href="docs/what-is-fiindz.html#who-it-is-for">Who needs that, and why not find?</a></p></div>
+    <div><h1>Share how you got to a result, through a server that cannot read it</h1>
+      <p class="for">A frame keeps the data, the decisions and the commands behind a number in Claude Code. One of you runs the server, the others join with a link.</p></div>
     <div class="install">
       <div class="systems" role="group" aria-label="Your system"><button type="button" data-system-is="mac" aria-label="macOS"><span class="long">macOS</span><span class="short">Mac</span></button><button type="button" data-system-is="windows">Windows</button><button type="button" data-system-is="linux">Linux</button><span id="needs" role="status"></span></div>
       <div class="cmd"><code>npm install -g --allow-git=all github:embit087/fiindz</code><button type="button" id="copy">Copy</button></div>
       <p class="then"><span>Then</span><button type="button" data-run="--panel on">fiindz --panel on</button><button type="button" data-run="--doctor">fiindz --doctor</button><button type="button" data-run="--version">fiindz --version</button><button type="button" data-run="--help">fiindz --help</button><a href="docs/usage.html#set-up-and-check">What they do</a></p>
+      <button type="button" id="send">Send to your Mac</button>
     </div>
   </div>
 
+  <div class="three">
+    <section class="pc" id="ben" aria-label="The panel of Ben"><h2>Ben <small>runs the server</small></h2><p class="ask-for" aria-hidden="true"><span>›</span><span class="q"></span></p><div class="in"></div><p class="hint"></p></section>
+    <section class="mid" id="server" aria-label="What the server has"><h2>The server <small>on the computer of Ben</small></h2><ul id="disk"></ul><p id="kept"></p></section>
+    <section class="pc" id="ada" aria-label="The panel of Ada"><h2>Ada <small>joins with a link</small></h2><p class="ask-for" aria-hidden="true"><span>›</span><span class="q"></span></p><div class="in"></div><p class="hint"></p></section>
+  </div>
+  <p class="line"><button type="button" id="hold">Pause</button><span id="what" role="status"></span></p>
+  <div class="keys" id="steps" role="group" aria-label="The steps, one after the other"></div>
+</div>
+
+<main>
+<section class="part">
+  <h2>Who sees what</h2>
+  <div class="table" role="table" aria-label="Who sees what">
+    <div role="row" class="names"><span role="columnheader">On the server</span><span role="columnheader">You, and those you name</span><span role="columnheader">Whoever runs it</span><span role="columnheader">Others with an account</span></div>
+    <div role="row"><b role="rowheader">Frames and letters</b><span role="cell" data-of="You, and those you name" class="yes">read them</span><span role="cell" data-of="Whoever runs it" class="shut"><i>locked bytes</i></span><span role="cell" data-of="Others with an account">nothing</span></div>
+    <div role="row"><b role="rowheader">Who, for whom, when, how big</b><span role="cell" data-of="You, and those you name" class="yes">what is yours</span><span role="cell" data-of="Whoever runs it" class="yes">all of it</span><span role="cell" data-of="Others with an account">nothing</span></div>
+    <div role="row"><b role="rowheader">A file that is read where it is</b><span role="cell" data-of="You, and those you name" class="yes">read it, and cannot change it</span><span role="cell" data-of="Whoever runs it" class="yes">it is their file</span><span role="cell" data-of="Others with an account">nothing</span></div>
+    <div role="row"><b role="rowheader">A key for a source in the cloud</b><span role="cell" data-of="You, and those you name">its name, and what is granted</span><span role="cell" data-of="Whoever runs it" class="yes">it is their key</span><span role="cell" data-of="Others with an account">nothing</span></div>
+    <div role="row"><b role="rowheader">A passphrase</b><span role="cell" data-of="You, and those you name">only the one whose it is</span><span role="cell" data-of="Whoever runs it" class="shut"><i>never arrives</i></span><span role="cell" data-of="Others with an account">nothing</span></div>
+  </div>
+  <p class="under">Nobody is an administrator. Whoever runs the server can turn it off, and can delete what is on it. They cannot open it, and what they change is noticed and not taken. <a href="docs/frames-and-sharing-them.html">How that works</a></p>
+</section>
+
+<section class="part">
+  <h2>Four ways for the data behind it</h2>
+  <div class="table ways" role="table" aria-label="Four ways for the data">
+    <div role="row" class="names"><span role="columnheader">You share</span><span role="columnheader">They get</span><span role="columnheader">As of</span><span role="columnheader">It works</span></div>
+    <div role="row"><b role="rowheader">Only its name</b><span role="cell" data-of="They get">name, rows and a fingerprint, to compare with their own copy</span><span role="cell" data-of="As of">when you made the frame</span><span role="cell" data-of="It works">always</span></div>
+    <div role="row"><b role="rowheader">A copy with the frame</b><span role="cell" data-of="They get">files up to 8 MB, locked with the rest</span><span role="cell" data-of="As of">when you made the frame</span><span role="cell" data-of="It works">always</span></div>
+    <div role="row"><b role="rowheader">The file where it is</b><span role="cell" data-of="They get">one file on your computer, of any size, only to read</span><span role="cell" data-of="As of" class="yes">now</span><span role="cell" data-of="It works">while your server runs</span></div>
+    <div role="row"><b role="rowheader">A source that needs a key</b><span role="cell" data-of="They get">the answers of the address you grant, and never the key</span><span role="cell" data-of="As of" class="yes">now</span><span role="cell" data-of="It works">while your server runs</span></div>
+  </div>
+  <p class="under">Nothing is open until you name a person for it, and one step takes it back. Each side sees in the panel what is granted and what is not. <a href="docs/share-frames.html#let-them-read-a-file-where-it-is">Files</a>, <a href="docs/share-frames.html#let-them-use-a-source-without-its-key">keys</a></p>
+</section>
+
+<section class="part">
+  <h2>Start one</h2>
+  <div class="starts">
+    <div><h3>One of you</h3><ol>
+      <li><button type="button" data-run="frame serve 4620 0.0.0.0 --data ~/frames"></button><span>the server. It prints a link for the first account</span></li>
+      <li><button type="button" data-run="frame join 'LINK'"></button><span>that account, which is yours</span></li>
+      <li><button type="button" data-run="frame invite"></button><span>a link for one person, once, for 7 days</span></li></ol></div>
+    <div><h3>Everybody else</h3><ol>
+      <li><button type="button" data-run="frame join 'LINK'"></button><span>or paste the link into the list Server of the panel</span></li>
+      <li><button type="button" data-run="frame make"></button><span>a frame of the last session in that folder. It shows you first</span></li>
+      <li><button type="button" data-run="frame share NAME WHO"></button><span>to the people you name</span></li></ol></div>
+  </div>
+  <p class="under">In an office that is all. Between two places it needs an address with TLS, or the same server as a Worker of your own at Cloudflare, which has no files and no keys of yours. <a href="docs/share-frames.html#once-for-everybody">Step by step</a></p>
+</section>
+
+<section class="screen demo" id="demo">
+  <div class="over"><h2>And one panel for every session and artifact</h2><p class="for">Type what it was about, and you are back in it, across every window. <a href="docs/what-is-fiindz.html#who-it-is-for">Who needs that, and why not find?</a></p></div>
   <div class="stage" id="stage">
     <div id="live">
     <div class="strip" id="strip" aria-hidden="true"></div>
@@ -70,12 +123,16 @@
     <button type="button" data-step="share"><kbd data-keys="⌘ L">⌘ L</kbd>Share</button>
     <button type="button" data-step="remove"><kbd data-keys="⌘ ⌫">⌘ ⌫</kbd>Delete</button>
   </div>
+  <p class="line"><button type="button" id="pause">Pause</button><span id="say">Press any key to take over.</span></p>
+</section>
 </main>
 
-<footer><p><button type="button" id="pause">Pause</button> <span id="say">Press any key to take over.</span></p><p class="by"><span class="free">Free, for macOS and Windows. </span>By <a href="https://hochienwu.com">Hochien Wu</a>. <span class="aff">Not affiliated with Anthropic.</span></p><button type="button" id="send">Send to your Mac</button></footer>
+<footer><p class="by"><span class="free">Free, for macOS and Windows. </span>By <a href="https://hochienwu.com">Hochien Wu</a>. <span class="aff">Not affiliated with Anthropic.</span></p></footer>
 
 <script src="system.js"></script>
 <script src="frames.js"></script>
+<script src="server.js"></script>
+<script src="share.js"></script>
 <script src="data.js"></script>
 <script src="pages.js"></script>
 <script src="chapters.js"></script>

@@ -1,7 +1,7 @@
 // The demo: a recording of the panel, and under it a working copy with made up tabs. Any key takes over.
 {
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
-  const keys = System.keys, path = (p) => (System.name === 'windows' ? p.replaceAll('/', '\\') : p); // in the demo as in the app
+  const keys = System.keys, path = pathIn;
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = String(text).replace(/[↩↗✳]/g, '$&\uFE0E'); if (cls) e.className = cls; return e; };
   const still = matchMedia('(prefers-reduced-motion: reduce)'), ORDER = Object.keys(LISTS);
   const q = $('#q'), box = $('#rows'), panel = $('#panel'), page = $('#page'), strip = $('#strip'), body = $('#body'), web = $('#web'), again = $('#again'), madeBy = $('#maker'), stage = $('#stage'), chip = $('#chip'), float = $('#float');
@@ -11,7 +11,7 @@
   let only = null;   // a group of tabs in a window of its own: { title, tabs }
   let away = null;   // the tab I was in before I went into the frame of somebody else
   let news = LISTS.frames.rows.filter((r) => r.kind === 'letter' || /^new /.test(r.now)).length, pair = null; // what nobody has looked at yet; the two frames that stand side by side: their key in COMPARED
-  const wide = () => mode === 'artifacts' || mode === 'frames', isFrame = (r) => r?.kind === 'mine' || r?.kind === 'theirs';
+  const wide = () => mode === 'artifacts' || mode === 'frames' || mode === 'server', isFrame = (r) => r?.kind === 'mine' || r?.kind === 'theirs';
   const small = matchMedia('(max-width: 760px), (max-height: 480px)'); // the layout for a phone, as in style.css
   const artGroups = [], busy = (r) => /^working/.test(r.when), tabsOpen = () => TABS.filter((t) => !gone.has(t)), byTitle = (t) => TABS.find((x) => x.title === t);
 
@@ -49,6 +49,7 @@
       if (r?.kind === 'letter') return [['↩', 'read and answer'], ['⌘⌫', 'remove'], ...common];
       return [['↩', r?.kind === 'mine' ? 'go on in it' : 'look, then go in'], ...(r?.kind === 'mine' ? [['⌘L', 'share']] : []), ['⌘↓', 'scroll'], ['⇥', 'mark'], ['⌘⌫', 'remove'], ...common];
     }
+    if (mode === 'server') return [...(rows[at]?.r.does ? [['↩', rows[at].r.does]] : []), ['⌘↓', 'scroll'], ['← →', 'switch list'], ['esc', name ? 'clear' : 'close']];
     if (mode === 'artifacts' && rows[at]?.r.of) return [['↩', 'show the group'], ['⌘S', 'start from'], ['← →', 'switch list'], ['esc', name ? 'clear' : 'close']];
     return [...list.hints.filter(([k]) => k !== '⌘↩' || name), ...(VERB[mode] ? [['⌘⌫', VERB[mode][0]]] : []), ['⌘S', 'start from'], ['← →', 'switch list'], ['esc', name ? 'clear' : group ? 'all artifacts' : 'close']];
   }
@@ -67,7 +68,7 @@
     const now = box.children[at]; if (now) box.scrollTop = Math.max(0, now.offsetTop + now.offsetHeight - box.clientHeight + 4);
     $$('#modes button').forEach((b) => { b.setAttribute('aria-pressed', b.dataset.mode === mode); if (b.dataset.mode === 'frames') b.dataset.news = news ? ` ${news}` : ''; });
     $('#hints').replaceChildren(...hints().map(([k, text]) => { const s = el('span'); s.append(el('kbd', keys(k)), ` ${text}`); return s; }));
-    const working = mode === 'tabs' ? tabsOpen().filter(busy).length : 0, count = name ? `${hits} of ${rows.length} match` : mode === 'tabs' ? `${tabsOpen().length} tabs open` : group ? `${rows.length} artifacts in “${group.title}”` : mode === 'frames' ? `${rows.filter((x) => isFrame(x.r)).length} frames${rows.some((x) => x.r.kind === 'letter') ? ', 1 new in the inbox' : ''}` : `${rows.filter((x) => !x.r.of || mode === 'groups').length} ${list.name.toLowerCase()}`;
+    const working = mode === 'tabs' ? tabsOpen().filter(busy).length : 0, count = name ? `${hits} of ${rows.length} match` : mode === 'tabs' ? `${tabsOpen().length} tabs open` : group ? `${rows.length} artifacts in “${group.title}”` : mode === 'frames' ? `${rows.filter((x) => isFrame(x.r)).length} frames${rows.some((x) => x.r.kind === 'letter') ? ', 1 new in the inbox' : ''}` : mode === 'server' ? SERVER_NOTE : `${rows.filter((x) => !x.r.of || mode === 'groups').length} ${list.name.toLowerCase()}`;
     $('#note').replaceChildren(...(scope.length ? [el('span', inScope(), 'pick')] : asked.size ? [el('span', means(), 'bad')] : [el('span', working ? `${working} working` : '', 'good'), ` ${count}`]));
     if (wide() && rows[at]) { const r = pair ? { id: pair, ...COMPARED[pair], note: 'two frames' } : rows[at].r; show(page, r); $('#title').textContent = r.title; $('#same').textContent = r.note || ''; $('#same').className = /^(\d+) of \1 /.test(r.note) ? 'good' : ''; }
     const m = maker(); madeBy.hidden = !m; if (m) madeBy.replaceChildren(el('kbd', keys('⌘R')), ` ${back()}`);
@@ -84,17 +85,6 @@
     into.dataset.title = id; into.style.background = p.bg; into.innerHTML = p.svg; into.scrollTop = 0;
     if (r.page) into.replaceChildren(sheet(r.page));
     if (r.of) into.replaceChildren(...r.of.map((x) => el('p', x.title || x, 'member')));
-  }
-  // what is in a frame, as the app writes it (lib/frame/beside.mjs)
-  function sheet(blocks) {
-    const all = el('div', '', 'sheet');
-    for (const b of blocks) {
-      const s = el('section', '', [b.kind, b.ink].filter(Boolean).join(' ')), ul = el('ul'); if (b.title) s.append(el('h2', b.title));
-      for (const i of b.items || []) { const li = el('li', `${i.what} ${path(i.name)}`, i.state); if (i.note) li.append(el('small', ` ${path(i.note)}`)); if (i.fix) li.append(el('br'), el('small', i.fix)); ul.append(li); }
-      if (b.list) ul.append(...b.lines.map((l) => el('li', l)));
-      s.append(...(ul.children.length ? [ul] : b.lines.map((l) => el('p', l)))); all.append(s);
-    }
-    return all;
   }
   function list(name) { if (name !== mode) { marked.clear(); asked.clear(); } mode = name; group = null; search(); const b = $(`#modes [data-mode=${name}]`), m = $('#modes'); m.scrollLeft = b.offsetLeft - m.offsetLeft - 40; }
   $('#modes').append(...ORDER.map((n) => { const b = el('button'); b.append(el('span', LISTS[n].name, 'long'), el('span', LISTS[n].short || LISTS[n].name, 'short')); b.setAttribute('aria-label', LISTS[n].name); b.type = 'button'; b.dataset.mode = n; b.onclick = () => { stop(); list(n); }; return b; }));
@@ -154,6 +144,12 @@
       if (r.kind === 'back') { here = tabsOpen().includes(away) ? away : here; away = null; }
       else { if (r.kind === 'theirs') away = here; newTab(opened(r)); }
     }
+    if (mode === 'server') {
+      const [what, how, who] = r.words || [];
+      if (!what) { if (r.id === 'invite') { r.now = 'the link is copied: send it to one person'; r.does = 'copy another link'; } return draw(); } // it stays in the panel
+      if (what === 'use') { away = here; newTab(opened(LISTS.frames.rows.find((x) => x.kind === 'theirs'))); }
+      else newTab({ title: `fiindz frame ${what}`, folder: '~', command: `fiindz frame ${r.words.map((w) => (/^[\w./:-]+$/.test(w) ? w : `'${w}'`)).join(' ')}`, now: what === 'send' ? `To ${how}: ` : how === 'share' ? 'Which file? Its number, or its path: ' : how === 'add' ? 'Its name, as in SHOP_TOKEN: ' : /^[A-Z_]+$/.test(who) ? 'Which address? With /* at its end all that is below it: ' : 'Who may read it? (ada) ' });
+    }
     if (mode === 'code') newTab({ ...r, title: r.folder.split('/').pop(), empty: true });
     if (mode === 'groups') { only = { title: r.title, tabs: r.of.map(byTitle).filter((t) => t && !gone.has(t)) }; here = only.tabs[0] || (only = null, here); }
     terminal();
@@ -180,7 +176,7 @@
   // ── keys, as in the real panel where a browser allows it
   const press = (step) => $$('[data-step]').forEach((b) => b.toggleAttribute('aria-current', b.dataset.step === step));
   const afterwards = () => { if (panel.hidden) again.focus({ preventScroll: true }); };
-  const whatEnter = () => (scope.length ? 'start Claude with these' : asked.size ? verb() : mode === 'artifacts' ? (rows[at]?.r.of ? 'show the group' : 'open in the browser') : mode === 'frames' ? ({ back: 'back to your own', letter: 'read and answer', mine: 'go on in it' }[rows[at]?.r.kind] || 'go into it') : mode === 'past' ? 'continue it' : mode === 'code' ? 'open in a new tab' : mode === 'groups' ? 'show only this group' : 'go there');
+  const whatEnter = () => (scope.length ? 'start Claude with these' : asked.size ? verb() : mode === 'server' ? rows[at]?.r.does || 'that row stays here' : mode === 'artifacts' ? (rows[at]?.r.of ? 'show the group' : 'open in the browser') : mode === 'frames' ? ({ back: 'back to your own', letter: 'read and answer', mine: 'go on in it' }[rows[at]?.r.kind] || 'go into it') : mode === 'past' ? 'continue it' : mode === 'code' ? 'open in a new tab' : mode === 'groups' ? 'show only this group' : 'go there');
   q.oninput = () => { stop(); press('type'); strike(q.value || '⌫', 'search', true); marked.clear(); search(); };
   panel.onsubmit = (e) => { e.preventDefault(); stop(); press(scope.length ? 'combine' : asked.size ? 'remove' : 'go'); strike('↩', whatEnter()); go(); afterwards(); };
   q.onkeydown = (e) => {
@@ -234,8 +230,8 @@
   pause.onclick = () => { if (!recorded) return pause.textContent === 'Pause' ? stop() : play(); driving ? watch() : tour.paused ? tour.play() : tour.pause(); };
   addEventListener('keydown', (e) => {
     const { key, target } = e, cmd = e.metaKey || e.ctrlKey, control = target.closest?.('a, button');
-    if (e.altKey && !cmd && ((e.code === 'KeyF' && !e.shiftKey && System.name === 'mac') || (e.code === 'KeyZ' && e.shiftKey))) { e.preventDefault(); stop(); driving ? open('tabs', true) : drive(); strike('⌥ F', 'open the panel'); return press('open'); }
-    if (e.isComposing || e.altKey || (driving && (recorded || target === q))) return;
+    if (e.altKey && !cmd && ((e.code === 'KeyF' && !e.shiftKey && System.name === 'mac') || (e.code === 'KeyZ' && e.shiftKey))) { e.preventDefault(); $('#demo').scrollIntoView(); stop(); driving ? open('tabs', true) : drive(); strike('⌥ F', 'open the panel'); return press('open'); }
+    if (!near || e.isComposing || e.altKey || (driving && (recorded || target === q))) return;
     if (key === ' ' && !control && !driving) { e.preventDefault(); return tour.paused ? tour.play() : tour.pause(); }
     const typed = key.length === 1 && key !== ' ' && !cmd, steers = /^Arrow/.test(key) || (key === 'Enter' && (cmd || !control)) || (cmd && (key === 'Backspace' || key.toLowerCase() === 's'));
     if (!typed && !steers) return;
@@ -294,14 +290,25 @@
     }
   };
 
-  let film;
+  // Only what is on the screen moves, and takes the keys: above it are the three computers of site/share.js
+  let film, near = false, held = true; // held: it is to go on when it is seen again
   function begin() {
-    open('artifacts'); if (!recorded) { live.inert = false; tour.pause(); tour.hidden = true; return still.matches ? stop() : play(); }
-    driving = false; live.inert = true; tour.hidden = false; say.textContent = TAKE; pause.textContent = 'Play';
-    // loaded whole: a host that cannot send a part of a file could not jump to a step, and Safari would not play it at all
-    film ||= fetch('tour.mp4').then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => URL.createObjectURL(b)).catch(() => 'tour.mp4').then((src) => { tour.src = src; });
-    if (!still.matches) film.then(() => { if (!driving && tour.paused) watch(wanted); });
+    open('artifacts'); held = !still.matches;
+    if (recorded) { driving = false; live.inert = true; tour.hidden = false; say.textContent = TAKE; pause.textContent = 'Play'; } else { live.inert = false; tour.pause(); tour.hidden = true; stop(); }
+    resume();
   }
+  function resume() {
+    if (!near) return;
+    // loaded whole: a host that cannot send a part of a file could not jump to a step, and Safari would not play it at all
+    if (recorded) film ||= fetch('tour.mp4').then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => URL.createObjectURL(b)).catch(() => 'tour.mp4').then((src) => { tour.src = src; });
+    if (!held) return;
+    if (!recorded) { held = false; return play(); }
+    film.then(() => { if (near && held && !driving && tour.paused) { held = false; watch(wanted); } });
+  }
+  new IntersectionObserver(([x]) => {
+    near = x.isIntersecting; if (near) return resume();
+    if (recorded ? !driving && !tour.paused : stage.classList.contains('plays')) { held = true; recorded ? tour.pause() : stop(); }
+  }, { rootMargin: '-45% 0px' }).observe($('#demo'));
   const label = () => {
     $$('[data-keys]').forEach((k) => { const t = keys(k.dataset.keys).replace(/↩/g, '$&\uFE0E'); k.textContent = small.matches ? t.replace('Backspace', '⌫') : t; });
     $('#send').textContent = `Send to your ${SYSTEMS[System.name].pc}`; install();
