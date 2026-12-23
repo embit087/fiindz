@@ -62,7 +62,6 @@ before(async () => {
     const [link] = /http\S+\/i#[\w.-]+/.exec(ok(await ada.run(['invite'])));
     ok(await p.run(['join', link, '--name', p.name]));
   }
-  await ada.run(['people']);
   token = Object.fromEntries([ada, ben, carl].map((p) => [p.name, JSON.parse(readFileSync(p.at('.config', 'fiindz', 'frames', 'account.json'), 'utf8')).token]));
 });
 after(() => net?.stop());
@@ -274,6 +273,25 @@ test('what was changed on the way is not taken', { skip }, async () => {
     writeFileSync(file, was);
     between.close();
   }
+});
+
+test('who came with a link of hers a moment ago is one of her people, whatever she does first', { skip }, async () => {
+  const come = async (name) => {
+      const p = person(name, { FIINDZ_PASSPHRASE: PASS.carl }),
+        [link] = /http\S+\/i#[\w.-]+/.exec(ok(await ada.run(['invite'])));
+      ok(await p.run(['join', link, '--name', name]));
+    },
+    sure = () => JSON.parse(readFileSync(ada.at('.config', 'fiindz', 'frames', 'people.json'), 'utf8'));
+  const [server] = Object.keys(sure());
+  await come('emil');
+  ok(await here('share', '1', 'emil', '--yes'));
+  assert.equal(sure()[server].emil.sure, 'invitation');
+  await come('finn');
+  ok(await ada.run(['share', JSON.parse(ok(await ada.run(['list', '--json'])))[0].name, 'finn', '--yes'], { cwd: o.dirs.ada }));
+  assert.equal(sure()[server].finn.sure, 'invitation', 'and not as somebody whose words she has to compare');
+  await come('gina');
+  assert.match(ok(await ada.run(['people'])), /gina {2}sure, by invitation/);
+  ok(await here('unshare', '1', 'emil'));
 });
 
 test('it ends with one word, with the person, and with the server', { skip }, async () => {
