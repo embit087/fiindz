@@ -2612,12 +2612,12 @@ async function serveTty(ctx) {
     if (!tab.cwd || !existsSync(tab.cwd)) return false;
     return inFrame(tab) ? (await framesHere()).resume(tab.sessionId, tab.cwd) : !!(await runInNewTab(tab.cwd, resumeWords(tab)));
   };
-  const go = async (id, mode, back) => {
+  const go = async (id, mode, back, sure) => {
     if (!mode) return focusTab(id);
     if (mode === 'groups') { const g = groups?.find((x) => x.key === id); return !!g && showGroup(g, windows); }
     if (mode === 'code') return !!code?.some((e) => e.path === id) && existsSync(id) && !!(await runInNewTab(id));
     if (mode === 'frames') return (await framesHere()).go(id);
-    if (mode === 'server') return (await framesHere()).server.go(id);
+    if (mode === 'server') return (await framesHere()).server.go(id, sure);
     if (mode === 'artifacts') {
       const a = art.tabs().find((x) => x.key === id);
       if (a && back) { await read(); const [m] = makers(sessions, artifactIn(a.url)); return !!m && goOn(m.session); }
@@ -2658,6 +2658,8 @@ async function serveTty(ctx) {
       emit({ type: 'page', page: m.preview, state: 'group', note: [...titles.slice(0, 18), ...(titles.length > 18 ? [`and ${titles.length - 18} more`] : [])].join('\n') });
       continue;
     }
+    // what is asked before a server starts: what it opens. The yes comes back with what it was a yes to
+    if (m.asks) { framesHere().then((f) => f.server.asks(m.asks)).then(({ any, ...asks }) => emit({ type: 'asks', page: m.asks, ...asks }), (e) => emit({ type: 'failed', note: e.message })); continue; }
     if (m.act) { framesHere().then((f) => f.server.act(m.act)).then((note) => emit({ type: 'done', note }), (e) => emit({ type: 'failed', note: e.message })); continue; }
     if (m.preview && (mode === 'frames' || mode === 'server') || m.compare) {
       const id = m.preview || m.beside;
@@ -2679,7 +2681,7 @@ async function serveTty(ctx) {
       } catch (e) { emit({ type: 'failed', note: e.message }); }
       continue;
     }
-    if (m.go) { let why; emit((await go(m.go, mode, m.back === true).catch((e) => { if (WINDOWS || mode === 'frames' || mode === 'server') why = e.message; return false; })) ? { type: 'went' } : { type: 'gone', note: mode === 'code' ? 'could not open a tab in that folder' : mode === 'artifacts' ? why || (m.back ? 'could not continue that session' : 'could not open the browser') : why }); continue; }
+    if (m.go) { let why; emit((await go(m.go, mode, m.back === true, typeof m.sure === 'string' ? m.sure : undefined).catch((e) => { if (WINDOWS || mode === 'frames' || mode === 'server') why = e.message; return false; })) ? { type: 'went' } : { type: 'gone', note: mode === 'code' ? 'could not open a tab in that folder' : mode === 'artifacts' ? why || (m.back ? 'could not continue that session' : 'could not open the browser') : why }); continue; }
     clearTimeout(timer);
     abort?.abort();
     const q = String(m.q || '').trim();

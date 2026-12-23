@@ -200,8 +200,10 @@ test('the panel has the frames too, and goes to the open tab or starts fiindz in
   send({ share: id }); await went(3); assert.match(tab()[1], / frame share change-the-roadmap$/);
   send({ id: 4, q: '', mode: 'server' }); const { rows: [first, ...none] } = await rows(4); assert.deepEqual([first.id, first.does, none], ['server', 'start a server', []]); send({ preview: 'server', mode: 'server' }); assert.equal((await page('server')).state, 'ready');
   send({ act: 'invite', mode: 'server' }); assert.match((await until((x) => x.type === 'failed')).note, /no account here yet/);
+  assert.equal(first.asks, true); send({ asks: 'server', mode: 'server' }); const asks = await until((x) => x.type === 'asks'); assert.deepEqual([asks.page, asks.title, asks.does, asks.blocks.length, typeof asks.sure], ['server', 'Start a server on this computer?', 'start a server', 3, 'string']);
+  send({ go: 'server', mode: 'server', sure: 'something else' }); await until((x) => x.type === 'gone' && /what it opens has changed since/.test(x.note));
   send({ go: 'server', mode: 'server' }); await went(4); assert.match(tab()[1], / frame serve 4620 0\.0\.0\.0 --data \S+\/frames$/);
-  send({ make: 'ttys902', mode: 'tabs' }); assert.equal((await until((x) => x.type === 'gone')).note, 'there is no Claude session in this tab');
+  send({ make: 'ttys902', mode: 'tabs' }); await until((x) => x.type === 'gone' && x.note === 'there is no Claude session in this tab');
   send({ remove: [id], mode: 'frames' }); assert.deepEqual((await until((x) => x.type === 'removed')).ids, [id]);
   send({ id: 5, q: 'anything', mode: 'frames' }); assert.deepEqual((await rows(5)).rows, []);
   const { dir } = m; assert.equal(await end(), 0); assert.ok(!existsSync(dir), 'the pages go with the panel');

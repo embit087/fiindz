@@ -257,6 +257,38 @@ test('the panel shows both: what is granted, and what is not', { skip }, async (
   assert.equal((await panelOf(ben)).rows.filter((r) => r.id.startsWith('closed-')).length, 2, 'and now neither is granted');
 });
 
+test('before a server starts it is said what it opens, and to whom, and it starts only after a yes', { skip }, async () => {
+  ada.put('exports/orders.csv', 'order,amount\n7,1200\n');
+  ok(await ada.run(['data', 'share', '~/exports/orders.csv', 'ben', 'carl', '--yes']));
+  ok(await env(ada, 'grant', `${shop.url}/v1/orders/*`, 'ben', '--yes'));
+  const serve = (...more) => ada.run(['serve', '0', '127.0.0.1', '--data', ada.at('another'), ...more]);
+  const r = await serve(); // nobody is there to say yes
+  assert.notEqual(r.code, 0);
+  assert.match(r.err, /What this server opens:[\s\S]*Only this computer reaches it\.[\s\S]*✓ orders\.csv {2}ben, carl {2}~[\\/]exports[\s\S]*✓ http:\/\/127\.0\.0\.1:\d+\/v1\/orders\/\* {2}ben {2}with SHOP_TOKEN[\s\S]*✓ SHOP_TOKEN {2}granted to ben[\s\S]*− BILLING_KEY {2}granted to nobody[\s\S]*add --yes/);
+  assert.ok(!existsSync(ada.at('another')), 'and nothing was begun');
+  no(await ada.run(['serve', '0', '--yes'], { env: { CLAUDECODE: '1' } }), /this needs the yes of the person/);
+  for (const v of [KEY, OTHER]) assert.ok(!(r.err + r.out).includes(v));
+
+  // the same list in the window of the panel, and what a yes is worth after a grant has changed
+  const FILES = pathToFileURL(path.join(path.dirname(BIN), '..', 'lib', 'frame')).href,
+    now = async () =>
+      JSON.parse(
+        await new Promise((done, not) =>
+          execFile(process.execPath, ['--input-type=module', '-e', `const { opens } = await import('${FILES}/opens.mjs'), { FILE, account, frames } = await import('${FILES}/app.mjs'); process.stdout.write(JSON.stringify(opens(FILE, account, frames, { port: 4620, host: '0.0.0.0' })), () => process.exit());`], { env: ada.env }, (e, out, err) => (e ? not(new Error(err)) : done(out))),
+        ),
+      ),
+    a = await now(),
+    items = (o, n) => o.blocks[n].items.map((i) => [i.what, i.name, i.state]);
+  assert.equal(a.any, true);
+  assert.deepEqual(items(a, 1), [['orders.csv', 'ben, carl', 'here'], [`${shop.url}/v1/orders/*`, 'ben', 'here']]);
+  assert.deepEqual(items(a, 2), [['SHOP_TOKEN', 'granted to ben', 'here'], ['BILLING_KEY', 'granted to nobody', 'missing']]);
+  assert.equal((await now()).sure, a.sure);
+  ok(await env(ada, 'grant', `${shop.url}/v1/orders/*`, 'carl', '--yes'));
+  assert.notEqual((await now()).sure, a.sure, 'a yes to ben is none to carl');
+  ok(await env(ada, 'revoke', `${shop.url}/v1/orders/*`));
+  ok(await ada.run(['data', 'unshare', '~/exports/orders.csv']));
+});
+
 test('a key that comes later, changes or goes: what was granted stays what it was', { skip }, async () => {
   ok(await env(ada, 'grant', `${shop.url}/v1/orders/*`, 'ben', 'carl', '--yes'));
   assert.match(ok(await env(ada, 'revoke', `${shop.url}/v1/orders/*`, 'carl')), /^ben can still read/);

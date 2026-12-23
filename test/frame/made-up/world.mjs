@@ -414,7 +414,7 @@ export function everything(dir, skip = /^$/) {
 export async function keeper(p, ...args) {
   if (process.env.FIINDZ_TEST_WORKER) return worker(p.at('server data'));
   const dir = p.at('server data'),
-    child = spawn(process.execPath, [BIN, 'frame', 'serve', '0', '--data', '~/server data', ...args], {
+    child = spawn(process.execPath, [BIN, 'frame', 'serve', '0', '--data', '~/server data', '--yes', ...args], {
       env: p.env,
       stdio: ['ignore', 'pipe', 'inherit'],
     });

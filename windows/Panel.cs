@@ -60,7 +60,7 @@ namespace Fiindz {
     public bool open; // a past session that is still open somewhere
     public bool session; // Claude was asked something in it, so it is kept in the past sessions
     public string kind; public bool mine; // in the frames: "back" to where you were, a "letter", or a "frame", your own or that of someone else
-    public string does; public bool stays; // in the list of the server: what Enter does, and whether it does it here, without a tab
+    public string does; public bool stays, asks; // in the list of the server: what Enter does, whether it does it here, without a tab, and whether it shows first what that opens
     public string away, means; // what Ctrl+Backspace does there, and what that means
 
     public int number; public bool on, ranked, found, marked, picked, asked; public string working, leaving;
@@ -73,6 +73,9 @@ namespace Fiindz {
     public string Status { get { return string.Join(" ", new[] { on ? "highlighted" : null, marked ? "marked" : null, picked ? "picked" : null, asked ? "to remove" : null }.Where(s => s != null)); } }
     public string Right { get { return leaving ?? (working != null ? "working " + working : used); } }
   }
+
+  // What is shown in the middle of the panel, and done only after a yes. sure: what the yes is a yes to
+  sealed class Asking { public string id, title, does, sure; public List<Map> blocks; public DateTime at; }
 
   sealed class Service {
     readonly Process process; readonly Stream input; bool ended;
@@ -109,6 +112,7 @@ namespace Fiindz {
     public List<string> marked = new List<string>(); // tabs to move into their own window, or artifacts to group; kept while the search changes
     public List<string> asked = new List<string>(); // picked to close or delete (red); kept while the highlight moves and the search changes
     public List<Pick> scope = new List<Pick>();
+    public Asking asking;
     public string hotkey;
     readonly HashSet<string> removing = new HashSet<string>(); // on its way out
     Map working = new Map(); // tab → how long Claude has been working there
@@ -136,7 +140,7 @@ namespace Fiindz {
     static bool Any(Map m, string key) { object v; return m.TryGetValue(key, out v) && v != null; }
 
     public void Open() {
-      text = ""; query = 0; moved = goWhenReady = markWhenReady = leaving = traced = ranked = false; marked.Clear(); seen.Clear(); problem = ""; asked.Clear(); removing.Clear(); scope.Clear(); // until the new list is there nothing can be closed: what is on the screen is the one of the last time
+      text = ""; query = 0; moved = goWhenReady = markWhenReady = leaving = traced = ranked = false; marked.Clear(); seen.Clear(); problem = ""; asked.Clear(); removing.Clear(); scope.Clear(); asking = null; // until the new list is there nothing can be closed: what is on the screen is the one of the last time
       if (mode != Mode.tabs) { mode = Mode.tabs; rows = new List<Row>(); }
       group = null; page = null; working = new Map(); workingNote = "";
       busy = true; note = "reading the open tabs…";
@@ -160,7 +164,7 @@ namespace Fiindz {
     public void Typed(string value) {
       if (value == text) return;
       var wasNumber = RowNumber != 0;
-      text = value; goWhenReady = markWhenReady = armed = false; problem = "";
+      text = value; goWhenReady = markWhenReady = armed = false; problem = ""; asking = null;
       if (RowNumber != 0) { Select(rows[RowNumber - 1].id); moved = true; changed(); return; } // "2" picks row 2 of the list on screen
       if (value == "" && wasNumber && query == 0) { changed(); return; }
       Ask(false); changed();
@@ -174,7 +178,7 @@ namespace Fiindz {
     // The words stay, so the same search runs on the other list.
     public void Show(Mode next) {
       if (next == mode || leaving) return;
-      Keep(); seen.Clear();
+      Keep(); seen.Clear(); asking = null;
       var was = Wide;
       mode = next; rows = new List<Row>(); selected = null; page = null; about = ""; group = null; ranked = goWhenReady = markWhenReady = false; marked.Clear(); problem = "";
       Ask(false);
@@ -194,6 +198,11 @@ namespace Fiindz {
         case "went": coming = DateTime.UtcNow.AddSeconds(1); if (service != null) service.Stop(); break;
         case "grouped": ShowGroup(Str(r, "group")); break;
         case "done": problem = ""; note = Str(r, "note") ?? ""; break;
+        case "asks": {
+          object all; if (Str(r, "page") != selected || mode != Mode.server || Str(r, "sure") == null || !r.TryGetValue("blocks", out all) || !(all is object[])) return;
+          problem = ""; asking = new Asking { id = selected, title = Str(r, "title") ?? "", does = Str(r, "does") ?? "go on", sure = Str(r, "sure"), blocks = ((object[])all).OfType<Map>().ToList(), at = DateTime.UtcNow };
+          break;
+        }
         case "failed": problem = Str(r, "note") ?? "that did not work"; Beep(); break;
         case "removed": {
           var gone = Strings(r, "ids") ?? new List<string>(); var left = Strings(r, "left") ?? new List<string>(); var ask = Strings(r, "ask");
@@ -222,7 +231,7 @@ namespace Fiindz {
           object list; if (Number(r, "id") != query || !r.TryGetValue("rows", out list) || !(list is object[])) return;
           var fresh = ((object[])list).OfType<Map>().Select(m => new Row {
             id = Str(m, "id"), title = Str(m, "title") ?? "", folder = Str(m, "folder") ?? "", used = Str(m, "used") ?? "", now = Str(m, "now") ?? "", here = Yes(m, "here"), top = Yes(m, "top"), fits = Yes(m, "fits"), match = Number(m, "match"),
-            blocked = Str(m, "blocked"), from = From(m), live = Yes(m, "live"), link = Str(m, "link"), group = Yes(m, "group"), open = Yes(m, "open"), session = Yes(m, "session"), kind = Str(m, "kind"), does = Str(m, "does"), stays = Yes(m, "stays"), away = Str(m, "away"), means = Str(m, "means"), mine = Yes(m, "mine"),
+            blocked = Str(m, "blocked"), from = From(m), live = Yes(m, "live"), link = Str(m, "link"), group = Yes(m, "group"), open = Yes(m, "open"), session = Yes(m, "session"), kind = Str(m, "kind"), does = Str(m, "does"), stays = Yes(m, "stays"), asks = Yes(m, "asks"), away = Str(m, "away"), means = Str(m, "means"), mine = Yes(m, "mine"),
           }).ToList();
           var final = !Any(r, "final") || Yes(r, "final");
           if (!final && !fresh.Any(x => x.top)) return; // nothing matched yet: keep what is on screen until the answer
@@ -370,12 +379,15 @@ namespace Fiindz {
       if (mode != Mode.frames && (row == null || !row.session)) { problem = "only a Claude session can become a frame"; Beep(); changed(); return; }
       Leave(new Map { { "make", mode == Mode.frames ? "" : row.id }, { "mode", mode.ToString() } }, 20);
     }
+    public void Yes() { var yes = asking; if (yes == null) return; asking = null; Leave(new Map { { "go", yes.id }, { "mode", mode.ToString() }, { "sure", yes.sure } }, 20); }
     public void Escape() {
+      if (asking != null) { asking = null; changed(); return; }
       if (text != "") { Typed(""); return; }
       if (asked.Count > 0) Keep(); else if (scope.Count > 0) { scope.Clear(); problem = ""; } else if (marked.Count > 0) { marked.Clear(); problem = ""; } else if (group != null) ShowGroup(null); else { close(); return; }
       changed();
     }
     public void Enter() {
+      if (asking != null) { if ((DateTime.UtcNow - asking.at).TotalSeconds > .35) Yes(); return; } // not with the press that has opened it
       if (armed && asked.Count > 0) Confirmed();
       else if (scope.Count > 0) Start();
       else if (asked.Count > 0) { armed = true; problem = "Enter again to " + Question[0]; }
@@ -397,6 +409,7 @@ namespace Fiindz {
       Keep();
       if (row.group) { ShowGroup(row.title); return; }
       if (row.blocked != null) { note = row.blocked; Beep(); return; }
+      if (row.asks) { problem = ""; service.Send(new Map { { "asks", row.id }, { "mode", mode.ToString() } }); return; }
       if (row.stays) { problem = ""; service.Send(new Map { { "act", row.id }, { "mode", mode.ToString() } }); return; }
       Leave(new Map { { "go", row.id }, { "mode", mode.ToString() } }, 20);
     }
@@ -423,6 +436,7 @@ namespace Fiindz {
       var k = new List<string>(); Action<string, string> add = (key, does) => { k.Add(key); k.Add(does); };
       var name = GroupName; var m = marked.Count; var count = m > 1 ? " " + m : ""; var row = Highlighted;
       Action start = () => add("Ctrl+S", "start from"), frame = () => { if (row != null && row.session) add("Ctrl+M", "make a frame"); }, common = () => { add("←→", "switch list"); add("Esc", text != "" ? "clear" : group != null ? "all artifacts" : "close"); };
+      if (asking != null) { add("Enter", asking.does); add("Esc", "not now"); add("↑↓", "scroll"); return k; }
       if (asked.Count > 0) { add("Enter", Question[0]); if (!AskedGroup && mode != Mode.server) add("Ctrl+Backspace", "select more"); add("Esc", text == "" ? "keep" : "clear search"); return k; }
       if (scope.Count > 0) { add("Enter", "start Claude with " + (scope.Count == 1 ? "this" : "these " + scope.Count)); add("Ctrl+S", "add or drop"); add("←→", "switch list"); add("Esc", text == "" ? "drop all" : "clear search"); return k; }
       if (rows.Count > 0) switch (mode) {
@@ -713,7 +727,7 @@ namespace Fiindz {
       // When there is much to do, Windows hands over a key before the letter of the key before it. WPF takes that letter for one of the second key,
       // and drops it when the box has used that key itself, such as a space. So the letters that wait come first
       ComponentDispatcher.ThreadFilterMessage += (ref MSG m, ref bool done) => { MSG letter; if (m.message == 0x100) while (Win32.PeekMessageW(out letter, handle, 0x102, 0x103, 1)) ComponentDispatcher.RaiseThreadMessage(ref letter); Held(ref m); };
-      window.PreviewKeyDown += (s, e) => { if (pages != null) pages.Turn(false); var ime = e.Key == Key.ImeProcessed; if (!(ime && composing) && Pressed(ime ? e.ImeProcessedKey : e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers)) e.Handled = true; };
+      window.PreviewKeyDown += (s, e) => { if (search.asking != null && e.IsRepeat && e.Key == Key.Enter) { e.Handled = true; return; } if (pages != null) pages.Turn(false); var ime = e.Key == Key.ImeProcessed; if (!(ime && composing) && Pressed(ime ? e.ImeProcessedKey : e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers)) e.Handled = true; };
 
       // while a word is put together (Chinese, Japanese, Korean) its letters are in the box, but they are no search yet
       Action typed = () => { if (!composing && window.IsVisible) search.Typed(known = field.Text); Part<TextBlock>("Hint").Visibility = field.Text == "" ? Visibility.Visible : Visibility.Hidden; };
@@ -725,6 +739,8 @@ namespace Fiindz {
       foreach (Button b in Part<StackPanel>("Tabs").Children) { var mode = (Mode)Enum.Parse(typeof(Mode), (string)b.Tag); b.Click += (s, e) => search.Show(mode); }
       list.PreviewMouseLeftButtonUp += (s, e) => { var at = e.OriginalSource as FrameworkElement; var row = at == null ? null : at.DataContext as Row; if (row != null) search.Click(row); };
       Part<Button>("Maker").Click += (s, e) => search.GoBack();
+      Part<Button>("AskingYes").Click += (s, e) => search.Yes(); Part<Button>("AskingNo").Click += (s, e) => search.Escape();
+      Part<Grid>("Asking").MouseLeftButtonUp += (s, e) => { if (!Part<Border>("AskingBox").IsMouseOver) search.Escape(); };
       search.changed();
     }
 
@@ -739,6 +755,14 @@ namespace Fiindz {
     }
 
     static bool Pressed(Key k, ModifierKeys mods) {
+      if (search.asking != null) { // Enter, Esc and the arrows are all it takes; a letter closes it and searches
+        var scroll = Part<ScrollViewer>("AskingScroll"); var by = k == Key.Down ? 26 : k == Key.Up ? -26 : k == Key.PageDown ? 260 : k == Key.PageUp ? -260 : 0;
+        if (by != 0) { scroll.ScrollToVerticalOffset(scroll.VerticalOffset + by); return true; }
+        if (mods == ModifierKeys.None && k == Key.Enter) { search.Enter(); return true; }
+        if (mods == ModifierKeys.None && k == Key.Escape) { search.Escape(); return true; }
+        if (mods == ModifierKeys.Control && k == Key.W) { Hide(true); return true; }
+        return mods != ModifierKeys.None && mods != ModifierKeys.Shift || k == Key.Left || k == Key.Right || k == Key.Tab;
+      }
       if (mods == ModifierKeys.None) switch (k) {
         case Key.Up: search.Move(-1); return true;
         case Key.Down: search.Move(1); return true;
@@ -793,6 +817,30 @@ namespace Fiindz {
 
       var split = search.Wide; Part<ColumnDefinition>("ListColumn").Width = split ? new GridLength(400) : new GridLength(1, GridUnitType.Star); Part<ColumnDefinition>("PageColumn").Width = split ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
       if (split) DrawPage(row);
+      DrawAsking();
+    }
+    static Asking drawn;
+    static void DrawAsking() {
+      var asking = search.asking; Part<Grid>("Asking").Visibility = asking == null ? Visibility.Collapsed : Visibility.Visible; Part<Grid>("Middle").Opacity = asking == null ? 1 : .16;
+      if (asking == drawn) return; drawn = asking; if (asking == null) return;
+      Part<TextBlock>("AskingTitle").Text = asking.title; Part<ScrollViewer>("AskingScroll").ScrollToTop();
+      Action<string, string, string> button = (name, key, does) => { var t = new TextBlock(new Run(key + "  ") { FontSize = 11 }); t.Inlines.Add(does); Part<Button>(name).Content = t; System.Windows.Automation.AutomationProperties.SetName(Part<Button>(name), key + " " + does); };
+      button("AskingYes", "Enter", asking.does); button("AskingNo", "Esc", "not now");
+      var lines = Part<StackPanel>("AskingLines").Children; lines.Clear(); var plain = new FontFamily("Segoe UI");
+      Func<Map, string, string> str = (m, key) => { object v; return m.TryGetValue(key, out v) ? v as string ?? "" : ""; };
+      foreach (var b in asking.blocks) {
+        object items, more; lines.Add(new TextBlock { Text = str(b, "title"), Foreground = Ink.Faint, Margin = new Thickness(0, lines.Count == 0 ? 0 : 15, 0, 0) });
+        var has = b.TryGetValue("items", out items) && items is object[];
+        if (has) foreach (var i in ((object[])items).OfType<Map>()) {
+          var open = str(i, "state") == "here"; var line = new DockPanel { Margin = new Thickness(0, 6, 10, 0) };
+          var note = new TextBlock { Text = str(i, "note"), Foreground = Ink.Faint, Margin = new Thickness(12, 2, 0, 0), MaxWidth = 230, TextTrimming = TextTrimming.CharacterEllipsis }; DockPanel.SetDock(note, Dock.Right); line.Children.Add(note);
+          var t = new TextBlock { FontFamily = plain, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis };
+          t.Inlines.Add(new Run(open ? "✓  " : "−  ") { Foreground = open ? Ink.Good : Ink.Faint }); t.Inlines.Add(new Run(str(i, "what") + "  ") { Foreground = Ink.Text, FontWeight = FontWeights.Medium }); t.Inlines.Add(new Run(str(i, "name")) { Foreground = open ? Ink.Start : Ink.Faint });
+          line.Children.Add(t); lines.Add(line);
+        }
+        if (b.TryGetValue("lines", out more) && more is object[]) foreach (var l in ((object[])more).OfType<string>())
+          lines.Add(new TextBlock { Text = l, FontFamily = plain, FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = Ink.Of(Ink.Text, has ? .55 : .88), Margin = new Thickness(0, 6, 10, 0) });
+      }
     }
     static void DrawPage(Row row) {
       var page = search.page != null && search.page.id == search.selected ? search.page : null; var ready = page != null && page.state == "ready" && failed == null; var holder = Part<Border>("Web"); var group = row != null && row.group;
@@ -800,7 +848,7 @@ namespace Fiindz {
         pages = new Pages(Path.Combine(Here, "web")) { Left = () => Hide(false) }; pages.Failed = why => { failed = why; Draw(); }; pages.Made = Draw; holder.Child = pages;
       }
       var ours = search.Ours; Part<Border>("Box").Background = ours ? Ink.Ground : Ink.Box;
-      holder.Visibility = pages != null && pages.Ready && (ready || (ours && row != null)) ? Visibility.Visible : Visibility.Hidden;
+      holder.Visibility = search.asking == null && pages != null && pages.Ready && (ready || (ours && row != null)) ? Visibility.Visible : Visibility.Hidden;
       if (pages != null) { if (ready) pages.Show(page, ours); else if (ours) pages.Empty(row == null || page != null); }
       Part<TextBlock>("PageTitle").Text = page != null && page.title != null ? page.title : row == null ? "" : row.title; Part<TextBlock>("PageNote").Text = ready ? page.note : "";
       var maker = Part<Button>("Maker"); var from = row == null ? null : row.from; maker.Visibility = from == null ? Visibility.Collapsed : Visibility.Visible;

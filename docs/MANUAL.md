@@ -334,7 +334,7 @@ A frame is how somebody got to a result: what it was for, the data, what was dec
 | `fiindz frame invite` | A link for one person. It works once, for 7 days |
 | `fiindz frame people` | Whom you have added, and how sure it is that it is them. `check NAME` compares words, `remove NAME` takes nothing more from them and does not tell them |
 | `fiindz frame passphrase`, `leave` | Changes the passphrase; deletes everything of yours on the server |
-| `fiindz frame serve 4620 0.0.0.0 --data DIR` | Runs a server for your office on this computer. `--people 50` is room for 50 accounts instead of 200, `--proxy 1` says that one proxy of your own stands before it. It prints what comes next |
+| `fiindz frame serve 4620 0.0.0.0 --data DIR` | Runs a server for your office on this computer. `--people 50` is room for 50 accounts instead of 200, `--proxy 1` says that one proxy of your own stands before it. When it opens data or keys to somebody, it first lists them and asks; `--yes` says yes beforehand. It prints what comes next |
 | `fiindz frame servers` | The servers of this computer and those you know, whether they answer, and the command that comes next. `--json` for scripts |
 | `fiindz frame data` | Where the numbers of this project come from: files on this computer, links and MCP servers, with a number for each. Below that stands what others let you read. `--json` for scripts |
 | `fiindz frame data collect` | Puts in that list what the last 20 sessions of this folder used, after it has asked. `add FILE` or `add URL` adds one, `remove 2` takes the row out |
@@ -384,7 +384,7 @@ Everything about sharing that is not a frame or a letter. What needs a passphras
 
 | Row | It says | `↩` | `⌘⌫`, after it has asked |
 | --- | --- | --- | --- |
-| The server | its address, whether it is yours and answers, and what is missing | what comes next: starts one on this computer, starts yours again, makes your account, logs you in | stops it, when it runs here. With `--data` all of it is there when it starts again |
+| The server | its address, whether it is yours and answers, and what is missing | what comes next: starts one on this computer or starts yours again, [after it has shown what that opens](#the-server), makes your account, logs you in | stops it, when it runs here. With `--data` all of it is there when it starts again |
 | You | frames, room and computers there | | |
 | Invite somebody | how many links nobody has used yet | makes a link for one person and copies it | |
 | A person | how sure it is that it is them, new letters, what they have of yours and you of theirs | writes to them. When you have not compared the words yet: does that | shuts them out: nothing of theirs comes in, and they are not told |
@@ -488,6 +488,15 @@ All this needs Claude Code 2.1.314 or later, and fiindz says so when yours is ol
 People share through a server you run yourselves: `fiindz frame serve` on one computer of the office, or [the Worker](../worker/README.md) on a Cloudflare account of your own. There is no public one.
 
 `fiindz frame servers` lists those of this computer, also one that is off, and those you have used. It searches no network: the server of somebody else comes with their invitation. While one runs here, the form for sharing knows it too, and says the one command that is missing. `↩` copies it, `Ctrl+R` looks again.
+
+**Before it starts,** `↩` on the server opens a window in the middle of the panel first. It lists what the server opens the moment it runs:
+
+- **Where:** its address, and who can reach that.
+- **Data that others can read:** each file and each address, with the people it is granted to, and the key it is read with.
+- **Keys in its `.env`:** each by its name and its host, and whom something is granted with it, or that nobody has anything. Never the key itself.
+- **Frames** you have shared, and with whom.
+
+`↩` again starts it, `esc` does not. When a grant has changed while the window was open, the yes does not count, and you look again. In a terminal `fiindz frame serve` prints the same list and asks. A script needs `--yes`, and an agent cannot say it for you.
 
 Without TLS it is for your own network only. Whoever listens there cannot read what is locked, but could come in as you. Back up the folder after `--data` and you have everything. When the server moves, take the folder along, and everybody types `fiindz frame login NEW --moved OLD` once on each computer.
 

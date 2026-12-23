@@ -87,6 +87,16 @@ test('from no server to somebody to share with, and the form says each step', { 
   let r = await row();
   assert.deepEqual([r.does, r.live, r.folder], ['start a server', false, '']);
   assert.deepEqual(r.types, ['serve', '4620', '0.0.0.0', '--data', ada.at('frames')]);
+  // before it starts it says what it opens, also when that is nothing, and the yes is a yes to just that
+  assert.equal(r.asks, true);
+  const asks = await list.server.asks('server');
+  assert.deepEqual([asks.title, asks.does, asks.any], ['Start a server on this computer?', 'start a server', false]);
+  assert.deepEqual(asks.blocks.map((b) => b.title), ['Where', 'Data that others can read', 'Keys in its .env']);
+  assert.match(JSON.stringify(asks.blocks), /:4620.*Whoever is in this network reaches it.*None\. Each file.*None\./);
+  ran.length = 0;
+  await assert.rejects(list.server.go('server', 'another'), /what it opens has changed since: look again/);
+  await list.server.go('server', asks.sure);
+  assert.deepEqual(ran, [['serve', '4620', '0.0.0.0', '--data', ada.at('frames'), '--yes']]);
   assert.match(r.page, /class="missing">A server: none yet[\s\S]*class="missing">Your account: none yet[\s\S]*fiindz frame serve 4620 0\.0\.0\.0/);
 
   assert.match(r.page, /Somebody has sent you an invitation\?[\s\S]*Paste the link into the search/);
@@ -99,6 +109,8 @@ test('from no server to somebody to share with, and the form says each step', { 
   assert.equal(copied, 'fiindz frame join');
   r = await row();
   assert.deepEqual([r.does, r.live, r.used, r.types], ['make your account', true, 'on', ['join']]);
+  assert.equal(r.asks, false, 'only a start is asked about');
+  await assert.rejects(list.server.asks('server'), /that has changed since: look again/);
   assert.deepEqual([r.folder, r.link], ['yours', net.url]);
   assert.match(r.page, /class="here">A server: http:\/\/127[\s\S]*class="missing">Your account/);
   assert.ok(!r.page.includes(net.first.split('#')[1]), 'the invitation is not in a page');
@@ -275,7 +287,8 @@ test('one that was stopped is still known, and does not answer. When it runs aga
   await net.stop();
   assert.match(ok(await ben.run(['servers'])), /does not answer, you are ben there/);
   let r = await row();
-  assert.deepEqual([r.does, r.now, r.used, r.live], ['start it again', 'your server is off', 'off', false]);
+  assert.deepEqual([r.does, r.now, r.used, r.live, r.asks], ['start it again', 'your server is off', 'off', false, true]);
+  assert.equal((await list.server.asks('server')).title, 'Start your server again?');
   assert.deepEqual([r.away, await row('invite')], [undefined, null], 'there is nothing to stop, and nobody can be invited');
   assert.deepEqual([r.types[0], r.types.slice(2)], ['serve', ['127.0.0.1', '--data', ada.at('server data')]]);
   net = await keeper(ada);

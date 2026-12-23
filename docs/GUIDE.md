@@ -351,7 +351,7 @@ All of it is in one list of the panel, **Server**, beside the frames.
 
 ## Once for everybody
 
-On one computer in the office, go to **Server** and press `↩`. A new tab starts one, and stays open as long as it runs. `↩` again makes your account. It is this command:
+On one computer in the office, go to **Server** and press `↩`. A window says what the server opens, and to whom: files, addresses, the keys in its `.env`. The first time that is nothing. `↩` starts it in a new tab, which stays open as long as it runs. `↩` again makes your account. It is this command:
 
 ```sh
 fiindz frame serve 4620 0.0.0.0 --data ~/frames

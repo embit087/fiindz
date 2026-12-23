@@ -130,9 +130,13 @@ struct Row: Decodable, Identifiable, Equatable {
   let open: Bool? // a past session that is still open somewhere
   let session: Bool? // Claude was asked something in it, so it is kept in the past sessions
   let kind: String?, mine: Bool? // in the frames: "back" to where you were, a "letter", or a "frame", your own or that of someone else
-  let does: String?, stays: Bool? // in the list of the server: what ↩ does, and whether it does it here, without a tab
+  let does: String?, stays: Bool?, asks: Bool? // in the list of the server: what ↩ does, whether it does it here, without a tab, and whether it shows first what that opens
   let away: String?, means: String? // what ⌘⌫ does there, and what that means
 }
+// What is shown in the middle of the panel, and done only after a yes. sure: what the yes is a yes to
+struct Asking: Equatable { let id: String, title: String, does: String, blocks: [Block], sure: String, at: Date }
+struct Block: Decodable, Equatable { let title: String, items: [Item]?, lines: [String]? }
+struct Item: Decodable, Equatable { let what: String, name: String, note: String, state: String }
 // What a new session will start from; from any list, kept while the list and the search change.
 struct Pick: Equatable { let id: String, mode: Mode, title: String, group: Bool }
 struct Reply: Decodable {
@@ -146,6 +150,7 @@ struct Reply: Decodable {
   let page: String?, state: String?, dir: String?, rev: Double?, title: String? // the copy of an artifact's page, or what is in a frame
   let group: String? // the group of artifacts to show now
   let ids: [String]?, left: [String]?, ask: [String]?, why: String? // closed or deleted, not done, to confirm again, and why
+  let does: String?, blocks: [Block]?, sure: String? // what a server opens, before it starts
   let total: Int?, outside: Int?, tabs: [String: String]? // where Claude is working, and for how long
 }
 // The artifact or the frame beside the list. dir: the folder of its page, nil while there is none. title: when it is not that of the row
@@ -210,6 +215,8 @@ final class Search: ObservableObject {
   @Published var mode = Mode.tabs
   @Published var marked: [String] = [] // tabs to move into their own window, or artifacts to group; kept while the search changes
   @Published var problem = ""
+  @Published var asking: Asking?
+  @Published var line = 0 // the first one of it that is seen
   @Published var asked: [String] = [] // picked to close or delete (red); kept while the highlight moves and the search changes
   @Published var removing: Set<String> = [] // on its way out
   @Published var scope: [Pick] = []
@@ -229,7 +236,7 @@ final class Search: ObservableObject {
   let pages = Pages()
 
   func open() {
-    text = ""; query = 0; moved = false; goWhenReady = false; markWhenReady = false; leaving = false; traced = false; ranked = false; marked = []; problem = ""; asked = []; removing = []; scope = []
+    text = ""; query = 0; moved = false; goWhenReady = false; markWhenReady = false; leaving = false; traced = false; ranked = false; marked = []; problem = ""; asked = []; removing = []; scope = []; asking = nil
     seen = [:] // until the new list is there nothing can be closed: macOS gives the number of a closed tab to the next one
     if mode != .tabs { mode = .tabs; rows = [] }
     group = nil; page = nil; working = [:]; workingNote = ""
@@ -249,7 +256,7 @@ final class Search: ObservableObject {
   func typed(_ value: String) {
     guard value != text else { return }
     let wasNumber = rowNumber != nil
-    text = value
+    text = value; asking = nil
     goWhenReady = false; markWhenReady = false; problem = ""; armed = false
     if let n = rowNumber { selected = rows[n - 1].id; moved = true; return } // "2" picks row 2 of the list on screen
     if value.isEmpty && wasNumber && query == 0 { return }
@@ -264,13 +271,14 @@ final class Search: ObservableObject {
   // What the marked tabs will be called as a group: always a search. Empty: they only move, and are no group.
   var groupName: String { marked.isEmpty || name.isEmpty ? searched : name }
   func step(_ by: Int) {
+    if asking != nil { NSSound.beep(); return }
     let all = Mode.allCases
     show(all[(all.firstIndex(of: mode)! + by + all.count) % all.count])
   }
   // The words stay, so the same search runs on the other list.
   func show(_ next: Mode) {
     guard next != mode, !leaving else { return }
-    keep(); seen = [:]
+    keep(); seen = [:]; asking = nil
     let grows = mode.wide != next.wide
     mode = next; rows = []; selected = nil; page = nil; about = ""; group = nil; ranked = false; goWhenReady = false; markWhenReady = false; marked = []; problem = ""
     ask(now: false)
@@ -292,6 +300,9 @@ final class Search: ObservableObject {
     case "went": service?.stop()
     case "grouped": showGroup(r.group)
     case "done": problem = ""; note = r.note ?? ""
+    case "asks":
+      guard let id = r.page, id == selected, mode == .server, let blocks = r.blocks, let sure = r.sure else { return }
+      problem = ""; line = 0; asking = Asking(id: id, title: r.title ?? "", does: r.does ?? "go on", blocks: blocks, sure: sure, at: Date())
     case "failed": problem = r.note ?? "that did not work"; NSSound.beep()
     case "removed":
       let gone = r.ids ?? []
@@ -338,12 +349,14 @@ final class Search: ObservableObject {
   }
 
   func move(_ step: Int) {
+    if let asking { line = min(max(line + step, 0), max(asking.blocks.reduce(0) { $0 + 1 + ($1.items?.count ?? 0) + ($1.lines?.count ?? 0) } - 1, 0)); return }
     guard !rows.isEmpty else { return }
     let at = rows.firstIndex { $0.id == selected } ?? (step > 0 ? -1 : 0)
     selected = rows[(at + step + rows.count) % rows.count].id
     moved = true; goWhenReady = false
   }
   func page(_ step: Int) { // one screenful, stopping at the ends
+    if asking != nil { return move(step * 6) }
     guard !rows.isEmpty else { return }
     let at = rows.firstIndex { $0.id == selected } ?? 0
     selected = rows[min(max(at + step * 6, 0), rows.count - 1)].id
@@ -351,6 +364,7 @@ final class Search: ObservableObject {
   }
   // ⇥ marks the highlighted tab and moves on; once something is picked to delete it picks more of that
   func mark() {
+    if asking != nil { NSSound.beep(); return }
     if !asked.isEmpty { _ = remove(); if selected != rows.last?.id { move(1) }; return }
     if !scope.isEmpty { pick(); if selected != rows.last?.id { move(1) }; return }
     guard mode == .tabs || mode == .past || mode == .artifacts || highlighted?.kind == "frame", let id = selected, highlighted?.group != true, !removing.contains(id) else { NSSound.beep(); return }
@@ -488,15 +502,20 @@ final class Search: ObservableObject {
     leave(["make": mode == .frames ? "" : selected ?? "", "mode": mode.rawValue])
   }
   func escape() {
-    if !text.isEmpty { typed("") } else if !asked.isEmpty { keep() } else if !scope.isEmpty { scope = []; problem = "" } else if !marked.isEmpty { marked = []; problem = "" } else if group != nil { showGroup(nil) } else { close() }
+    if asking != nil { asking = nil } else if !text.isEmpty { typed("") } else if !asked.isEmpty { keep() } else if !scope.isEmpty { scope = []; problem = "" } else if !marked.isEmpty { marked = []; problem = "" } else if group != nil { showGroup(nil) } else { close() }
   }
   func enter() {
+    if let yes = asking { // not with the press that has opened it, nor while it is held down
+      guard Date().timeIntervalSince(yes.at) > 0.35, NSApp.currentEvent?.type != .keyDown || NSApp.currentEvent?.isARepeat == false else { return }
+      self.yes(); return
+    }
     if armed, !asked.isEmpty { confirmed(); return }
     if !scope.isEmpty { start(); return }
     if let ask = question { armed = true; problem = "↩ again to \(ask.does)"; return }
     if busy && !moved && query > 0 && !text.isEmpty { goWhenReady = true; ask(now: true); return }
     go(rows.first { $0.id == selected })
   }
+  func yes() { if let yes = asking { asking = nil; leave(["go": yes.id, "mode": mode.rawValue, "sure": yes.sure]) } }
   // ⌘C in the codebases: the folder's path, in the artifacts the link, and for the server its address or your words, ready to paste. False: copy the selected text.
   func copyPath() -> Bool {
     guard let path = mode == .code ? selected : mode == .artifacts || mode == .server ? rows.first(where: { $0.id == selected })?.link : nil else { return false }
@@ -513,6 +532,7 @@ final class Search: ObservableObject {
     keep()
     if row.group == true { showGroup(row.title); return }
     if let why = row.blocked { note = why; NSSound.beep(); return }
+    if row.asks == true { problem = ""; service?.send(["asks": row.id, "mode": mode.rawValue]); return }
     if row.stays == true { problem = ""; service?.send(["act": row.id, "mode": mode.rawValue]); return }
     leave(["go": row.id, "mode": mode.rawValue])
   }
@@ -645,6 +665,7 @@ struct PanelView: View {
   @ObservedObject var search: Search
   var hints: [(keys: String, label: String)] {
     let common = [(keys: "↔", label: "switch list"), (keys: "esc", label: !search.text.isEmpty ? "clear" : search.group != nil ? "all artifacts" : "close")]
+    if let asking = search.asking { return [(keys: "↩", label: asking.does), (keys: "esc", label: "not now"), (keys: "↑↓", label: "scroll")] }
     if let ask = search.question { return [(keys: "↩", label: ask.does)] + (search.askedGroup || search.mode == .server ? [] : [(keys: "⌘⌫", label: "select more")]) + [(keys: "esc", label: search.text.isEmpty ? "keep" : "clear search")] }
     let n = search.scope.count
     if n > 0 { return [(keys: "↩", label: "start Claude with \(n == 1 ? "this" : "these \(n)")"), (keys: "⌘S", label: "add or drop"), (keys: "↔", label: "switch list"), (keys: "esc", label: search.text.isEmpty ? "drop all" : "clear search")] }
@@ -709,6 +730,8 @@ struct PanelView: View {
         if search.mode.wide { PageView(search: search).padding(.trailing, 12) }
       }
       .frame(maxHeight: .infinity)
+      .opacity(search.asking == nil ? 1 : 0.16).allowsHitTesting(search.asking == nil).accessibilityHidden(search.asking != nil)
+      .overlay { if let asking = search.asking { AskingView(search: search, asking: asking) } }
 
       HStack {
         // on a small screen a key for which there is no room is left out, from the end; it would push the list and the page out of the panel
@@ -745,6 +768,67 @@ struct PanelView: View {
         .onChange(of: search.selected) { _, id in if let id { scroll.scrollTo(id) } }
         .onChange(of: search.rows) { _, _ in if let id = search.selected { scroll.scrollTo(id) } }
       }
+  }
+}
+
+// What is about to be opened to others, in the middle, before it is
+struct AskingView: View {
+  @ObservedObject var search: Search
+  let asking: Asking
+  func line(_ item: Item) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 9) {
+      Text(item.state == "here" ? "✓" : "−").foregroundStyle(item.state == "here" ? Color.good : Color.faint).frame(width: 10)
+      Text(item.what).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.ink).lineLimit(1).truncationMode(.middle)
+      Text(item.name).font(.system(size: 13)).foregroundStyle(item.state == "here" ? Color.start : Color.faint).lineLimit(1).layoutPriority(1)
+      Spacer(minLength: 12)
+      Text(item.note).font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.faint).lineLimit(1).truncationMode(.middle)
+    }
+    .accessibilityElement(children: .combine)
+  }
+  // with the number of its first line, for the arrows
+  var parts: [(Block, Int)] {
+    var n = 0
+    return asking.blocks.map { b in defer { n += 1 + (b.items?.count ?? 0) + (b.lines?.count ?? 0) }; return (b, n) }
+  }
+  var all: some View {
+    VStack(alignment: .leading, spacing: 15) {
+      ForEach(parts, id: \.1) { b, at in
+        VStack(alignment: .leading, spacing: 6) {
+          Text(b.title).font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.faint).id(at)
+          ForEach(Array((b.items ?? []).enumerated()), id: \.offset) { i, item in line(item).id(at + 1 + i) }
+          ForEach(Array((b.lines ?? []).enumerated()), id: \.offset) { i, text in
+            Text(text).font(.system(size: 13)).foregroundStyle(Color.ink.opacity(b.items == nil ? 0.88 : 0.55)).fixedSize(horizontal: false, vertical: true).id(at + 1 + (b.items?.count ?? 0) + i)
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+      }
+    }
+  }
+  var body: some View {
+    ZStack {
+      Color.clear.contentShape(Rectangle()).onTapGesture { search.escape() }
+      VStack(alignment: .leading, spacing: 0) {
+        Text(asking.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.ink).padding(.bottom, 14)
+        ScrollViewReader { scroll in
+          ViewThatFits(in: .vertical) { all; ScrollView { all } }.onChange(of: search.line) { _, n in scroll.scrollTo(n, anchor: .top) }
+        }
+        HStack(spacing: 8) {
+          button("↩", asking.does, Color.start, Color.black) { search.yes() }
+          button("esc", "not now", Color.white.opacity(0.1), Color.ink) { search.escape() }
+        }
+        .padding(.top, 18)
+      }
+      .padding(24)
+      .frame(width: 620)
+      .background(RoundedRectangle(cornerRadius: 14).fill(Color(red: 0.19, green: 0.212, blue: 0.27)).shadow(color: .black.opacity(0.45), radius: 34, y: 14))
+      .padding(.vertical, 12)
+      .accessibilityElement(children: .contain).accessibilityLabel(asking.title).accessibilityAddTraits(.isModal)
+    }
+  }
+  func button(_ keys: String, _ label: String, _ back: Color, _ ink: Color, _ does: @escaping () -> Void) -> some View {
+    HStack(spacing: 8) { Text(keys).font(.system(size: 12, weight: .semibold, design: .monospaced)).opacity(0.7); Text(label).font(.system(size: 13, weight: .semibold)) }
+      .foregroundStyle(ink).padding(.horizontal, 14).padding(.vertical, 8).background(RoundedRectangle(cornerRadius: 8).fill(back))
+      .contentShape(Rectangle()).onTapGesture(perform: does).accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
   }
 }
 
@@ -903,7 +987,7 @@ struct PageView: View {
       .padding(.horizontal, 4).frame(height: 18)
       ZStack {
         RoundedRectangle(cornerRadius: 8).fill(ours ? Pages.ground : Color.white.opacity(0.05))
-        Web(pages: search.pages, page: page, ours: ours, blank: row == nil || page != nil).clipShape(RoundedRectangle(cornerRadius: 8)).opacity(ready || (ours && row != nil) ? 1 : 0)
+        Web(pages: search.pages, page: page, ours: ours, blank: row == nil || page != nil).clipShape(RoundedRectangle(cornerRadius: 8)).opacity(search.asking == nil && (ready || (ours && row != nil)) ? 1 : 0)
         if row?.group == true || (row == nil && !search.about.isEmpty) {
           Text(row == nil ? search.about : page?.note ?? "").font(.system(size: 14)).lineSpacing(9).foregroundStyle(Color.ink.opacity(0.8))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(28)
@@ -999,6 +1083,10 @@ final class App: NSObject, NSApplicationDelegate {
     panel.onResign = { [weak self] in self?.hide() }
     panel.onKey = { [weak self] e in
       guard let self, e.modifierFlags.intersection([.command, .option, .control]) == .command, let key = e.charactersIgnoringModifiers, let c = key.allSatisfy(\.isASCII) ? key : e.characters else { return false } // ⌘M, where the key writes ь
+      if self.search.asking != nil, c != "w" { // ↩, esc and the arrows are all it takes
+        if e.keyCode == kVK_DownArrow || e.keyCode == kVK_UpArrow { self.search.page(e.keyCode == kVK_DownArrow ? 1 : -1) } else { NSSound.beep() }
+        return true
+      }
       if let n = Int(c), n >= 1 { self.search.go(index: n - 1); return true }
       if c == "\r" { self.search.split(); return true }
       if self.search.mode.wide, e.keyCode == kVK_DownArrow || e.keyCode == kVK_UpArrow { self.search.pages.scroll(e.keyCode == kVK_DownArrow ? 0.8 : -0.8); return true }

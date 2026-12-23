@@ -39,7 +39,7 @@
       </StackPanel>
     </Grid>
 
-    <Grid Grid.Row="1">
+    <Grid x:Name="Middle" Grid.Row="1">
       <Grid.ColumnDefinitions><ColumnDefinition x:Name="ListColumn" Width="*"/><ColumnDefinition x:Name="PageColumn" Width="0"/></Grid.ColumnDefinitions>
       <ListBox x:Name="List" Focusable="False" Background="Transparent" BorderThickness="0" Padding="0" Margin="10,0,0,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True"
                VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
@@ -66,6 +66,21 @@
         </StackPanel>
         <TextBlock x:Name="Titles" Grid.Row="1" FontFamily="Segoe UI" FontSize="14" LineHeight="26" Foreground="#CCEBEBEB" Margin="28" TextTrimming="CharacterEllipsis"/>
       </Grid>
+    </Grid>
+
+    <!-- what is about to be opened to others, before it is -->
+    <Grid x:Name="Asking" Grid.Row="1" Background="#01000000" Visibility="Collapsed">
+      <Border x:Name="AskingBox" CornerRadius="14" Background="#30364A" Padding="24" Width="620" Margin="0,12" VerticalAlignment="Center" HorizontalAlignment="Center">
+        <Grid>
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <TextBlock x:Name="AskingTitle" FontFamily="Segoe UI" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource Ink}" Margin="0,0,0,14"/>
+          <ScrollViewer x:Name="AskingScroll" Grid.Row="1" Focusable="False" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="AskingLines"/></ScrollViewer>
+          <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,18,0,0">
+            <Button x:Name="AskingYes" Style="{StaticResource Tab}" FontFamily="Segoe UI" FontSize="13" FontWeight="SemiBold" Foreground="#111111" Background="#FFB51F" Margin="0,0,8,0"/>
+            <Button x:Name="AskingNo" Style="{StaticResource Tab}" FontFamily="Segoe UI" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Ink}" Background="#1AFFFFFF"/>
+          </StackPanel>
+        </Grid>
+      </Border>
     </Grid>
 
     <Grid Grid.Row="2" Margin="22,0">
