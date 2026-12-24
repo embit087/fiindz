@@ -101,6 +101,7 @@ test('⌘⌫ closes tabs, after it has asked', async () => {
 });
 const close = async (words, title) => { await open(); await search(words, title); await keys('cmd+delete'); const p = await see('the question', (x) => says(x, '↩') === `close “${title}”`); assert.match(p.note, /^Past sessions can continue it$|working/); await keys('return'); await see('closed', (x) => !titles(x).includes(title)); await keys('esc', 'esc'); await gone(); await until('its tab to be gone', async () => !(await named()).includes(title)); };
 test('a past session goes on in a new tab', async () => {
+  await tab('shop'); await sleep(800); // new tabs go into the window in front: not into the one of the group, which would lose its name among them
   const { sessionId } = (await json('tty', 'checkout')).find((t) => t.title === 'Fix checkout bug'); await close('checkout', 'Fix checkout bug');
   await open(); await list('Past sessions'); await shot('panel-past'); await search('checkout', 'Fix checkout bug'); await keys('return'); await gone();
   await inFront('the same conversation', (t) => /Please fix the checkout bug/.test(t.text) && /rounded twice/.test(t.text)); await shot('panel-continued'); await until('the same session', async () => (await json('tty', 'checkout')).some((t) => t.sessionId === sessionId));

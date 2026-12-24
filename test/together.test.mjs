@@ -54,7 +54,7 @@ const open = async () => { if (await look()) { await press('esc', 'esc', 'esc', 
 const toList = (name) => async () => { const opened = await open(); for (let i = 0, at = opened.list; i < 8 && at?.split(', ')[0] !== name; i++) { await press('right'); at = (await until(`another list than ${at}`, async () => { const p = await look(); return p?.list && p.list.split(', ')[0] !== at.split(', ')[0] && p; })).list; } return { opened, ...(await see(`the list ${name}`, (p) => p.list?.split(', ')[0] === name)) }; };
 const toFrames = toList('Frames'), toInbox = toList('Inbox'), leads = (r) => r.title === 'Server', frames = (p) => p.rows.filter((r) => !leads(r)); // among the frames a row leads to the server
 const choose = async (what, test) => { for (let i = 0; i < 12 && !test((await look()).row || {}); i++) await press('down'); return see(what, (p) => p.row && test(p.row)); };
-const toServer = async () => { await toFrames(); await choose('the way to the server', leads); await press('enter'); return see('the server', (p) => p.list?.startsWith('Frames') && p.rows.length && !p.rows.some(leads) && p.rows.some((r) => r.title === 'Invite somebody')); };
+const toServer = async () => { await toFrames(); await choose('the way to the server', leads); await press('enter'); return see('the server', (p) => p.list?.startsWith('Frames') && p.rows.length && !p.rows.some(leads) && p.rows.some((r) => /^ada, you\b/.test(r.name))); };
 // What the page beside the list says
 const beside = async (what, ...words) => {
   let text = '';
@@ -120,7 +120,7 @@ test('Claude Code counts the revenue the way Ada means it', { timeout: 180000 },
 });
 
 test('the list of frames is empty at first, and makes one of the session in this tab', { timeout: 180000 }, async () => {
-  let p = await toFrames(); assert.deepEqual(p.rows.map((r) => r.title), ['Server']); assert.equal(p.note, 'no frame yet'); assert.equal(p.does.make, 'new from this tab'); await beside('what a frame is', 'A frame is how you got to a result', `${SIGNS.make} makes one of the session in this tab`, 'Paste the link into the search'); await shot('frames-04-none');
+  let p = await toFrames(); assert.deepEqual(p.rows.map((r) => r.title), ['Server']); assert.equal(p.note, 'no frame yet'); assert.equal(p.does.make, 'new from this tab'); await beside('what a frame is', 'A frame is how you got to a result', `${SIGNS.make} makes one of the session in this tab`, 'an invitation for one more'); await shot('frames-04-none');
   await press('make'); await gone(); await screen('What belongs to this frame'); await sleep(500); await shot('frames-05-make');
   if (!WINDOWS) { const { name } = (await stage.tabs()).find((t) => t.front); assert.ok(!/\w=/.test(name), `nothing of the environment is in the title of the window: ${name}`); }
   // what it is for, the question, what was decided, the command, and the file with what is in it
