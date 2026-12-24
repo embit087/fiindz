@@ -308,7 +308,7 @@
     }
   };
 
-  // Only what is on the screen moves, and takes the keys: above it are the three computers of site/share.js
+  // Only what is on the screen moves, and takes the keys: above it is the card of site/pass.js
   let film, near = false, held = true; // held: it is to go on when it is seen again
   function begin() {
     open('artifacts'); held = !still.matches;
@@ -330,12 +330,7 @@
   const label = () => {
     $$('[data-keys]').forEach((k) => { const t = keys(k.dataset.keys).replace(/↩/g, '$&\uFE0E'); k.textContent = small.matches ? t.replace('Backspace', '⌫') : t; });
     $('#send').textContent = `Send to your ${SYSTEMS[System.name].pc}`; install();
-    $$('[data-run]').forEach((b) => { b.textContent = `${SYSTEMS[System.name].run} ${b.dataset.run}`; b.hidden = System.name === 'linux' && b.dataset.run === '--panel on'; });
   };
-  // the commands that come after the install: one click copies one
-  $$('[data-run]').forEach((b) => (b.onclick = async () => {
-    const said = b.textContent; try { await navigator.clipboard.writeText(said); b.textContent = 'Copied'; setTimeout(() => { if (b.textContent === 'Copied') b.textContent = said; }, 1400); } catch { getSelection().selectAllChildren(b); }
-  }));
   System.onchange(() => { clearTimeout(later); stop(); recorded = films(); driving = !recorded; label(); begin(); });
   label(); begin();
 }
