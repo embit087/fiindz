@@ -158,8 +158,9 @@ const pickTwo = async () => {
   await open(); await type('spare'); await see('both', (p) => titles(p).slice(0, 2).every((t) => SPARE.test(t)) && /^2 of .* match$/.test(p.note));
   await keys('^s'); await see('one is picked', (p) => picked(p) === 1); await keys('{DOWN}'); await see('the next one', (p) => on(p) === 1); await keys('^s'); return see('two are picked', (p) => picked(p) === 2);
 };
+const twoMore = async (window) => { for (const name of ['one', 'two']) await run('wt.exe', ['-w', window, 'new-tab', '-d', at('shop'), 'cmd.exe', '/k', `title spare ${name}`]); await until('two more tabs', async () => (await spares()).length === 2, 40); };
 test('tabs that no search finds together: picked with Ctrl+S, Ctrl+Enter asks for a name, and they are a group', { timeout: 180000 }, async () => {
-  for (const name of ['one', 'two']) await run('wt.exe', ['-w', 'made-up', 'new-tab', '-d', at('shop'), 'cmd.exe', '/k', `title spare ${name}`]); await until('two more tabs', async () => (await spares()).length === 2, 40);
+  await twoMore('made-up');
   let p = await pickTwo(); assert.ok(has(p, 'Ctrl+Enter group 2') && has(p, 'Ctrl+Backspace close 2'), p.keys.join()); await shot('panel-picked-two');
   await keys('^{ENTER}'); p = await see('the box is for a name', (x) => x.text === '' && has(x, 'Enter move 2 to their own window, without a name')); assert.ok(has(p, 'Esc back'), p.keys.join()); await shot('panel-name-asked');
   await type('Month end'); await see('the name, and the same rows', (x) => has(x, 'Enter group 2 as “Month end”') && x.rows.length === p.rows.length); await keys('{LEFT}'); assert.equal((await panel()).list, 'Open tabs', 'Left is for the text now'); await shot('panel-name');
@@ -171,6 +172,13 @@ test('Ctrl+S picks several, Ctrl+Backspace closes them all, after it has asked o
   await pickTwo(); await keys('^{BACKSPACE}'); const p = await see('one question for both', (x) => has(x, 'Enter close 2 tabs')); assert.equal(picked(p), 0); assert.equal(p.rows.filter((r) => /to remove/.test(r.status)).length, 2); assert.equal(p.note, 'what runs there stops'); await shot('panel-close-two');
   await keys('{ESC}'); await see('Esc clears the search first', (x) => x.text === '' && has(x, 'Enter close 2 tabs')); await keys('{ESC}'); await see('kept, and still picked', (x) => has(x, 'Enter start Claude with these 2') && has(x, 'Ctrl+Backspace close 2')); assert.equal((await spares()).length, 2);
   await keys('^{BACKSPACE}'); await see('the question again', (x) => has(x, 'Enter close 2 tabs')); await keys('{ENTER}'); await see('closed, and nothing is picked', (x) => /closed/.test(x.note) && picked(x) === 0); await shot('panel-closed-two'); await until('both to be gone', async () => !(await spares()).length);
+});
+// With its last tab the window goes too, and Windows takes the one behind it to the front: another program, and not always at the same moment
+test('the panel stays when a whole window closes under it', { timeout: 240000 }, async () => {
+  for (const window of ['made-up-1', 'made-up-2', 'made-up-3']) {
+    await twoMore(window); await pickTwo(); await keys('^{BACKSPACE}'); await see('the question', (x) => has(x, 'Enter close 2 tabs')); await keys('{ENTER}'); await see('closed, and still there', (x) => /closed/.test(x.note) && picked(x) === 0);
+    await until('both to be gone', async () => !(await spares()).length); await sleep(1000); assert.ok((await panel())?.typing, `${window}: the panel has the keyboard`);
+  }
 });
 test('a past session goes on in a new tab', async () => {
   const [{ tty, sessionId }] = (await json('tty', 'checkout')).filter((t) => t.title === 'Fix checkout bug');

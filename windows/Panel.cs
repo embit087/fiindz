@@ -823,7 +823,7 @@ namespace Fiindz {
         if (what == 0x112 && (w.ToInt64() & 0xFFF0) == 0xF100) handled = true; // letting go of Alt would open the window menu, and that takes the next key
         else if (what == 8 && Win32.IsChild(handle, w)) window.Dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(Keep));
         else if (what >= 0x200 && what <= 0x20E && pages != null) handled = pages.Mouse(what, w);
-        else if (what == 0xFF) { if (Win32.Pressed(l) && !Win32.Over(handle)) beside = true; if (DateTime.UtcNow > search.coming && DateTime.UtcNow > comes) Win32.Listen(IntPtr.Zero); }
+        else if (what == 0xFF) { if (Win32.Pressed(l) && !Win32.Over(handle)) beside = true; if (DateTime.UtcNow > search.coming && DateTime.UtcNow > comes && DateTime.UtcNow > held) Win32.Listen(IntPtr.Zero); }
         return IntPtr.Zero;
       });
       window.Closing += (s, e) => { e.Cancel = true; Hide(true); };
@@ -855,6 +855,7 @@ namespace Fiindz {
     static int ctrl;
     static void Held(ref MSG m) {
       if ((m.message | 5) != 0x105) return; // a key goes down or up
+      if (DateTime.UtcNow < held && (m.message == 0x104 && m.wParam == (IntPtr)0x12 || m.message == 0x100 && (m.wParam == (IntPtr)0x5B || m.wParam == (IntPtr)0x5C))) beside = true; // Alt, or the Windows key
       if (m.wParam == (IntPtr)0x11) ctrl = (m.message & 1) == 1 ? 0 : (m.lParam.ToInt64() & 0x1000000) == 0 ? 0xA2 : 0xA3;
       else if (ctrl != 0 && Win32.GetKeyState(0x11) >= 0) { var keys = new byte[256]; Win32.GetKeyboardState(keys); keys[0x11] = keys[ctrl] = 0x80; Win32.SetKeyboardState(keys); }
     }
@@ -974,20 +975,21 @@ namespace Fiindz {
     // The page beside the list has taken the keyboard: back with it, before the next letter.
     static void Keep() { if (!window.IsVisible) return; ctrl = 0; Win32.SetFocus(handle); Keyboard.Focus(field); }
 
-    // Windows Terminal comes to the front when one of its tabs closes. The panel asked for that, so it stays where it is.
+    // Windows Terminal comes to the front when one of its tabs closes, and with the last tab of a window whatever is behind that. The panel asked for
+    // that, so it stays where it is, unless somebody clicks beside it or goes to another window with Alt+Tab or the Windows key.
     static DateTime held;
     static void Hold(bool on) {
-      held = on ? DateTime.MaxValue : DateTime.UtcNow.AddSeconds(.7); Win32.LockSetForegroundWindow(1); if (on) return;
+      held = on ? DateTime.MaxValue : DateTime.UtcNow.AddSeconds(.7); Win32.LockSetForegroundWindow(1); if (on) { beside = false; Win32.Listen(handle); return; }
       var end = new DispatcherTimer { Interval = TimeSpan.FromSeconds(.7) }; end.Tick += (s, e) => { end.Stop(); if (DateTime.UtcNow >= held) Win32.LockSetForegroundWindow(2); }; end.Start();
     }
     // After an update it comes back by itself, without a key. Another program can take the front from such a window at once: then it comes again
     static readonly IntPtr Come = (IntPtr)2; static DateTime comes;
-    static bool beside; // somebody has clicked beside the panel since it was opened
+    static bool beside; // somebody has clicked beside the panel since it was opened, or gone to another window with the keyboard while tabs close
     static void Back() {
       var left = 10; var soon = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) }; soon.Tick += (s, e) => {
         var front = Win32.GetForegroundWindow(); if (front == IntPtr.Zero && --left > 0) return; // it is on its way
         soon.Stop(); if (!window.IsVisible || front == handle) return;
-        if (!beside && (DateTime.UtcNow < comes || Win32.Class(front) == "CASCADIA_HOSTING_WINDOW_CLASS")) { if (DateTime.UtcNow >= held) before = front; Win32.LockSetForegroundWindow(2); Terminal.Front(handle); Keyboard.Focus(field); } else Hide(false); // that was a click, or it is another program
+        if (!beside && (DateTime.UtcNow < comes || DateTime.UtcNow < held || Win32.Class(front) == "CASCADIA_HOSTING_WINDOW_CLASS")) { if (DateTime.UtcNow >= held) before = front; Win32.LockSetForegroundWindow(2); Terminal.Front(handle); Keyboard.Focus(field); } else Hide(false); // that was a click, or it is another program
       }; soon.Start();
     }
 
