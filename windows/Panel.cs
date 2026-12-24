@@ -673,10 +673,11 @@ namespace Fiindz {
 
     // A panel that runs is found by the window that takes its key. The title of that says the key, and what is wrong with it. Any program can give
     // its window such a title, as a terminal does with what runs in it, so the class has to be one of fiindz.exe too.
-    static IntPtr Running() { var found = IntPtr.Zero; Win32.EnumWindows((h, l) => { if (!Win32.Title(h).StartsWith(Name + "|") || !Win32.Class(h).StartsWith("HwndWrapper[fiindz", StringComparison.OrdinalIgnoreCase)) return true; found = h; return false; }, IntPtr.Zero); return found; }
+    static List<IntPtr> All() { var found = new List<IntPtr>(); Win32.EnumWindows((h, l) => { if (Win32.Title(h).StartsWith(Name + "|") && Win32.Class(h).StartsWith("HwndWrapper[fiindz", StringComparison.OrdinalIgnoreCase)) found.Add(h); return true; }, IntPtr.Zero); return found; }
+    static IntPtr Running() { return All().FirstOrDefault(); }
     static object State() { var at = Running(); var says = at == IntPtr.Zero ? new[] { "", null, null } : Win32.Title(at).Split('|'); return new Map { { "running", at != IntPtr.Zero }, { "hotkey", says[1] }, { "said", says[2] == "" ? null : says[2] } }; }
     static Hotkey Free(string keys) {
-      var k = new Hotkey(keys); var at = Running(); if (at != IntPtr.Zero && Win32.Title(at) == Name + "|" + k.name + "|") return k;
+      var k = new Hotkey(keys); if (All().Any(h => Win32.Title(h) == Name + "|" + k.name + "|")) return k;
       if (!Win32.RegisterHotKey(IntPtr.Zero, 1, k.mods, k.key)) throw new Problem(k.Taken);
       Win32.UnregisterHotKey(IntPtr.Zero, 1); return k;
     }
@@ -710,8 +711,8 @@ namespace Fiindz {
         var last = File.ReadAllLines(Errors).LastOrDefault(l => l.StartsWith("20")); return last == null ? "" : ": " + (last.Length > 300 ? last.Substring(0, 300) : last);
       } catch (IOException) { return ""; }
     }
-    static bool Stop() { // → was it on screen?
-      var at = Running(); if (at == IntPtr.Zero) return false;
+    static bool Stop() { var open = false; foreach (var at in All()) open |= Stop(at); return open; } // → was it on screen? There can be two, of a fiindz from before they took turns
+    static bool Stop(IntPtr at) {
       uint pid; Win32.GetWindowThreadProcessId(at, out pid); var open = Shown(at);
       Win32.PostMessageW(at, 0x10, IntPtr.Zero, IntPtr.Zero);
       try {
@@ -723,7 +724,14 @@ namespace Fiindz {
       return open;
     }
 
+    // One command after the other: after an update two of them can renew the panel at once, and there would be two panels, and the key with the one that is stopped last
     public static object Command(string[] a) {
+      using (var turn = new Mutex(false, "fiindz panel commands")) {
+        bool mine; try { mine = turn.WaitOne(60000); } catch (AbandonedMutexException) { mine = true; } // the one before was ended in the middle
+        try { return Do(a); } finally { if (mine) turn.ReleaseMutex(); }
+      }
+    }
+    static object Do(string[] a) {
       switch (a[0]) {
         case "panel-key": return new Map { { "name", Free(a[1]).name } };
         case "panel-state": return State();

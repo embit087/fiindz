@@ -1,6 +1,6 @@
 // The panel: its key from another program, every list, every key, the mouse, and a picture of each.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -312,7 +312,8 @@ test('after an update the panel goes on with the new program, and a second fiind
   const used = () => execFileSync('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'fiindz panel'], { encoding: 'utf8' }).match(/"([^"]*)"/)[1];
   forget(copy); for (const n of ['bin', 'lib', 'windows', 'package.json']) cpSync(path.join(root, n), path.join(copy, n), { recursive: true });
   its('--panel', 'on'); const old = used(), cs = path.join(copy, 'windows', 'Panel.cs'); writeFileSync(cs, `${readFileSync(cs, 'utf8')}\r\n// newer\r\n`); // as npm does it: the same place, other files
-  its('tty'); const now = used(); assert.notEqual(now, old); await open(); await shot('panel-updated'); await keys('{ESC}'); await gone();
+  const tty = () => new Promise((done) => execFile(process.execPath, [path.join(copy, 'bin', 'fiindz.mjs'), 'tty'], done)), panels = () => Number(execFileSync('powershell.exe', ['-NoProfile', '-Command', `@(Get-CimInstance Win32_Process -Filter "Name='fiindz.exe'" | Where-Object CommandLine -Match ' panel\\s*$').Count`], { encoding: 'utf8' }));
+  await Promise.all([tty(), tty()]); const now = used(); assert.notEqual(now, old); assert.equal(panels(), 1, 'two that renew it at once leave one panel'); await open(); await shot('panel-updated'); await keys('{ESC}'); await gone();
   await fiindz('tty'); assert.equal(used(), now); await open(); await keys('{ESC}'); await gone(); // this one has a program of its own
   writeFileSync(cs, `${readFileSync(cs, 'utf8')}// newer still\r\n`); await otherProgram(); await keys(KEY); // updated, and the panel is the first to see it
   await until('the newest program', () => used() !== now); await see('open again with its rows', (p) => p.rows.length && p.typing); await keys('{ESC}'); await gone();

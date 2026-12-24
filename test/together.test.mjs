@@ -148,15 +148,15 @@ test('what comes from Ben is counted behind the name of the list, and stands in 
   ok(await ben.run(['share', 'monthly-revenue', 'ada', '--with', 'orders.csv', '--yes'])); ok(await ben.run(['send', 'ada', 'Why is your number smaller than mine?', '--frame', 'ada/monthly-revenue', '--kind', 'question']));
   // the panel asks the server once a minute: here that minute is over
   const inbox = path.join(KEPT, 'inbox.json'); writeFileSync(inbox, JSON.stringify({ ...JSON.parse(readFileSync(inbox, 'utf8')), at: new Date(Date.now() - 12e4).toISOString() }));
-  await open(); await see('a frame, a letter, and Ben who has come', (p) => p.lists.includes('Frames, 2 new') && p.lists.includes('Inbox, 1 new'), 30); await shot('frames-09-two-new');
+  await open(); await see('a frame and a letter', (p) => p.lists.includes('Frames, 1 new') && p.lists.includes('Inbox, 1 new'), 30); await shot('frames-09-two-new');
   await toInbox(); let p = await see('the letter', (x) => x.rows[0]?.title === 'ben'); assert.match(p.rows[0].name, /^ben, asks about Monthly revenue, (new · )?Why is your number smaller than mine\?/); /* new for two seconds: a slow computer reads the screen after that */ assert.equal(p.does.enter, 'read and answer'); await beside('the letter', 'Why is your number smaller than mine?', /about Monthly revenue, version 1/); await shot('frames-10-letter');
   await see('it was on the screen, so it is not new any more', (x) => x.lists.includes('Inbox') && !/new · /.test(x.rows[0].name), 30);
   await toFrames(); p = await see('both frames', (x) => frames(x).length === 2); assert.deepEqual(frames(p).map((r) => [r.title, bens(r)]), [['Monthly revenue', true], ['Monthly revenue', false]]);
   await beside('a frame', 'What it is for'); const light = await stage.flash(KEYS.down); assert.ok(light < 100, `the dark page flashes: ${light} of 255`);
   const q = await choose('the frame of Ben', bens); assert.equal(q.does.enter, 'look, then go in'); assert.equal(q.does.share, undefined, 'only who made it can share it'); await see('what is the same here', (x) => /4 of 4 the same here/.test(x.page.notes.join()));
   await beside('what Ben decided, and what is here', FRAME.ben.purpose, FRAME.ben.said[0], `${money('ben')} EUR`, 'it comes with the frame'); await shot('frames-11-bens');
-  await press('esc'); await gone(); await open(); await see('only Ben is new', (x) => x.lists.includes('Frames, 1 new') && x.lists.includes('Inbox')); await toServer(); await choose('Ben', (r) => r.title === 'ben'); await shot('frames-11-server');
-  await press('esc'); await see('back at the frames, on that row', (x) => x.row && leads(x.row)); await press('esc'); await gone(); await open(); await see('nothing new', (x) => x.lists.includes('Frames') && x.lists.includes('Inbox')); await press('esc'); await gone();
+  await press('esc'); await gone(); await open(); await see('nothing new', (x) => x.lists.includes('Frames') && x.lists.includes('Inbox')); /* that Ben has come was said by "fiindz frame inbox" already */ await toServer(); await choose('Ben', (r) => r.title === 'ben'); await shot('frames-11-server');
+  await press('esc'); await see('back at the frames, on that row', (x) => x.row && leads(x.row)); await press('esc'); await gone();
 });
 
 test('two frames side by side say why they give two numbers', { timeout: 120000 }, async () => {
