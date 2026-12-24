@@ -224,7 +224,7 @@ test('the artifacts: the page beside the list, its link, a group, and delete', a
   await type('roadmap'); await see('roadmap', (x) => titles(x)[0] === 'Spring roadmap'); await keys('^{BACKSPACE}'); p = await see('a question', (x) => /to remove/.test(x.rows[0].status)); assert.equal(p.note, 'its link stops working'); await shot('panel-artifact-delete-asks'); await keys('{ENTER}'); await see('deleted', (x) => !titles(x).includes('Spring roadmap'), 25);
   await keys('{ESC}'); await type('strange'); await see('strange', (x) => titles(x)[0].startsWith('Strange')); await keys('^{BACKSPACE}', '{ENTER}'); await see('asked again: other people can open it', (x) => /is open to others: everyone in your organization/.test(x.note), 25); await shot('panel-artifact-shared'); await keys('{ESC}', '{ESC}');
 });
-const spot = (p, x, y) => [Math.round(p.at[0] + 410 + (p.at[2] - 430) * x), Math.round(p.at[1] + 90 + (p.at[3] - 130) * y)], said = (p) => p.keys.map((k) => k.match(/^(\d+) clicks, scrolled (\d+)$/)).find(Boolean)?.slice(1).map(Number);
+const spot = (p, x, y) => [Math.round(p.at[0] + 410 + (p.at[2] - 430) * x), Math.round(p.at[1] + 90 + (p.at[3] - 130) * y)], said = (p) => p.lines.map((k) => k.match(/^(\d+) clicks, scrolled (\d+)$/)).find(Boolean)?.slice(1).map(Number);
 test('the page beside the list gets the mouse, and the search every letter', async () => {
   const seen = path.join(TOOLS, 'seen-4310.txt');
   const words = async (text) => { await ask('keys', { keys: [...text], wait: 40 }); await sleep(200); assert.equal((await panel()).text, text); };

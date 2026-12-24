@@ -88,8 +88,8 @@ static class Hands {
   }
   static object Panel() {
     var h = PanelWindow(); if (h == IntPtr.Zero) return null;
-    var e = AutomationElement.FromHandle(h); var said = About(h); var named = new Map(); var keys = new List<string>();
-    foreach (AutomationElement t in All(e, ControlType.Text)) { var id = t.Current.AutomationId; if (id != "") named[id] = t.Current.IsOffscreen ? "" : t.Current.Name; else if (!t.Current.IsOffscreen) keys.Add(t.Current.Name); }
+    var e = AutomationElement.FromHandle(h); var said = About(h); var named = new Map(); var keys = new List<string>(); var lines = new List<string>(); // lines: of the page beside the list. What it says about a key is none of the keys below it
+    foreach (AutomationElement t in All(e, ControlType.Text)) { var id = t.Current.AutomationId; if (t.Current.FrameworkId == "Chrome") lines.Add(t.Current.Name); else if (id != "") named[id] = t.Current.IsOffscreen ? "" : t.Current.Name; else if (!t.Current.IsOffscreen) keys.Add(t.Current.Name); }
     var field = All(e, ControlType.Edit)[0];
     said["text"] = ((ValuePattern)field.GetCurrentPattern(ValuePattern.Pattern)).Current.Value; said["typing"] = field.Current.HasKeyboardFocus;
     var buttons = All(e, ControlType.Button).Cast<AutomationElement>().ToList(); said["list"] = buttons.Where(b => b.Current.ItemStatus == "shown").Select(b => b.Current.Name).FirstOrDefault(); said["lists"] = buttons.Select(b => b.Current.Name).ToArray();
@@ -97,7 +97,7 @@ static class Hands {
     var page = e.FindFirst(TreeScope.Descendants, Is(AutomationElement.ControlTypeProperty, ControlType.Document)); object words; said["page"] = page != null && page.TryGetCurrentPattern(TextPattern.Pattern, out words) ? ((TextPattern)words).DocumentRange.GetText(-1) : null;
     if (page != null && !page.Current.BoundingRectangle.IsEmpty) { var r = page.Current.BoundingRectangle; said["pageat"] = new[] { (int)r.X, (int)r.Y, (int)r.Width, (int)r.Height }; }
     said["rows"] = All(e, ControlType.ListItem).Cast<AutomationElement>().Where(r => r.Current.AutomationId != "").Select(r => { var b = r.Current.BoundingRectangle; return new Map { { "id", r.Current.AutomationId }, { "name", r.Current.Name }, { "status", r.Current.ItemStatus }, { "at", b.IsEmpty ? null : new[] { (int)(b.X + b.Width / 2), (int)(b.Y + b.Height / 2) } } }; }).ToArray();
-    said["keys"] = keys; foreach (var n in named) said[n.Key.ToLowerInvariant()] = n.Value;
+    said["keys"] = keys; said["lines"] = lines; foreach (var n in named) said[n.Key.ToLowerInvariant()] = n.Value;
     return said;
   }
   static object Terminals(bool text) {
