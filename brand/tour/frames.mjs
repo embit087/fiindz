@@ -26,7 +26,7 @@ const mine = frame('billing', 'high', {
   decided: ['An invoice counts on the day it was paid', 'Without tax', 'Refunds are taken off in the month they were paid back'],
   steps: ['node report.mjs ~/exports/invoices.csv --month 2026-11 --tax without --refunds minus'], sources: [file('~/exports/invoices.csv', invoices(1198))],
 });
-const ben = frame('web', 'medium', {
+const slowest = frame('web', 'medium', {
   title: 'Slowest pages', purpose: 'Which pages to make faster first, by what visitors waited', result: 'Search results: 2.9 s for one visitor in twenty', prompt: 'Which five pages are slow for real people, and how slow?',
   decided: ['The 95th percentile counts, not the average', 'Pages with under 200 visits a week stay out', 'Our own office is not a visitor'],
   steps: ['node scripts/speed.mjs ~/exports/visits.csv --week 50 --percentile 95 --least 200'], sources: [file('~/exports/visits.csv', table('page,at,ms,country', 8412, (i) => `/p/${(i * 31) % 190},2026-12-${String(7 + (i % 7)).padStart(2, '0')},${180 + ((i * 977) % 3100)},${['DE', 'FR', 'US', 'JP'][i % 4]}`))],
@@ -42,8 +42,7 @@ const item = (what, name, state, note = '', fix = '') => ({ what, name, state, n
 const agent = (f) => [item('agent', `${f.setup.agent} ${f.setup.version}`, 'same'), item('model', `${f.setup.model}, effort ${f.setup.effort}`, 'set', 'set when you start')];
 const code = (f, state, note, fix) => item('code', `${f.setup.code.repo} at ${f.setup.code.commit}`, state, note, fix);
 const here = (title, id) => ({ sessions: [{ title, id, file: new URL(import.meta.url), at: new Date(Date.now() - 2 * 864e5).toISOString() }] });
-const items = { ada: [...agent(ada), code(ada, 'same', 'in ~/code/billing'), item('data', ada.sources[0].name, 'here', `it comes with the frame; yours has ${much(mine.sources[0])}, theirs ${much(ada.sources[0])}`)],
-  ben: [...agent(ben), code(ben, 'different', '3 newer commits here, in ~/code/web', `git switch --detach ${ben.setup.code.commit}`), item('data', ben.sources[0].name, 'here', 'it comes with the frame; you have no such file')] };
+const items = { ada: [...agent(ada), code(ada, 'same', 'in ~/code/billing'), item('data', ada.sources[0].name, 'here', `it comes with the frame; yours has ${much(mine.sources[0])}, theirs ${much(ada.sources[0])}`)] };
 const right = (l) => `${l.filter((x) => x.state !== 'different' && x.state !== 'missing').length} of ${l.length} the same here`;
 
 // ── the rows, the pages beside them, and the comparisons
@@ -60,9 +59,9 @@ const rows = [
   { id: 'ada', kind: 'theirs', title: ada.title, folder: 'from ada', when: '12m', now: `new · ${ada.purpose}`, about: 'revenue november money board invoices paid', page: blocksOf(ada, { owner: 'ada', items: items.ada }), note: right(items.ada) },
   { id: 'mine', kind: 'mine', title: mine.title, folder: '~/code/billing', when: '2d', now: `${mine.purpose} · with ada`, about: 'revenue november money tax office invoices paid', page: blocksOf(mine, { here: here('Revenue for the tax office', '4e7a90c2') }), note: 'version 2, 2d old' },
   { id: 'retries', kind: 'mine', title: retries.title, folder: '~/code/shop', when: '5d', now: retries.purpose, about: 'payments card retry declined checkout', page: blocksOf(retries, { here: here('How often a retry works', 'b31d0c55') }), note: 'version 1, 5d old' },
-  { id: 'ben', kind: 'theirs', title: ben.title, folder: 'from ben', when: '9d', now: ben.purpose, about: 'speed performance slow p95', page: blocksOf(ben, { owner: 'ben', items: items.ben }), note: right(items.ben) },
+  { id: 'slowest', kind: 'mine', title: slowest.title, folder: '~/code/web', when: '9d', now: slowest.purpose, about: 'speed performance slow p95', page: blocksOf(slowest, { here: here('Which pages are slow', '7d20e4b9') }), note: 'version 1, 9d old' },
 ];
-const all = { ada: [ada, 'ada', 'ada/monthly-revenue'], mine: [mine, null, 'monthly-revenue'], retries: [retries, null, 'second-attempts'], ben: [ben, 'ben', 'ben/slowest-pages'] }, pairs = {};
+const all = { ada: [ada, 'ada', 'ada/monthly-revenue'], mine: [mine, null, 'monthly-revenue'], retries: [retries, null, 'second-attempts'], slowest: [slowest, null, 'slowest-pages'] }, pairs = {};
 const side = ([f, owner, name]) => ({ f: { owner, name }, frame: f, here: {}, data: (s) => [{ rel: s.name, bytes: s.bytes }] });
 for (const a of Object.keys(all)) for (const b of Object.keys(all)) if (a !== b) {
   const r = await compared(side(all[a]), side(all[b]));

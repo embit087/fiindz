@@ -81,6 +81,20 @@ test('without a frame the list says how one is made, and only a Claude session b
   assert.deepEqual(readdirSync(app.FILE.beside), [], 'what a panel left that was stopped is gone');
 });
 
+test('in a panel that has the server among the frames, a row leads to it', async () => {
+  const its = framesList({ emit: (m) => said.push(m), changed: () => {}, front: () => ({}), run: () => true, open: () => null, goTo: () => true, nested: true });
+  const { rows, note, about } = its.rows('');
+  assert.deepEqual([rows.map((r) => [r.id, r.kind, r.title, r.list, r.does, r.used]), note, about], [[['sharing', 'server', 'Server', 'server', 'open', '']], 'no frame yet', undefined]);
+  for (const k of ['id', 'title', 'folder', 'used', 'now']) assert.equal(typeof rows[0][k], 'string', k);
+  said.length = 0;
+  await its.show('sharing');
+  const page = pageOf(said.filter((m) => m.type === 'page').at(-1));
+  assert.match(page, /A frame is how you got to a result[\s\S]*Paste the link into the search/);
+  assert.doesNotMatch(page, /the next list, Server/);
+  for (const [q, there] of [['serv', true], [' Server ', true], ['server of ben', false], ['tax', false]]) assert.equal(its.rows(q).rows.some((r) => r.id === 'sharing' && r.top), there, q);
+  assert.ok(!list.rows('').rows.length, 'an older panel has it as a list of its own');
+});
+
 test('a key makes a frame of the session in the tab, in a new tab of its folder', async () => {
   assert.equal(await list.make({ id: o.ids.ada, folder: o.dirs.ada }), true);
   assert.equal(ran.at(-1).folder, o.dirs.ada);
@@ -125,6 +139,10 @@ test('news: something from others counts until the list was on the screen, and s
   assert.equal(said.filter((m) => m.type === 'news').at(-1).server, 1, 'and Ben himself, in the list Server')
   await list.news();
   assert.deepEqual([news(), world.changed], [[2], 1], 'the server is asked once a minute, and nothing is said twice');
+  const its = framesList({ emit: () => {}, changed: () => {}, front: () => ({}), run: () => true, open: () => null, goTo: () => true, inbox: true, nested: true }),
+    [way, ...others] = its.rows('').rows;
+  assert.deepEqual([way.used, way.live, others.map((r) => r.kind)], ['1 new', true, ['frame', 'frame']]);
+  assert.match(way.now, /^you are ada on 127\.0\.0\.1:\d+, with 1 person$/);
 
   const { rows, note } = list.rows('');
   assert.deepEqual(news(), [2, 0]);

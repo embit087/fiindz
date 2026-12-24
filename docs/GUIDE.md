@@ -179,8 +179,7 @@ The line at the bottom always says what the keys do for the row you are on.
 | Past sessions | continues it in its own folder |
 | Codebases | opens a terminal tab there |
 | Groups | shows that window, minimizes the others |
-| Frames | goes on in yours, shows you that of someone else first |
-| Server | the next step: start one, invite somebody, write to them |
+| Frames | goes on in yours, shows you that of someone else first. The row **Server** at the top leads to the people you share with |
 | Inbox | opens the letter, to read and to answer |
 
 ## Getting out
@@ -268,6 +267,8 @@ What comes out is a new session, and often a new artifact. Both are in the panel
 
 Search for a topic and press `⌘↩`. Everything that matches gets a check mark. Press it again and it is a group, named after your search.
 
+No single search finds them? Pick open tabs one by one with `⌘S`, over several searches if you like. Then press `⌘↩`, type a name, and press `↩`.
+
 ![Three artifacts in one group](../site/docs/img/groups.jpg)
 
 **Tabs** move into a window of their own, from whichever windows they were in. What runs in them keeps running. Choosing the group later shows that window and minimizes the rest.
@@ -278,7 +279,7 @@ Search for a topic and press `⌘↩`. Everything that matches gets a check mark
 
 ## Delete what is done
 
-`⌘⌫` turns a row red. Go on and pick more the same way. The line at the bottom says what will happen, `↩` does it for all of them and `esc` keeps them.
+`⌘⌫` turns a row red. Go on and pick more the same way. Open tabs that you have picked with `⌘S` turn red all at once. The line at the bottom says what will happen, `↩` does it for all of them and `esc` keeps them.
 
 ![Two old sessions picked to delete](../site/docs/img/delete.jpg)
 
@@ -348,11 +349,11 @@ Next: [Share frames](#share-frames).
 
 Frames and letters travel through a server that one of you runs. It carries locked boxes: it cannot read a title, a text or a row of data.
 
-All of it is in one list of the panel, **Server**, beside the frames.
+In the panel all of it is in **Frames**, under **Server**, the row at the top. `↩` opens it, `esc` goes back to the frames.
 
 ## Once for everybody
 
-On one computer in the office, go to **Server** and press `↩`. A window says what the server opens, and to whom: files, addresses, the keys in its `.env`. The first time that is nothing. `↩` starts it in a new tab, which stays open as long as it runs. `↩` again makes your account. It is this command:
+On one computer in the office, go to **Frames**, open **Server**, and press `↩`. A window says what the server opens, and to whom: files, addresses, the keys in its `.env`. The first time that is nothing. `↩` starts it in a new tab, which stays open as long as it runs. `↩` again makes your account. It is this command:
 
 ```sh
 fiindz frame serve 4620 0.0.0.0 --data ~/frames
@@ -362,7 +363,7 @@ Then **Invite somebody**, the third row: `↩` makes a link for one person and c
 
 ## Once for each person
 
-Paste the link into the search of **Server**, and press `↩`. Without a panel:
+Paste the link into the search of **Frames**, and press `↩`. Without a panel:
 
 ```sh
 fiindz frame join 'http://192.168.1.20:4620/i#…'
@@ -372,7 +373,7 @@ A name, a passphrase, done. Both of you are in the list of the other one now. Th
 
 ## The people, and what they have
 
-Each person is a row in **Server**. The page beside it says what they have of yours, what you have of theirs, and how sure it is that it is them. `↩` writes to them. What you have shared stands below, and `↩` shares it with more.
+Each person is a row under **Server**. The page beside it says what they have of yours, what you have of theirs, and how sure it is that it is them. `↩` writes to them. What you have shared stands below, and `↩` shares it with more.
 
 `⌘⌫` is the way back in each row: it takes a frame back, shuts a person out, or stops the server. It says what that means and waits for `↩`.
 
@@ -380,7 +381,7 @@ Each person is a row in **Server**. The page beside it says what they have of yo
 
 `⌘L` on one of your frames asks with whom. The data goes along only when you mark it.
 
-What comes from others is counted behind the name of the list: **Frames 1**, **Inbox 2**. Who has come with your link is counted at **Server**. A letter is a question, an answer, a result or a note, usually about a frame. It stands in **Inbox**. `↩` opens it, and you write below it. You see all that goes out before it does.
+What comes from others is counted behind the name of the list: **Frames 1**, **Inbox 2**. Who has come with your link is counted at **Frames** too, and the row **Server** says so. A letter is a question, an answer, a result or a note, usually about a frame. It stands in **Inbox**. `↩` opens it, and you write below it. You see all that goes out before it does.
 
 `fiindz frame unshare` takes a frame back. What somebody has opened by then, they have. Email works the same way, it just does not say so.
 

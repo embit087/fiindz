@@ -44,7 +44,7 @@ test('the arrows', async () => {
   const { rows } = await open(), n = rows.length; assert.equal(on(await panel()), 0);
   await keys('down', 'down'); await see('two down', (p) => on(p) === 2); await keys('up'); await see('one up', (p) => on(p) === 1); await keys('up', 'up'); await see('the last row', (p) => on(p) === n - 1); await keys('down'); await see('the first again', (p) => on(p) === 0);
   await keys('pgdn'); await see('a page down', (p) => on(p) === Math.min(6, n - 1)); await keys('pgup'); await see('and back', (p) => on(p) === 0);
-  for (const name of ['Past sessions', 'Codebases', 'Groups', 'Frames', 'Server', 'Inbox', 'Artifacts', 'Open tabs']) { await keys('right'); await see(name, (p) => p.list === name); } await keys('left'); await see('around the other way', (p) => p.list === 'Artifacts');
+  for (const name of ['Past sessions', 'Codebases', 'Groups', 'Frames', 'Inbox', 'Artifacts', 'Open tabs']) { await keys('right'); await see(name, (p) => p.list === name); } await keys('left'); await see('around the other way', (p) => p.list === 'Artifacts');
 });
 test('Return goes to the tab: by its title, one renamed by hand, and one in a minimized window', async () => {
   for (const [words, title] of [['checkout', 'Fix checkout bug'], ['menu', 'Müller café menu'], ['roadmap', 'Draft the roadmap']]) { await goTo(words, title); await typing(`in ${title}`); }
@@ -69,7 +69,30 @@ test('the groups: Return shows that window and minimizes the others', async () =
   await until('only that window', async () => { const all = await tabs(), shown = all.filter((t) => !t.mini && t.front); return all.some((t) => t.mini) && shown.length === 1 && /Export the invoice list|Write the roadmap/.test(shown[0].text); }); await shot('panel-group-shown'); await typing('in the group');
   await run('osascript', ['-e', 'tell application "Terminal" to set miniaturized of every window to false']); await sleep(1200);
 });
+const picked = (p) => p.rows.filter((r) => r.sign === '+').length;
+// Two of the tabs with that title, picked with ⌘S. Each step is seen before the next key
+const pickTwo = async (words, title) => {
+  await open(); await search(words, title); let p = await settledOn((x) => titles(x)[1] === title);
+  await keys('cmd+s'); await see('one is picked', (x) => picked(x) === 1); await keys('down'); await see('the next one', (x) => on(x) === 1); await keys('cmd+s'); return see('two are picked', (x) => picked(x) === 2);
+};
+const settledOn = (test) => see('the same twice', settled(test));
+test('tabs that no search finds together: picked with ⌘S, ⌘↩ asks for a name, and they are a group', { timeout: 240000 }, async () => {
+  for (let i = 0; i < 4 && (await named()).filter((t) => t === 'Terminal').length < 3; i++) { await tab('shop'); await sleep(800); }
+  let p = await pickTwo('bash', 'Terminal'); assert.equal(says(p, '⌘↩'), 'group 2'); assert.equal(says(p, '⌘⌫'), 'close 2'); await shot('panel-picked-two');
+  await keys('cmd+return'); p = await see('the box is for a name', (x) => x.text === '' && says(x, '↩') === 'move 2 to their own window, without a name'); assert.equal(says(p, 'esc'), 'back'); await shot('panel-name-asked');
+  await type('Month end'); await see('the name, and the same rows', (x) => says(x, '↩') === 'group 2 as “Month end”' && x.rows.length === p.rows.length); await keys('left'); assert.equal((await panel()).list, 'Open tabs', '← is for the text now'); await shot('panel-name');
+  await keys('esc'); await see('the search is back, and both are picked', (x) => x.text === 'bash' && picked(x) === 2); await keys('cmd+return'); await see('asked again', (x) => x.text === ''); await type('Month end'); await see('the name again', (x) => says(x, '↩') === 'group 2 as “Month end”');
+  await keys('return'); await gone(); await until('a group with that name', async () => (await json('group')).some((g) => g.name === 'Month end' && g.tabs.length === 2), 60); await sleep(800); await shot('panel-named-group');
+});
+test('⌘S picks several, ⌘⌫ closes them all, after it has asked once', { timeout: 120000 }, async () => {
+  const count = async () => (await named()).filter((t) => t === 'Terminal').length, before = await count(); let p = await pickTwo('bash', 'Terminal');
+  await keys('cmd+delete'); p = await see('one question for both', (x) => says(x, '↩') === 'close 2 tabs'); assert.equal(picked(p), 0); assert.equal(p.note, 'what runs there stops'); await shot('panel-close-two');
+  await keys('esc'); await see('esc clears the search first', (x) => x.text === '' && says(x, '↩') === 'close 2 tabs'); await keys('esc'); await see('kept, and still picked', (x) => says(x, '↩') === 'start Claude with these 2' && says(x, '⌘⌫') === 'close 2'); assert.equal(await count(), before);
+  await keys('cmd+delete'); await see('the question again', (x) => says(x, '↩') === 'close 2 tabs'); await keys('return'); await see('closed, and nothing is picked', (x) => /closed/.test(x.note) && picked(x) === 0); await shot('panel-closed-two');
+  await until('two tabs less', async () => (await count()) === before - 2);
+});
 test('⌘⌫ closes tabs, after it has asked', async () => {
+  await tab('shop'); await sleep(800);
   const before = (await named()).filter((t) => t === 'Terminal').length; await open(); await type('bash'); let p = await see('the shells', (x) => titles(x)[0] === 'Terminal' && /match$/.test(x.note)); assert.ok(before >= 1);
   await keys('cmd+delete'); p = await see('a question', (x) => says(x, '↩') === 'close “Terminal”'); assert.equal(p.note, 'what runs there stops'); await shot('panel-close-asks');
   await keys('esc', 'esc'); await see('kept', (x) => says(x, '↩') === 'go'); assert.equal((await named()).filter((t) => t === 'Terminal').length, before);

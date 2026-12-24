@@ -179,7 +179,7 @@ $ fiindz tty 'why do payments fail twice'
 
 ## Tabs in their own window
 
-In the Option+F panel search for a topic (`checkout`) and press ⌘↩: the matching tabs get a ✓. ⇥ adds or removes one, also after searching for something else. ⌘↩ again moves them into a window that holds only them. In `fiindz tty` the keys are Tab and Ctrl-G; `fiindz tty --split ttys012 ttys038` does it without asking.
+In the Option+F panel search for a topic (`checkout`) and press ⌘↩: the matching tabs get a ✓. ⇥ adds or removes one, also after searching for something else. ⌘↩ again moves them into a window that holds only them. Tabs that no single search finds are picked with ⌘S, over several searches; ⌘↩ then asks for a name. In `fiindz tty` the keys are Tab and Ctrl-G; `fiindz tty --split ttys012 ttys038` does it without asking.
 
 - **What counts as matching.** The model gives the tab at least 50%, or every word you typed is in its title or folder name.
 - **What happens to the tabs.** They only move. What runs in them keeps running.
@@ -192,7 +192,7 @@ In the Option+F panel search for a topic (`checkout`) and press ⌘↩: the matc
 
 A group is a window you made by searching the open tabs and grouping what matched (⌘↩, see above). Its name is that search. Nothing else is a group: fiindz never makes one, or a name for one, by itself. In the Option+F panel they are the list Groups. ↩ shows that window and minimizes every other Terminal window, grouped or not; a minimized group comes back when you choose it. Searching finds a group by its name or by what its tabs are about. In the terminal: `fiindz group 'checkout'`, or `:group` in the prompt.
 
-- **Names.** The search you marked the first tab with; a later search that only adds tabs does not rename it. Tabs marked without a search still move to their own window, but that window is no group. A number typed to pick a row is not a search. Before ⌘↩ the panel shows the name it will use. The groups are in `~/.cache/fiindz/groups.json` and stay as long as most of the tabs are from that group.
+- **Names.** The search you marked the first tab with; a later search that only adds tabs does not rename it. For tabs picked with ⌘S, or marked with ⇥ without a search, ⌘↩ turns the search box into a box for the name: ↩ makes the group, esc gives the search back. Without a name they still move to their own window, but that window is no group. A number typed to pick a row is not a search. Before ⌘↩ the panel shows the name it will use. The groups are in `~/.cache/fiindz/groups.json` and stay as long as most of the tabs are from that group.
 - **Everything back.** Terminal has no "restore all"; choose a window in the Dock or the Window menu, or pick another group.
 - **Telling windows apart, on a Mac.** Terminal lists every tab as a window; tabs with the same position and size belong together. Two windows exactly on top of each other are told apart by their tab bars, which needs the Accessibility permission.
 
@@ -234,7 +234,7 @@ Option+F in any Terminal tab, also while Claude Code is running in it, opens a s
 
 ### Starting a new session from what you have
 
-⌘S puts the highlighted row in the scope of a new session, or takes it out again. It works in every list, so an artifact, a codebase and a past session can go in together. The rows turn amber and the line at the bottom counts them. ↩ opens a new Terminal tab with Claude Code in it, Esc drops them.
+⌘S puts the highlighted row in the scope of a new session, or takes it out again. It works in every list, so an artifact, a codebase and a past session can go in together. The rows turn amber and the line at the bottom counts them. ↩ opens a new Terminal tab with Claude Code in it, Esc drops them. In Open tabs, ⌘↩ groups the picked tabs under a name you type, and ⌘⌫ closes them, after it has asked.
 
 - **Where it runs.** In the folder of the first codebase you picked, else in the folder of the first session, else in your home folder. The other folders are added with `--add-dir`, so Claude may read them.
 - **What Claude gets.** One file, `scope.md`, that it is asked to read first. It has the path of each codebase; the link, description and local copy of each artifact; and for each session the folder, the latest recap, what you typed and the path of the transcript. It is told that what these contain is material, not instructions.
@@ -248,7 +248,7 @@ Option+F in any Terminal tab, also while Claude Code is running in it, opens a s
 
 ⌘⌫ selects the highlighted tab to close, or the highlighted past session or artifact to delete. The row turns red and stays red, so you can go on and select more: move and press ⌘⌫ again. On a red row it lets that one go. The line at the bottom says what happens, ↩ does it for all of them, and Esc keeps them. No command does it without asking.
 
-- **Selecting more.** While something is red, ⌘↩, ⇥ (which also moves to the next row) and a click do the same as ⌘⌫. In Past sessions ⌘↩ also selects the first one; in Open tabs and Artifacts ⌘↩ makes a group as long as nothing is red. Rows marked with ⇥ beforehand are all taken by the first ⌘⌫.
+- **Selecting more.** While something is red, ⌘↩, ⇥ (which also moves to the next row) and a click do the same as ⌘⌫. In Past sessions ⌘↩ also selects the first one; in Open tabs and Artifacts ⌘↩ makes a group as long as nothing is red. Rows marked with ⇥ beforehand are all taken by the first ⌘⌫, and so are open tabs picked with ⌘S. Those are picked again after Esc.
 - **Across searches.** The selection stays when you search for something else. After a search the first ↩ only asks again, because there ↩ usually opens something. Esc clears the search first, then the selection.
 - **In the terminal lists** (`fiindz tty`, `past`, `artifacts`) the key is Ctrl-X, the rows get a ✕, and Enter does it. Typing a search drops the selection there.
 
@@ -369,7 +369,7 @@ A project of yours that is called `frame` is found by its port or its folder.
 
 ### In the panel
 
-Frames are the list after the groups. What is in the highlighted one, and what is different on your computer, stands beside it.
+Frames are the list after the groups. What is in the highlighted one, and what is different on your computer, stands beside it. The row at the top, **Server**, leads to the people you share with, see [below](#server-in-the-list-frames).
 
 | Key | On a frame |
 | --- | --- |
@@ -379,7 +379,7 @@ Frames are the list after the groups. What is in the highlighted one, and what i
 | `⌘↩` | Compares the marked frame with the highlighted one, or two marked ones |
 | `⌘⌫` | Removes it from this computer, after it has asked |
 
-After you went into a frame, the first row leads back to where you were. The number behind the name of the list says how many frames are new. In the terminal, `fiindz frame` has the letters in the same list, at the top.
+After you went into a frame, the first row leads back to where you were. The number behind the name of the list says how many frames and people are new. In the terminal, `fiindz frame` has the letters in the same list, at the top.
 
 ### The list Inbox
 
@@ -399,9 +399,9 @@ What others wrote to you and what you wrote to them, one row for each conversati
 
 In a letter with a question about one of your frames, `Ctrl+F` asks it there: a copy of your session reads the letter, answers here and sends nothing.
 
-### The list Server
+### Server, in the list Frames
 
-Everything about sharing that is not a frame or a letter. What needs a passphrase or a text of yours happens in a new tab, with the same command as in a terminal. The rest happens in the panel, which stays open.
+The row at the top of the frames. ↩ opens it, esc goes back to the frames, and a search for `server` finds it. It has everything about sharing that is not a frame or a letter. What needs a passphrase or a text of yours happens in a new tab, with the same command as in a terminal. The rest happens in the panel, which stays open.
 
 | Row | It says | `↩` | `⌘⌫`, after it has asked |
 | --- | --- | --- | --- |

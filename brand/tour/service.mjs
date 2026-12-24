@@ -1,7 +1,7 @@
 // Stands in for `fiindz tty --serve` while recording: the same messages, with the sample data of the site.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
-const { TABS, LISTS, MADE, COMPARED, opened, tab, by, rank } = new Function(['frames', 'server', 'data'].map((f) => readFileSync(new URL(`../../site/${f}.js`, import.meta.url), 'utf8')).join('\n') + '\nreturn { TABS, LISTS, MADE, COMPARED, opened, tab, by, rank };')();
+const { TABS, LISTS, MADE, COMPARED, SHARING, opened, tab, by, rank } = new Function(['frames', 'server', 'data'].map((f) => readFileSync(new URL(`../../site/${f}.js`, import.meta.url), 'utf8')).join('\n') + '\nreturn { TABS, LISTS, MADE, COMPARED, SHARING, opened, tab, by, rank };')();
 const at = (file) => `${process.env.TOUR_DIR}/${file}`, pages = LISTS.artifacts.rows.map((r) => r.title);
 if (existsSync(at('made'))) { // after the session that started from three picks
   TABS.push({ ...tab(MADE.title, '~/code/shop', '1m ago', 'It runs at localhost:3000/exports. 12 tests pass.', 'export page for accountants|invoices'), did: [''] });
@@ -16,11 +16,12 @@ const NOTE = { past: 'past sessions', code: 'codebases', groups: 'groups', serve
 // the frames: their rows, what stands beside them, and above them the way back while one is in the frame of somebody else
 const frame = (r, n) => ({ ...row('frames', '')({ r, s: 0 }, n), used: r.when, here: false, kind: 'frame', mine: r.kind === 'mine' }), one = (x) => LISTS.frames.rows[+x.split('-')[1]];
 const away = existsSync(at('away')) && TABS.find((t) => t.title === readFileSync(at('away'), 'utf8')), back = away && { id: 'back', title: `Back to “${away.title}”`, folder: away.folder, used: '1m', now: 'where you were before you went into a frame', here: false, top: false, fits: false, open: false, session: false, match: null, kind: 'back' };
+const sharing = { id: SHARING.id, title: SHARING.title, folder: '', used: '', now: SHARING.now, here: false, top: false, fits: false, open: false, session: false, match: null, kind: SHARING.kind, list: 'server', does: SHARING.does };
 const beside = (id, page, rev, more) => say({ type: 'page', page: id, state: 'ready', dir: at(`pages/${page}`), rev, ...more });
 const fresh = () => say({ type: 'news', count: existsSync(at('looked')) ? 0 : 1, inbox: existsSync(at('read')) ? 0 : 1 }); // what nobody has looked at yet
 function rows(query, q, mode, group) {
   q = q.trim();
-  if (mode === 'frames') { writeFileSync(at('looked'), ''); fresh(); const all = LISTS.frames.rows.filter((r) => !gone.has(id(mode, r))); return say({ type: 'rows', id: query, final: true, ranked: false, note: `${all.length} frames`, rows: [...(back ? [back] : []), ...all.map(frame)] }); }
+  if (mode === 'frames') { writeFileSync(at('looked'), ''); fresh(); const all = LISTS.frames.rows.filter((r) => !gone.has(id(mode, r))); return say({ type: 'rows', id: query, final: true, ranked: false, note: `${all.length} frames`, rows: [...(back ? [back] : []), sharing, ...all.map(frame)] }); }
   if (mode === 'inbox') { writeFileSync(at('read'), ''); fresh(); }
   const all = LISTS[mode].rows.filter((r) => !gone.has(id(mode, r)) && (!group || groups[group].includes(id(mode, r)))), list = rank(all.filter((r) => q || r !== front), q), hits = list.filter((x) => x.s > 0).length;
   say({ type: 'rows', id: query, final: true, ranked: false, traced: true, count: mode === 'tabs' && !q ? TABS.length : undefined, note: q ? `${hits} of ${all.length} match` : group ? `${all.length} artifacts in “${group}”` : NOTE[mode] && `${all.length} ${NOTE[mode]}`, rows: [...(mode === 'artifacts' && !group ? Object.entries(groups).filter(([n]) => n.startsWith(q)).map(groupRow) : []), ...list.map(row(mode, q))] });
@@ -33,7 +34,7 @@ for await (const line of createInterface({ input: process.stdin })) {
   const m = JSON.parse(line);
   if (m.preview?.startsWith('group:')) say({ type: 'page', page: m.preview, state: 'group', note: groups[m.preview.slice(6)].map(title).join('\n') });
   else if (m.compare) { const c = COMPARED[m.compare.map((x) => one(x).id).join(' ')]; beside(m.beside, m.compare.map((x) => one(x).id).join(' '), 2, { title: c.title, note: 'two frames' }); }
-  else if (m.preview === 'back') beside('back', 'back', 1, { note: '' });
+  else if (m.preview === 'back' || m.preview === sharing.id) beside(m.preview, m.preview, 1, { note: '' });
   else if (m.preview?.startsWith('server-')) beside(m.preview, LISTS.server.rows[+m.preview.split('-')[1]].id, 1, { note: '' });
   else if (m.preview?.startsWith('inbox-')) { const r = LISTS.inbox.rows[+m.preview.split('-')[1]]; beside(m.preview, r.id, 1, { note: r.note }); }
   else if (m.preview?.startsWith('frames-')) beside(m.preview, one(m.preview).id, 1, { note: one(m.preview).note });

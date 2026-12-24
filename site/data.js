@@ -30,7 +30,7 @@ const LISTS = {
   groups: { name: 'Groups', ask: 'Which group?', hints: [['↩', 'show only this group']], rows: [
     { ...tab('release', '', '6h ago', 'Release notes 2.4, Dark mode for settings', 'docs version'), of: ['Release notes 2.4', 'Dark mode for settings'] }, { ...tab('database', '', '1d ago', 'Postgres upgrade plan, Rename billing tables', 'postgres migration'), of: ['Postgres upgrade plan', 'Rename billing tables'] }] },
   frames: { name: 'Frames', ask: 'Which frame? Say what it is for', hints: [], rows: FRAMES.map((r) => ({ did: [], ...r })) }, // site/frames.js
-  server: { name: 'Server', ask: 'Who? Or paste an invitation', hints: [], rows: SERVER }, // site/server.js
+  server: { name: 'Server', ask: 'Who? Or paste an invitation', hints: [], rows: SERVER }, // site/server.js: a row of the frames leads to it
   inbox: { name: 'Inbox', ask: 'What was it about?', hints: [], rows: INBOX.map((r) => ({ did: [], ...r })) }, // site/frames.js
   artifacts: { name: 'Artifacts', ask: 'Which artifact?', hints: [['↩', 'open in the browser'], ['⌘C', 'copy link'], ['⌘↓', 'scroll']], rows: [
     by('Why staging went down', tab('System architecture', '', '2h ago', 'Every service, store and queue of the shop', 'diagram services gateway billing invoices postgres redis checkout')),
@@ -41,6 +41,10 @@ const LISTS = {
     by('Why staging went down', tab('Reliability', '', '3d ago', '30 days of uptime, incidents and budget', 'error budget sla outage chart')),
     by('Release notes 2.4', tab('Spring roadmap', '', '6d ago', 'Five tracks and three promised dates', 'plan quarter gantt'))] },
 };
+
+// The row of the frames that leads to the server
+const SHARING = { ...tab('Server', '', '', `${SERVER[0].now.replace(/,.*/, '')} on ${SERVER[0].title}, with 1 person`), id: 'sharing', kind: 'server', does: 'open', note: '',
+  page: [{ title: 'Next, with ↩', lines: ['The people on it, an invitation for one more, and what each of you shares.'] }] };
 
 // The tab that opens for a frame or a letter (↩), and to share a frame (⌘L)
 const opened = (r, share) => {

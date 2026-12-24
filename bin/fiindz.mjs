@@ -2520,9 +2520,10 @@ async function serveTty(ctx) {
   const inFront = () => tabs.find((x) => x.front) || tabs.filter((x) => x.shown && !x.minimized).sort((a, b) => a.order - b.order)[0];
   // The frames are read when their list is opened, and once the tabs are there: something can have come from somebody.
   let shelf;
+  const has = (process.env.FIINDZ_PANEL_HAS || '').split(',');
   const inLinux = (t) => WINDOWS && !!(win.linuxOf(t.cwd) || t.sessionId && win.linuxOf(transcriptOf(t.sessionId))); // in WSL
   const framesHere = () => (shelf ||= import('../lib/frame/list.mjs').then(({ framesList }) => framesList({
-    emit, goTo: focusTab, changed: () => { if (['frames', 'server', 'inbox'].includes(last.mode)) ofFrames(last); }, inbox: process.env.FIINDZ_PANEL_HAS === 'inbox', // a panel from before 0.18 has no such list
+    emit, goTo: focusTab, changed: () => { if (['frames', 'server', 'inbox'].includes(last.mode)) ofFrames(last); }, inbox: has.includes('inbox'), nested: has.includes('server'), // an older panel has no inbox, or has the server as a list of its own
     front: () => { const t = inFront(); return !t || inLinux(t) ? {} : { folder: t.cwd, session: t.typed ? t.sessionId : null }; },
     run: async (folder, words) => existsSync(folder) && !!(await runInNewTab(folder, words, true)),
     open: async (id) => (await openSessions()).get(id) || null,

@@ -148,8 +148,8 @@ const madeUpTerminal = (wait = 0, front = true) => {
   for (const [pid, id, name] of [[901, 'b', 'Change the roadmap'], [903, 'e', 'Write the report of the night']]) write(`.claude/sessions/${pid}.json`, JSON.stringify({ sessionId: uuid(id), name, cwd: shop, kind: 'interactive', entrypoint: 'cli', status: 'idle' }));
   write('.cache/fiindz/groups.json', '[{"name":"spring","ids":[7]},{"name":"other","ids":[8]}]');
 };
-const service = (t) => {
-  const child = spawn(process.execPath, [bin, 'tty', '--serve'], { env: inTerminal }), said = []; let rest = '', err = '', more = () => {}; t.after(() => child.kill());
+const service = (t, extra = {}) => {
+  const child = spawn(process.execPath, [bin, 'tty', '--serve'], { env: { ...inTerminal, ...extra } }), said = []; let rest = '', err = '', more = () => {}; t.after(() => child.kill());
   child.stdout.on('data', (d) => { const lines = (rest + d).split('\n'); rest = lines.pop(); said.push(...lines.map((l) => JSON.parse(l))); more(); }); child.stderr.on('data', (d) => { err += d; });
   const ended = new Promise((done) => child.on('close', done)), until = (what) => Promise.race([new Promise((done) => { more = () => { const hit = said.find(what); if (hit) done(hit); }; more(); }), ended.then((code) => { throw new Error(`it stopped with ${code}: ${err}`); })]);
   return { until, said, rows: (id, so = () => true) => until((m) => m.type === 'rows' && m.id === id && so(m)), send: (m) => child.stdin.write(`${JSON.stringify(m)}\n`), end: () => { child.stdin.end(); return ended; } };
@@ -190,6 +190,14 @@ test('the panel goes on with that session in a new tab', onMac, async (t) => {
   send({ go: rows[0].id, mode: 'artifacts', back: true }); assert.equal((await until((m) => m.type === 'gone')).note, 'could not continue that session'); assert.ok(!existsSync(path.join(home, 'tab.txt')));
   send({ go: rows[1].id, mode: 'artifacts', back: true }); await until((m) => m.type === 'went'); await end();
   assert.equal(readFileSync(path.join(home, 'tab.txt'), 'utf8'), `${shop}\ncd ${shop} && claude --resume ${uuid('a')}\n`);
+});
+
+test('the server is a row of the frames when the panel says that it can show it there', onMac, async (t) => {
+  makeUp(); madeUpTerminal();
+  const { send, rows, until, end } = service(t, { FIINDZ_PANEL_HAS: 'inbox,server' });
+  send({ id: 1, q: '', mode: 'frames' }); const { rows: [first] } = await rows(1); assert.deepEqual([first.id, first.list], ['sharing', 'server']);
+  send({ preview: 'sharing', mode: 'frames' }); assert.equal((await until((m) => m.type === 'page' && m.page === 'sharing')).state, 'ready');
+  send({ id: 2, q: '', mode: first.list }); assert.equal((await rows(2)).rows[0].id, 'server'); assert.equal(await end(), 0);
 });
 
 // The list itself is in test/frame/list.test.mjs. Here: that the panel reaches it, and that what its keys start arrives in a tab.

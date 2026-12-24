@@ -34,7 +34,6 @@
         <Button Style="{StaticResource Tab}" Content="Codebases" Tag="code"/>
         <Button Style="{StaticResource Tab}" Content="Groups" Tag="groups"/>
         <Button x:Name="Frames" Style="{StaticResource Tab}" Content="Frames" Tag="frames"/>
-        <Button x:Name="Server" Style="{StaticResource Tab}" Content="Server" Tag="server"/>
         <Button x:Name="Inbox" Style="{StaticResource Tab}" Content="Inbox" Tag="inbox"/>
         <Button Style="{StaticResource Tab}" Content="Artifacts" Tag="artifacts"/>
       </StackPanel>
